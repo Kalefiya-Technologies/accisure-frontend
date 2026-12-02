@@ -70,10 +70,10 @@ export default function LoginPage() {
     <AuthPageShell maxWidth="sm">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight text-navy">
-          Sign in to your account
+          Welcome Back
         </h1>
         <p className="text-xs text-navy/65">
-          Enter your registered email address and password to continue.
+          Sign in to your AcciSure account to continue.
         </p>
       </div>
 
