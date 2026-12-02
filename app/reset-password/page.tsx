@@ -21,9 +21,10 @@ function ResetPasswordForm() {
   const { showToast } = useToast();
 
   const initialEmail = searchParams.get("email") ?? pendingEmail ?? "";
+  const initialCode = searchParams.get("code") ?? "";
 
   const [email, setEmail] = useState(initialEmail);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initialCode);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [completed, setCompleted] = useState(false);
@@ -105,8 +106,8 @@ function ResetPasswordForm() {
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="739204"
-            helperText="Enter the 6-digit code from the Forgot Password step (demo: 739204)."
+            placeholder="Enter 6-digit recovery code"
+            helperText="Enter the 6-digit recovery code sent to your registered email address."
             error={fieldErrors.code}
           />
 
@@ -175,11 +176,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <AuthPageShell
-      badge="Secure Credential Reset"
-      title="Set a new password for your AcciSure account."
-      subtitle="Only requests accompanied by a verified recovery code are permitted to update account credentials."
-    >
+    <AuthPageShell maxWidth="md">
       <Suspense fallback={<LoadingSpinner label="Loading recovery form..." />}>
         <ResetPasswordForm />
       </Suspense>

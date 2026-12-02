@@ -249,7 +249,7 @@ export default function AdminUsersPage() {
         <div className="space-y-5">
           <PageHeader
             title="User & Account Administration"
-            description="Provision staff or partner garage accounts and enforce account activation and suspension controls (ACC-AUTH-FR-006)."
+            description="Provision staff or partner garage accounts and manage account activation and suspension controls."
             badge={
               <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />

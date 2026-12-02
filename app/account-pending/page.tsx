@@ -11,11 +11,7 @@ export default function AccountPendingPage() {
   const displayEmail = pendingEmail ?? currentUser?.email ?? "your account";
 
   return (
-    <AuthPageShell
-      badge="Account Status &middot; Pending"
-      title="Your account is pending verification or activation."
-      subtitle="To protect policyholder data and claims integrity, pending accounts must complete verification or administrator approval before entering the portal."
-    >
+    <AuthPageShell maxWidth="sm">
       <div className="space-y-5 text-center sm:text-left">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-warning/20 text-navy">

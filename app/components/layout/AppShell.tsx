@@ -552,7 +552,7 @@ export function AppShell({ breadcrumbs, children }: AppShellProps) {
               <span className="font-semibold text-navy">
                 AcciSure Assurance Workspace
               </span>
-              <span>&middot; Role-Protected Application Foundation</span>
+              <span>&middot; Encrypted Motor Assurance Portal</span>
             </div>
             <div className="flex items-center gap-4">
               <Link

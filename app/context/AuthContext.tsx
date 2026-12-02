@@ -65,7 +65,12 @@ interface AuthStoreState {
   currentUserId: string | null;
   pendingEmail: string | null;
   rememberedEmail: string | null;
+  verificationCodes: Record<string, string>;
   recoveryRequests: Record<string, string>;
+}
+
+function generateSixDigitCode(): string {
+  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 const STORAGE_KEY = "accisure_auth_store_v1";
@@ -180,6 +185,7 @@ const SERVER_SNAPSHOT: AuthStoreState = {
   currentUserId: null,
   pendingEmail: null,
   rememberedEmail: null,
+  verificationCodes: {},
   recoveryRequests: {},
 };
 
@@ -208,6 +214,7 @@ function readStore(): AuthStoreState {
       currentUserId: parsed.currentUserId ?? null,
       pendingEmail: parsed.pendingEmail ?? null,
       rememberedEmail: parsed.rememberedEmail ?? null,
+      verificationCodes: parsed.verificationCodes ?? {},
       recoveryRequests: parsed.recoveryRequests ?? {},
     };
     return cachedParsed;
@@ -374,6 +381,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const verificationCode = generateSixDigitCode();
       const nextAccount: UserAccount = {
         id: `USR-${1001 + state.accounts.length}`,
         firstName: payload.firstName.trim(),
@@ -386,19 +394,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: "Vehicle Owner",
         status: "Pending",
         emailVerified: false,
-        createdAt: "2026-12-01",
+        createdAt: new Date().toISOString().slice(0, 10),
       };
 
       writeStore({
         ...state,
         accounts: [nextAccount, ...state.accounts],
         pendingEmail: nextAccount.email,
+        verificationCodes: {
+          ...state.verificationCodes,
+          [nextAccount.email]: verificationCode,
+        },
       });
 
       return {
         ok: true,
-        redirectTo: "/verify-email",
-        info: "Registration submitted. Enter verification code 482910 to activate your email.",
+        redirectTo: `/verify-email?email=${encodeURIComponent(
+          nextAccount.email
+        )}&code=${encodeURIComponent(verificationCode)}`,
+        info: "Registration submitted. Confirm your email address to activate your account.",
       };
     },
     [state]
@@ -433,7 +447,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: payload.role,
         status: "Active",
         emailVerified: true,
-        createdAt: "2026-12-01",
+        createdAt: new Date().toISOString().slice(0, 10),
       };
       writeStore({
         ...state,
@@ -461,11 +475,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (code.trim() !== "482910") {
+      const expectedCode = state.verificationCodes[normalizedEmail];
+      if (!expectedCode || code.trim() !== expectedCode) {
         return {
           ok: false,
           error:
-            "Invalid verification code. Use the 6-digit demo verification code 482910.",
+            "Invalid or expired verification code. Request a fresh verification code and try again.",
         };
       }
 
@@ -479,10 +494,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           : a
       );
 
+      const nextVerificationCodes = { ...state.verificationCodes };
+      delete nextVerificationCodes[normalizedEmail];
+
       writeStore({
         ...state,
         accounts: updatedAccounts,
         pendingEmail: null,
+        verificationCodes: nextVerificationCodes,
       });
 
       return {
@@ -505,10 +524,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           error: "No account found for that email address.",
         };
       }
-      writeStore({ ...state, pendingEmail: account.email });
+      const nextCode = generateSixDigitCode();
+      writeStore({
+        ...state,
+        pendingEmail: account.email,
+        verificationCodes: {
+          ...state.verificationCodes,
+          [account.email]: nextCode,
+        },
+      });
       return {
         ok: true,
-        info: `Verification email re-sent to ${account.email} (demo code: 482910).`,
+        recoveryCode: nextCode,
+        info: `A fresh verification code has been sent to ${account.email}.`,
       };
     },
     [state]
@@ -534,7 +562,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const code = "739204";
+      const code = generateSixDigitCode();
       writeStore({
         ...state,
         pendingEmail: account.email,
@@ -547,7 +575,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return {
         ok: true,
         recoveryCode: code,
-        info: `Recovery code generated for ${account.email}. Use code ${code} on the Reset Password page.`,
+        info: `Recovery instructions have been sent to ${account.email}.`,
       };
     },
     [state]
@@ -556,7 +584,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const resetPassword = useCallback(
     (email: string, code: string, newPassword: string): AuthActionResult => {
       const normalizedEmail = email.trim().toLowerCase();
-      const expectedCode = state.recoveryRequests[normalizedEmail] ?? "739204";
+      const expectedCode = state.recoveryRequests[normalizedEmail];
 
       const account = state.accounts.find(
         (a) => a.email.toLowerCase() === normalizedEmail
@@ -568,10 +596,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (code.trim() !== expectedCode) {
+      if (!expectedCode || code.trim() !== expectedCode) {
         return {
           ok: false,
-          error: `Invalid recovery code. Enter the verified code (${expectedCode}).`,
+          error:
+            "Invalid or expired recovery code. Please request a new password recovery email.",
         };
       }
 

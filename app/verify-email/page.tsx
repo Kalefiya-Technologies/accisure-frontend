@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,17 +15,21 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
+  LoadingSpinner,
   StatusBadge,
   TextInput,
   useToast,
 } from "@/app/components/ui";
 
-export default function VerifyEmailPage() {
+function VerifyEmailContent() {
+  const searchParams = useSearchParams();
   const { pendingEmail, verifyEmail, resendVerification } = useAuth();
   const { showToast } = useToast();
 
-  const [email, setEmail] = useState(pendingEmail ?? "");
-  const [code, setCode] = useState("");
+  const [email, setEmail] = useState(
+    searchParams.get("email") ?? pendingEmail ?? ""
+  );
+  const [code, setCode] = useState(searchParams.get("code") ?? "");
   const [verified, setVerified] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error" | "info";
@@ -77,6 +82,9 @@ export default function VerifyEmailPage() {
       return;
     }
     const result = resendVerification(email);
+    if (result.ok && result.recoveryCode) {
+      setCode(result.recoveryCode);
+    }
     setFeedback({
       type: result.ok ? "info" : "error",
       message: result.ok
@@ -86,11 +94,7 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <AuthPageShell
-      badge="ACC-AUTH-FR-003 &middot; Email Verification"
-      title="Verify your email address to activate portal access."
-      subtitle="We confirm every new policyholder email before allowing sign-in so claims alerts and payout updates always reach the right owner."
-    >
+    <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span
@@ -107,7 +111,7 @@ export default function VerifyEmailPage() {
             )}
           </span>
           <div>
-            <h2 className="text-xl font-bold text-navy">Email Verification</h2>
+            <h1 className="text-xl font-bold text-navy">Email Verification</h1>
             <p className="text-xs text-navy/65">
               Confirm your 6-digit verification code.
             </p>
@@ -135,12 +139,8 @@ export default function VerifyEmailPage() {
             <p className="font-semibold text-navy">Verification Instructions</p>
             <p className="mt-1">
               Enter the email address you registered with and the 6-digit
-              verification code sent to your inbox. For this demo environment,
-              use code{" "}
-              <code className="rounded bg-card px-1.5 py-0.5 font-mono font-bold text-primary">
-                482910
-              </code>
-              .
+              verification code sent to your inbox to activate your Vehicle
+              Owner account.
             </p>
           </div>
 
@@ -151,7 +151,7 @@ export default function VerifyEmailPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="pending@accisure.com"
+              placeholder="you@example.com"
             />
 
             <TextInput
@@ -159,7 +159,7 @@ export default function VerifyEmailPage() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="482910"
+              placeholder="Enter 6-digit code"
               maxLength={6}
             />
 
@@ -188,9 +188,9 @@ export default function VerifyEmailPage() {
         <div className="mt-6 space-y-5 rounded-2xl border border-success/30 bg-success/8 p-6 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-success" />
           <div>
-            <h3 className="text-lg font-bold text-navy">
+            <h2 className="text-lg font-bold text-navy">
               Your account is verified and active
-            </h3>
+            </h2>
             <p className="mt-1 text-xs text-navy/70">
               You can now sign in with <strong>{email}</strong> to access your
               AcciSure portal.
@@ -212,6 +212,16 @@ export default function VerifyEmailPage() {
           Sign In
         </Link>
       </div>
+    </>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <AuthPageShell maxWidth="sm">
+      <Suspense fallback={<LoadingSpinner label="Loading verification..." />}>
+        <VerifyEmailContent />
+      </Suspense>
     </AuthPageShell>
   );
 }

@@ -15,15 +15,6 @@ import {
   useToast,
 } from "@/app/components/ui";
 
-const DEMO_ACCOUNTS = [
-  { label: "Vehicle Owner", email: "owner@accisure.com", tone: "bg-primary/10 text-primary" },
-  { label: "Insurance Staff", email: "staff@accisure.com", tone: "bg-accent/15 text-navy" },
-  { label: "Garage Manager", email: "garage@accisure.com", tone: "bg-success/12 text-success" },
-  { label: "System Admin", email: "admin@accisure.com", tone: "bg-navy/10 text-navy" },
-  { label: "Pending User", email: "pending@accisure.com", tone: "bg-warning/20 text-navy" },
-  { label: "Suspended User", email: "suspended@accisure.com", tone: "bg-error/12 text-error" },
-] as const;
-
 export default function LoginPage() {
   const router = useRouter();
   const { login, rememberedEmail } = useAuth();
@@ -75,25 +66,14 @@ export default function LoginPage() {
     router.push(result.redirectTo ?? "/dashboard");
   }
 
-  function fillDemo(demoEmail: string) {
-    setEmail(demoEmail);
-    setPassword("Password123!");
-    setFormError(null);
-    setFieldErrors({});
-  }
-
   return (
-    <AuthPageShell
-      badge="Module 2 &middot; Secure Sign In"
-      title="Welcome back to AcciSure Assurance."
-      subtitle="Sign in with your verified account to file claims, review AI damage assessments, manage garage repairs, or administer system users."
-    >
+    <AuthPageShell maxWidth="sm">
       <div className="space-y-1">
-        <h2 className="text-2xl font-bold tracking-tight text-navy">
+        <h1 className="text-2xl font-bold tracking-tight text-navy">
           Sign in to your account
-        </h2>
+        </h1>
         <p className="text-xs text-navy/65">
-          Enter your registered email address and password below.
+          Enter your registered email address and password to continue.
         </p>
       </div>
 
@@ -116,7 +96,7 @@ export default function LoginPage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@accisure.com"
+          placeholder="you@example.com"
           leftIcon={<Mail className="h-4 w-4" />}
           error={fieldErrors.email}
         />
@@ -135,7 +115,7 @@ export default function LoginPage() {
           <CheckboxField
             checked={rememberMe}
             onChange={setRememberMe}
-            label="Remember me on this device"
+            label="Remember me"
           />
           <Link
             href="/forgot-password"
@@ -157,9 +137,8 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      {/* Secondary Action: Create Account */}
       <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-navy/10 pt-5 text-xs sm:flex-row">
-        <span className="text-navy/65">New vehicle owner on AcciSure?</span>
+        <span className="text-navy/65">New to AcciSure?</span>
         <Link
           href="/register"
           className="inline-flex items-center gap-1.5 rounded-xl border border-navy/15 bg-page px-4 py-2 font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
@@ -167,31 +146,6 @@ export default function LoginPage() {
           <UserPlus className="h-3.5 w-3.5 text-primary" />
           Create Account
         </Link>
-      </div>
-
-      {/* Interactive Role Testing Helper */}
-      <div className="mt-6 rounded-2xl border border-navy/10 bg-page p-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-navy">
-            Quick Demo Accounts (Password:{" "}
-            <code className="rounded bg-card px-1.5 py-0.5 font-mono text-primary">
-              Password123!
-            </code>
-            )
-          </p>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {DEMO_ACCOUNTS.map((acct) => (
-            <button
-              key={acct.email}
-              type="button"
-              onClick={() => fillDemo(acct.email)}
-              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition hover:opacity-85 ${acct.tone}`}
-            >
-              {acct.label}
-            </button>
-          ))}
-        </div>
       </div>
     </AuthPageShell>
   );

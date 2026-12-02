@@ -74,7 +74,7 @@ export default function ProfilePage() {
         <div className="space-y-6">
           <PageHeader
             title="Account Profile & Security"
-            description="Review your verified role assignment and update your account password (ACC-AUTH-FR-005)."
+            description="Review your verified role assignment and update your account password."
             badge={
               currentUser ? (
                 <StatusBadge status={currentUser.status} showDot />

@@ -47,8 +47,8 @@ export default function ForgotPasswordPage() {
 
     setRecoveryInfo({
       message:
-        result.info ?? "Recovery code generated. Proceed to reset password.",
-      code: result.recoveryCode ?? "739204",
+        result.info ?? "Recovery instructions sent. Proceed to reset password.",
+      code: result.recoveryCode ?? "",
       email: trimmed,
     });
     showToast({
@@ -59,11 +59,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthPageShell
-      badge="ACC-AUTH-FR-004 &middot; Password Recovery"
-      title="Recover access to your AcciSure account."
-      subtitle="Password recovery uses a verified recovery code to ensure only the rightful account owner can update credentials."
-    >
+    <AuthPageShell maxWidth="sm">
       <div className="flex items-center gap-3">
         <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/12 text-primary">
           <KeyRound className="h-5 w-5" />
@@ -92,25 +88,23 @@ export default function ForgotPasswordPage() {
         <div className="mt-5 space-y-3">
           <AlertBanner
             type="success"
-            title="Verified Recovery Code Ready"
-            message={recoveryInfo.message}
+            title="Recovery Instructions Dispatched"
+            message={`A verified recovery code has been sent to ${recoveryInfo.email}. Continue below to complete your password reset.`}
           />
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/6 p-4">
             <div className="text-xs">
               <p className="font-semibold text-navy">
-                Demo Recovery Code:{" "}
-                <code className="rounded bg-card px-2 py-0.5 font-mono text-sm font-bold text-primary">
-                  {recoveryInfo.code}
-                </code>
+                Ready to update your password
               </p>
               <p className="mt-0.5 text-navy/65">
-                Use this code on the Reset Password screen.
+                Proceed to the secure Reset Password form with your verified
+                recovery session.
               </p>
             </div>
             <Link
               href={`/reset-password?email=${encodeURIComponent(
                 recoveryInfo.email
-              )}`}
+              )}&code=${encodeURIComponent(recoveryInfo.code)}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-card transition hover:bg-primary/90"
             >
               Reset Password Now

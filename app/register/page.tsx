@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
@@ -89,38 +89,22 @@ export default function RegisterPage() {
 
     showToast({
       type: "success",
-      title: "Customer account created",
-      message: result.info ?? "Proceed to verify your email address.",
+      title: "Account created",
+      message: result.info ?? "Verify your email address to activate access.",
     });
     router.push(result.redirectTo ?? "/verify-email");
   }
 
   return (
-    <AuthPageShell
-      badge="Customer Registration"
-      title="Create your AcciSure Vehicle Owner account."
-      subtitle="Register once to manage motor policies, submit accident claims in minutes, and monitor certified repair progress."
-      highlights={[
-        "Every registration requires a unique, verified email address",
-        "Public registration creates a Vehicle Owner account only",
-        "Staff and Partner Garage accounts are provisioned by System Administrators",
-      ]}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-navy">
-            Customer Registration
-          </h2>
-          <p className="mt-0.5 text-xs text-navy/65">
-            Complete your personal contact details to activate coverage access.
-          </p>
-        </div>
-
-        {/* Role Governance Indicator (ACC-AUTH-FR-008) */}
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-3 py-1 text-xs font-semibold text-primary">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Role: Vehicle Owner
-        </span>
+    <AuthPageShell maxWidth="md">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight text-navy">
+          Create your AcciSure account
+        </h1>
+        <p className="text-xs text-navy/65">
+          Register as a Vehicle Owner to manage policies, file claims, and track
+          repairs.
+        </p>
       </div>
 
       {formError && (
@@ -141,7 +125,7 @@ export default function RegisterPage() {
             required
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
-            placeholder="Maya"
+            placeholder="First name"
             leftIcon={<User className="h-4 w-4" />}
             error={errors.firstName}
           />
@@ -156,7 +140,7 @@ export default function RegisterPage() {
             required
             value={lastName}
             onChange={(e) => setLastName(e.target.value)}
-            placeholder="Lin"
+            placeholder="Last name"
             error={errors.lastName}
           />
         </div>
@@ -169,7 +153,7 @@ export default function RegisterPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="maya.lin@example.com"
+            placeholder="you@example.com"
             leftIcon={<Mail className="h-4 w-4" />}
             error={errors.email}
           />
@@ -180,7 +164,7 @@ export default function RegisterPage() {
             autoComplete="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+1 (555) 201-4401"
+            placeholder="+1 (555) 000-0000"
             leftIcon={<Phone className="h-4 w-4" />}
             error={errors.phone}
           />
@@ -206,12 +190,6 @@ export default function RegisterPage() {
             placeholder="Re-enter password"
             error={errors.confirmPassword}
           />
-        </div>
-
-        <div className="rounded-xl border border-navy/10 bg-page px-3.5 py-2.5 text-[11px] text-navy/70">
-          Public sign-up is restricted to <strong>Vehicle Owner</strong>{" "}
-          accounts. Insurance Staff and Garage Managers are invited directly by
-          authorized System Administrators.
         </div>
 
         <CheckboxField
@@ -246,17 +224,17 @@ export default function RegisterPage() {
           fullWidth
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          Create Vehicle Owner Account
+          Create Account
         </Button>
       </form>
 
       <div className="mt-6 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
-        Already registered?{" "}
+        Already have an account?{" "}
         <Link
           href="/login"
           className="font-semibold text-primary hover:underline"
         >
-          Sign In instead
+          Sign In
         </Link>
       </div>
     </AuthPageShell>
