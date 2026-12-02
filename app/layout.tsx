@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Providers } from "@/app/components/Providers";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AcciSure | Accident Assurance & Smart Claims Platform",
+  title: "AcciSure | Motor Accident Assurance & Smart Claims Platform",
   description:
-    "Fast, transparent accident coverage, AI-assisted triage, and real-time claims assurance.",
+    "Modern motor insurance technology: instant accident intake, AI-assisted damage triage, certified garage repairs, and transparent claims assurance.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-page text-navy font-sans">
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

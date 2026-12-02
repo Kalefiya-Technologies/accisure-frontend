@@ -1,378 +1,505 @@
+import Image from "next/image";
+import Link from "next/link";
 import {
-  Activity,
-  AlertTriangle,
   ArrowRight,
+  BadgeCheck,
+  Camera,
+  CarFront,
   CheckCircle2,
   Clock,
+  FileCheck2,
+  Lock,
+  PhoneCall,
   Shield,
   ShieldCheck,
   Sparkles,
+  Timer,
+  Wrench,
 } from "lucide-react";
-import ClaimsWorkspace from "@/app/components/ClaimsWorkspace";
+import { PublicLayout } from "@/app/components/layout/PublicLayout";
+import heroVehicleImg from "@/public/images/hero-vehicle.jpg";
+import garageInspectionImg from "@/public/images/garage-inspection.jpg";
 
-const KPI_CARDS = [
+const TRUST_HIGHLIGHTS = [
   {
-    label: "Auto-Approved Claims",
-    value: "94.2%",
-    delta: "+3.8% this month",
-    icon: CheckCircle2,
-    iconBg: "bg-success/12 text-success",
-    badgeClass: "bg-success/12 text-success",
-  },
-  {
-    label: "Pending Adjuster Review",
-    value: "12",
-    delta: "Avg. 3.6h SLA",
-    icon: Clock,
-    iconBg: "bg-warning/18 text-navy",
-    badgeClass: "bg-warning/18 text-navy",
-  },
-  {
-    label: "AI Triage Accuracy",
-    value: "98.4%",
-    delta: "Smart Evidence Scan",
+    value: "3.4 min",
+    label: "Average AI evidence pre-assessment",
     icon: Sparkles,
-    iconBg: "bg-accent/15 text-accent",
+    tone: "text-accent bg-accent/12",
+  },
+  {
+    value: "94.2%",
+    label: "Claims cleared within target SLA",
+    icon: CheckCircle2,
+    tone: "text-success bg-success/12",
+  },
+  {
+    value: "1,200+",
+    label: "Certified partner repair garages",
+    icon: Wrench,
+    tone: "text-primary bg-primary/12",
+  },
+  {
+    value: "24/7",
+    label: "Live roadside & incident support",
+    icon: PhoneCall,
+    tone: "text-navy bg-navy/8",
+  },
+] as const;
+
+const INSURANCE_SERVICES = [
+  {
+    title: "Comprehensive Motor Protection",
+    category: "Core Coverage",
+    badgeClass: "bg-primary/12 text-primary",
+    description:
+      "Full-spectrum protection covering collision impact, weather damage, theft, and third-party liability with zero hidden deductibles.",
+    bullets: [
+      "Zero-paperwork digital policy cards",
+      "Instant roadside assistance dispatch",
+    ],
+    icon: CarFront,
+  },
+  {
+    title: "AI-Assisted Damage Triage",
+    category: "Smart Intelligence",
     badgeClass: "bg-accent/15 text-navy",
+    description:
+      "Upload scene photos and police reports once. Our vision triage scores impact severity and verifies repair quotes in minutes.",
+    bullets: [
+      "Automated invoice & estimate matching",
+      "Transparent confidence scoring",
+    ],
+    icon: Sparkles,
   },
   {
-    label: "Action Required Alerts",
-    value: "3",
-    delta: "Missing docs flagged",
-    icon: AlertTriangle,
-    iconBg: "bg-error/12 text-error",
-    badgeClass: "bg-error/12 text-error",
+    title: "Certified Garage Network",
+    category: "Direct Repair",
+    badgeClass: "bg-success/12 text-success",
+    description:
+      "Direct scheduling with vetted OEM-certified body shops and ADAS calibration centers with guaranteed workmanship.",
+    bullets: [
+      "Live bay progress & milestone tracking",
+      "Direct insurer-to-garage settlement",
+    ],
+    icon: Wrench,
+  },
+  {
+    title: "Rapid Direct Payouts",
+    category: "Instant Settlement",
+    badgeClass: "bg-warning/18 text-navy",
+    description:
+      "Approved claims move immediately to disbursement without waiting weeks for manual back-office mail checks.",
+    bullets: [
+      "Same-day ACH settlement option",
+      "Real-time payout audit trail",
+    ],
+    icon: BadgeCheck,
   },
 ] as const;
 
-const COVERAGE_PILLARS = [
+const CLAIM_STEPS = [
   {
-    title: "Instant Accident Intake",
+    step: "01",
+    title: "Report in Under 3 Minutes",
     description:
-      "Policyholders submit photos, police reports, and telemetry in under 3 minutes with guided verification.",
-    tag: "Primary Workflow",
-    tagClass: "bg-primary/12 text-primary",
-    accentBorder: "border-t-primary",
+      "Log in securely, enter incident details, and upload photos or police documentation from any device.",
+    icon: Camera,
   },
   {
-    title: "AI Evidence & Risk Triage",
+    step: "02",
+    title: "Automated AI & Policy Triage",
     description:
-      "Automated damage scoring cross-checks repair estimates and medical invoices before an adjuster opens the file.",
-    tag: "AI Powered",
-    tagClass: "bg-accent/15 text-navy",
-    accentBorder: "border-t-accent",
+      "AcciSure validates coverage tiers, checks document completeness, and calculates an initial repair estimate.",
+    icon: Sparkles,
   },
   {
-    title: "Real-Time Exception Alerts",
+    step: "03",
+    title: "Adjuster & Garage Coordination",
     description:
-      "Pending SLA timers and incomplete claim packets surface immediately so payouts never stall silently.",
-    tag: "SLA & Risk Guard",
-    tagClass: "bg-warning/20 text-navy",
-    accentBorder: "border-t-warning",
+      "Insurance specialists confirm approval while partner garages reserve parts and schedule your repair bay.",
+    icon: Wrench,
+  },
+  {
+    step: "04",
+    title: "Verified Settlement & Handover",
+    description:
+      "Receive instant payout or drive out with certified repair assurance and full digital documentation.",
+    icon: FileCheck2,
   },
 ] as const;
 
-const OFFICIAL_PALETTE = [
-  { name: "Primary blue", hex: "#347FDF", usage: "CTAs, links, active states", swatch: "bg-primary" },
-  { name: "Dark navy", hex: "#142344", usage: "Headings, navigation, footer", swatch: "bg-navy" },
-  { name: "Page background", hex: "#F4F7FB", usage: "Main canvas background", swatch: "bg-page border border-navy/15" },
-  { name: "Card background", hex: "#FFFFFF", usage: "Cards, panels, tables", swatch: "bg-card border border-navy/15" },
-  { name: "Success green", hex: "#22B58A", usage: "Verified & approved states", swatch: "bg-success" },
-  { name: "Warning amber", hex: "#F2B94B", usage: "Pending review & SLA timers", swatch: "bg-warning" },
-  { name: "Purple accent", hex: "#A77BEA", usage: "AI triage & smart insights", swatch: "bg-accent" },
-  { name: "Error red", hex: "#E76B78", usage: "Flagged issues & errors", swatch: "bg-error" },
+const CUSTOMER_BENEFITS = [
+  {
+    title: "Complete Status Transparency",
+    description:
+      "No black-box waiting. Every claim displays exact review stages, SLA timers, and assigned actions.",
+    icon: Timer,
+  },
+  {
+    title: "Role-Verified Security",
+    description:
+      "Strict access controls ensure vehicle owners, claims adjusters, and garages only see authorized records.",
+    icon: Lock,
+  },
+  {
+    title: "Guaranteed Repair Quality",
+    description:
+      "Every partner workshop adheres to manufacturer calibration standards and multi-point safety sign-off.",
+    icon: ShieldCheck,
+  },
 ] as const;
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-page text-navy">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-navy/10 bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <a href="#" className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-card shadow-xs">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
-            <span className="text-xl font-bold tracking-tight text-navy">
-              Acci<span className="text-primary">Sure</span>
-            </span>
-          </a>
-
-          <nav className="hidden items-center gap-6 text-sm font-medium text-navy/75 md:flex">
-            <a href="#overview" className="transition hover:text-primary">
-              Overview
-            </a>
-            <a href="#claims" className="transition hover:text-primary">
-              Claims Queue
-            </a>
-            <a href="#coverage" className="transition hover:text-primary">
-              Coverage Pillars
-            </a>
-            <a href="#palette" className="transition hover:text-primary">
-              Brand System
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <span className="hidden items-center gap-1.5 rounded-full border border-success/30 bg-success/12 px-3 py-1 text-xs font-semibold text-success sm:inline-flex">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              Claims Engine Online
-            </span>
-            <a
-              href="#claims"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-card shadow-xs transition hover:bg-primary/90"
-            >
-              Open Workspace
-              <ArrowRight className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-4 py-8 sm:px-6 sm:py-10">
-        {/* Hero Section */}
-        <section
-          id="overview"
-          className="grid gap-6 lg:grid-cols-12 lg:items-center"
-        >
-          <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-accent/35 bg-card px-3.5 py-1.5 text-xs font-semibold text-navy shadow-2xs">
-              <Sparkles className="h-3.5 w-3.5 text-accent" />
-              <span>AI-Assisted Accident Assurance &amp; Claims Triage</span>
+    <PublicLayout>
+      {/* Hero Section */}
+      <section className="relative overflow-hidden border-b border-navy/10 bg-card">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-20">
+          {/* Left Hero Copy */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/8 px-3.5 py-1.5 text-xs font-semibold text-primary">
+              <Shield className="h-3.5 w-3.5" />
+              <span>Next-Generation Motor Accident Assurance</span>
             </div>
 
-            <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl lg:text-5xl">
-              Faster accident recovery with{" "}
-              <span className="text-primary">transparent assurance</span>.
+            <h1 className="text-4xl font-bold tracking-tight text-navy sm:text-5xl lg:text-[3.25rem] lg:leading-[1.08]">
+              Modern motor protection built for{" "}
+              <span className="text-primary">instant clarity</span> after an
+              accident.
             </h1>
 
-            <p className="max-w-xl text-base leading-relaxed text-navy/75">
-              AcciSure unifies instant incident reporting, automated AI damage
-              verification, and real-time payout tracking inside one calm,
-              audit-ready portal.
+            <p className="max-w-xl text-base leading-relaxed text-navy/75 sm:text-lg">
+              AcciSure combines intelligent damage triage, certified repair
+              garages, and real-time claims tracking so drivers move from
+              roadside incident to verified resolution without friction.
             </p>
 
+            {/* Primary Actions: Get Started, Explore Services, Sign In */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href="#claims"
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-card shadow-sm transition hover:bg-primary/90"
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-sm font-semibold text-card shadow-sm transition hover:bg-primary/90"
               >
-                Inspect Live Claims
+                Get Started
                 <ArrowRight className="h-4 w-4" />
-              </a>
-              <a
-                href="#coverage"
-                className="inline-flex items-center gap-2 rounded-xl border border-navy/15 bg-card px-5 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+              </Link>
+              <Link
+                href="/services"
+                className="inline-flex items-center gap-2 rounded-xl border border-navy/15 bg-card px-5 py-3.5 text-sm font-semibold text-navy transition hover:border-primary/45 hover:bg-page"
               >
-                <Shield className="h-4 w-4 text-primary" />
-                Explore Coverage
-              </a>
+                Explore Services
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-semibold text-primary transition hover:bg-primary/8"
+              >
+                Sign In
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
-          </div>
 
-          {/* Dark Navy Assurance Summary Card */}
-          <div className="rounded-3xl bg-navy p-6 text-card shadow-md lg:col-span-5">
-            <div className="flex items-center justify-between border-b border-card/12 pb-4">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-card/65">
-                  Protection Health Index
-                </p>
-                <p className="mt-1 text-2xl font-bold text-card">
-                  99.4% SLA Adherence
-                </p>
-              </div>
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/25 text-card">
-                <Activity className="h-5 w-5 text-primary" />
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-navy/65">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                No hidden policy fees
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                Instant digital claims intake
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                OEM-certified repair network
               </span>
             </div>
+          </div>
 
-            <div className="mt-5 space-y-3.5">
-              <div className="flex items-center justify-between rounded-xl bg-card/8 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-success" />
-                  <span className="text-sm font-medium text-card">
-                    Verified Instant Payouts
+          {/* Right Hero Vehicle Imagery */}
+          <div className="relative lg:col-span-6">
+            <div className="relative overflow-hidden rounded-3xl border border-navy/10 bg-navy shadow-xl">
+              <Image
+                src={heroVehicleImg}
+                alt="Modern electric crossover protected by AcciSure motor insurance technology"
+                priority
+                className="h-[340px] w-full object-cover sm:h-[430px] lg:h-[460px]"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/15 to-transparent" />
+
+              {/* Floating Real-Time Assurance Card */}
+              <div className="absolute inset-x-4 bottom-4 rounded-2xl border border-card/20 bg-navy/88 p-4 text-card backdrop-blur-md sm:inset-x-6 sm:bottom-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-success/20 text-success">
+                      <ShieldCheck className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-medium text-card/70">
+                        Active Protection Telemetry
+                      </p>
+                      <p className="text-sm font-semibold text-card">
+                        Instant AI Triage &amp; Direct Garage Dispatch
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success/20 px-3 py-1 text-xs font-semibold text-success">
+                    <span className="h-2 w-2 rounded-full bg-success" />
+                    99.4% SLA Met
                   </span>
                 </div>
-                <span className="font-mono text-sm font-semibold text-success">
-                  148 today
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl bg-card/8 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-                  <span className="text-sm font-medium text-card">
-                    AI Evidence Pre-Checks
-                  </span>
-                </div>
-                <span className="font-mono text-sm font-semibold text-accent">
-                  3.4 min avg
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl bg-card/8 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-warning" />
-                  <span className="text-sm font-medium text-card">
-                    Manual Adjuster Queue
-                  </span>
-                </div>
-                <span className="font-mono text-sm font-semibold text-warning">
-                  12 pending
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl bg-card/8 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-error" />
-                  <span className="text-sm font-medium text-card">
-                    Flagged Document Alerts
-                  </span>
-                </div>
-                <span className="font-mono text-sm font-semibold text-error">
-                  3 alerts
-                </span>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* KPI Cards */}
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {KPI_CARDS.map((card) => {
-            const Icon = card.icon;
+      {/* Trust & Service Highlights */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {TRUST_HIGHLIGHTS.map((item) => {
+            const Icon = item.icon;
             return (
               <div
-                key={card.label}
-                className="rounded-2xl border border-navy/10 bg-card p-5 shadow-2xs"
+                key={item.label}
+                className="flex items-start gap-4 rounded-2xl border border-navy/10 bg-card p-5 shadow-2xs"
               >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${card.iconBg}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${card.badgeClass}`}
-                  >
-                    {card.delta}
-                  </span>
+                <span
+                  className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${item.tone}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-2xl font-bold tracking-tight text-navy">
+                    {item.value}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-navy/65">
+                    {item.label}
+                  </p>
                 </div>
-                <p className="mt-4 text-2xl font-bold tracking-tight text-navy">
-                  {card.value}
-                </p>
-                <p className="mt-0.5 text-xs font-medium text-navy/65">
-                  {card.label}
-                </p>
               </div>
             );
           })}
-        </section>
+        </div>
+      </section>
 
-        {/* Interactive Claims Workspace */}
-        <ClaimsWorkspace />
-
-        {/* Coverage Pillars */}
-        <section id="coverage" className="space-y-4">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-navy">
-              Built for Every Stage of an Accident Claim
+      {/* Insurance Services in Modern Cards */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Motor Protection Suite
+            </span>
+            <h2 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">
+              Insurance services built for modern drivers
             </h2>
-            <p className="text-sm text-navy/70">
-              Clear status signaling across intake, AI assessment, and payout
-              settlement.
+            <p className="max-w-2xl text-sm text-navy/70">
+              Every service is designed to eliminate uncertainty—combining
+              transparent coverage rules with rapid digital execution.
             </p>
           </div>
+          <Link
+            href="/services"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition hover:underline"
+          >
+            View all services
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
-            {COVERAGE_PILLARS.map((pillar) => (
+        <div className="mt-8 grid gap-6 md:grid-cols-2">
+          {INSURANCE_SERVICES.map((service) => {
+            const Icon = service.icon;
+            return (
               <article
-                key={pillar.title}
-                className={`rounded-2xl border border-navy/10 border-t-4 ${pillar.accentBorder} bg-card p-5 shadow-2xs`}
+                key={service.title}
+                className="group flex flex-col justify-between rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs transition hover:border-primary/35 hover:shadow-md"
               >
-                <span
-                  className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${pillar.tagClass}`}
-                >
-                  {pillar.tag}
-                </span>
-                <h3 className="mt-3 text-base font-semibold text-navy">
-                  {pillar.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-navy/70">
-                  {pillar.description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* Official AcciSure Palette Reference */}
-        <section
-          id="palette"
-          className="rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs"
-        >
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-navy">
-                AcciSure Official Color System
-              </h2>
-              <p className="text-xs text-navy/65">
-                Every surface, status badge, and interactive control on this
-                site uses the official 8-color specification.
-              </p>
-            </div>
-            <span className="font-mono text-xs font-semibold text-primary">
-              8 / 8 Active Tokens
-            </span>
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {OFFICIAL_PALETTE.map((token) => (
-              <div
-                key={token.hex}
-                className="flex items-center gap-3 rounded-xl bg-page p-3"
-              >
-                <span
-                  className={`h-10 w-10 shrink-0 rounded-lg ${token.swatch}`}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-navy">
-                    {token.name}
-                  </p>
-                  <p className="font-mono text-xs font-medium text-primary">
-                    {token.hex}
-                  </p>
-                  <p className="truncate text-[11px] text-navy/65">
-                    {token.usage}
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${service.badgeClass}`}
+                    >
+                      {service.category}
+                    </span>
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-page text-primary transition group-hover:bg-primary group-hover:text-card">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-navy">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-navy/70">
+                    {service.description}
                   </p>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>
 
-      {/* Footer */}
-      <footer className="mt-8 bg-navy text-card">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs sm:flex-row sm:items-center sm:px-6">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            <span className="font-semibold">AcciSure Assurance Platform</span>
-            <span className="text-card/55">&middot; All systems verified</span>
+                <ul className="mt-5 space-y-2 border-t border-navy/8 pt-4 text-xs font-medium text-navy/80">
+                  {service.bullets.map((bullet) => (
+                    <li key={bullet} className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Step-by-Step Claim Process */}
+      <section className="my-10 bg-navy py-16 text-card">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Claim Workflow
+              </span>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                From accident scene to resolution in four clear steps
+              </h2>
+              <p className="max-w-2xl text-sm text-card/70">
+                Policyholders, adjusters, and certified garages stay synchronized
+                at every milestone.
+              </p>
+            </div>
+            <Link
+              href="/how-it-works"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+            >
+              See full timeline
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
-          <div className="flex items-center gap-4 text-card/75">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              24/7 Claims Support
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-accent" />
-              AI Triage v2
-            </span>
+
+          <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {CLAIM_STEPS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="rounded-2xl border border-card/12 bg-card/6 p-5 backdrop-blur-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-primary">
+                      STEP {item.step}
+                    </span>
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/20 text-primary">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <h3 className="mt-4 text-base font-semibold text-card">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-card/70">
+                    {item.description}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
-      </footer>
-    </div>
+      </section>
+
+      {/* Customer Benefits + Precision Garage Showcase */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+          <div className="relative overflow-hidden rounded-3xl border border-navy/10 bg-card shadow-md lg:col-span-6">
+            <Image
+              src={garageInspectionImg}
+              alt="Certified AcciSure partner inspection studio"
+              className="h-[320px] w-full object-cover sm:h-[390px]"
+            />
+            <div className="border-t border-navy/10 bg-card px-5 py-4">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-navy">
+                  Certified Partner Diagnostics &amp; ADAS Calibration
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-success">
+                  <Clock className="h-3.5 w-3.5" />
+                  Same-Day Bay Booking
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6 lg:col-span-6">
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Why Drivers Choose AcciSure
+              </span>
+              <h2 className="text-2xl font-bold tracking-tight text-navy sm:text-3xl">
+                Built on accountability, precision, and human-first care
+              </h2>
+              <p className="text-sm leading-relaxed text-navy/70">
+                Traditional claims force drivers to chase updates across phone
+                trees. AcciSure gives you verified visibility and fast outcomes.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              {CUSTOMER_BENEFITS.map((benefit) => {
+                const Icon = benefit.icon;
+                return (
+                  <div
+                    key={benefit.title}
+                    className="flex items-start gap-4 rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs"
+                  >
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-bold text-navy">
+                        {benefit.title}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-navy/70">
+                        {benefit.description}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Final Call-To-Action */}
+      <section className="mx-auto max-w-7xl px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-3xl bg-navy px-6 py-12 text-card shadow-lg sm:px-12 sm:py-14">
+          <div className="relative z-10 flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-2xl space-y-3">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/20 px-3 py-1 text-xs font-semibold text-primary">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Ready in Minutes
+              </span>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Protect every journey with AcciSure Motor Assurance.
+              </h2>
+              <p className="text-sm leading-relaxed text-card/75">
+                Create your verified customer account in under two minutes or
+                sign in to manage policies, file claims, and monitor repairs.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-sm font-semibold text-card shadow-sm transition hover:bg-primary/90"
+              >
+                Create Customer Account
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-2 rounded-xl border border-card/25 bg-card/10 px-5 py-3.5 text-sm font-semibold text-card transition hover:bg-card/20"
+              >
+                Talk to Specialists
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    </PublicLayout>
   );
 }
