@@ -152,6 +152,10 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+export function customerRegistrationRole(): "Vehicle Owner" {
+  return "Vehicle Owner";
+}
+
 export function canAccessProtectedApp(account: {
   status: "Active" | "Pending" | "Suspended";
   emailVerified: boolean;

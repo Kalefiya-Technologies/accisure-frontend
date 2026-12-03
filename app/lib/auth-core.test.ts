@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   canAccessProtectedApp,
+  customerRegistrationRole,
   isValidEmail,
   normalizePermission,
   resolveEffectivePermissions,
 } from "./auth-core";
+
+describe("customerRegistrationRole", () => {
+  it("only assigns Vehicle Owner to public registrations", () => {
+    expect(customerRegistrationRole()).toBe("Vehicle Owner");
+  });
+});
 
 describe("normalizePermission", () => {
   it("maps legacy aliases", () => {
