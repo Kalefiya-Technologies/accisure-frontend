@@ -8,8 +8,22 @@ import {
   Pagination,
   PasswordInput,
   TextInput,
+  type ConfirmIntent,
   type StandardActionIntent,
 } from "./index";
+
+const LEGACY_CONFIRM_LABELS: Record<ConfirmIntent, string> = {
+  danger: "Danger",
+  warning: "Warning",
+  primary: "Primary",
+  success: "Success",
+};
+
+test("keeps the exported confirmation intent contract exhaustive for legacy consumers", () => {
+  expect(Object.keys(LEGACY_CONFIRM_LABELS)).toEqual([
+    "danger", "warning", "primary", "success",
+  ]);
+});
 
 test.each<StandardActionIntent>([
   "save", "cancel", "edit", "delete", "view", "submit", "approve", "reject",
@@ -29,6 +43,15 @@ test("connects the inline validation message to the field without dropping an ex
   expect(markup).toContain('aria-invalid="true"');
   expect(markup).toContain('aria-describedby="extra reference-feedback"');
   expect(markup).toMatch(/id="reference-feedback"[^>]*>Enter a claim reference</);
+});
+
+test("uses a sufficiently dark border for enabled fields", () => {
+  const markup = renderToStaticMarkup(createElement(TextInput, {
+    id: "reference",
+    label: "Claim reference",
+  }));
+  expect(markup).toContain("border-slate-500");
+  expect(markup).not.toContain("border-slate-400");
 });
 
 test("masks passwords initially and exposes a show-password control", () => {

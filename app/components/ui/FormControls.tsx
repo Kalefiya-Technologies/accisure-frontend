@@ -20,7 +20,7 @@ const ICON_BUTTON =
 function fieldBorder(error?: string) {
   return error
     ? "border-red-600"
-    : "border-slate-400";
+    : "border-slate-500";
 }
 
 function feedbackProps(id: string, error?: string, helperText?: string, aria?: React.AriaAttributes) {

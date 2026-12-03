@@ -5,10 +5,11 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, Trash2, X } from "lucide-reac
 import { Button, type ButtonVariant } from "./Button";
 import { focusRing, panel } from "./styles";
 
-export type ConfirmIntent = "danger" | "warning" | "primary" | "success" | "delete" | "approve";
+export type ConfirmIntent = "danger" | "warning" | "primary" | "success";
+type ConfirmDialogIntent = ConfirmIntent | "delete" | "approve";
 
 const INTENT_META: Record<
-  ConfirmIntent,
+  ConfirmDialogIntent,
   {
     iconBg: string;
     buttonVariant: ButtonVariant;
@@ -53,7 +54,7 @@ export interface ConfirmDialogProps {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  intent?: ConfirmIntent;
+  intent?: ConfirmDialogIntent;
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
