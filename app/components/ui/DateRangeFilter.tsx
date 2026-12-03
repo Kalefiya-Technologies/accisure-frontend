@@ -156,7 +156,7 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
           onClick={openPopover}
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
-          className={`inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-400 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-900 hover:bg-slate-50 ${focusRing}`}
+          className={`inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-500 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-900 hover:bg-slate-50 ${focusRing}`}
         >
           <Calendar className="size-4 shrink-0 text-slate-600" />
           <span>{triggerLabel}</span>

@@ -41,3 +41,11 @@
 - `npm test`: 54 tests passed across 4 files.
 - `npm run lint`: passed with no diagnostics.
 - `npm run build`: passed; TypeScript checked and 37 static pages generated.
+
+## Date Range Filter Finding Resolution
+
+- Changed the enabled `DateRangeFilter` trigger border from `border-slate-400` to `border-slate-500` for at least 3:1 contrast against white.
+- Added UI-kit regression coverage for the date range trigger border.
+- `npm test`: 55 tests passed across 4 files.
+- `npm run lint`: passed with no diagnostics.
+- `npm run build`: passed; TypeScript checked and 37 static pages generated.

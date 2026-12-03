@@ -5,6 +5,7 @@ import {
   ActionButton,
   ConfirmDialog,
   DataTable,
+  DateRangeFilter,
   Pagination,
   PasswordInput,
   TextInput,
@@ -49,6 +50,20 @@ test("uses a sufficiently dark border for enabled fields", () => {
   const markup = renderToStaticMarkup(createElement(TextInput, {
     id: "reference",
     label: "Claim reference",
+  }));
+  expect(markup).toContain("border-slate-500");
+  expect(markup).not.toContain("border-slate-400");
+});
+
+test("uses a sufficiently dark border for the enabled date range trigger", () => {
+  const markup = renderToStaticMarkup(createElement(DateRangeFilter, {
+    value: {
+      preset: "all",
+      from: "",
+      to: "",
+      timezone: "UTC",
+    },
+    onApply() {},
   }));
   expect(markup).toContain("border-slate-500");
   expect(markup).not.toContain("border-slate-400");
