@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { focusRing, panel } from "./styles";
 
 export interface PaginationProps {
   currentPage: number;
@@ -10,6 +11,10 @@ export interface PaginationProps {
   onPageChange: (page: number) => void;
   className?: string;
 }
+
+const pageButton =
+  `inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md border px-2.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
+const inactivePage = "border-slate-300 bg-white text-slate-800 enabled:hover:bg-slate-100";
 
 /** Standard pagination bar with item range summary and accessible page buttons. */
 export function Pagination({
@@ -38,61 +43,63 @@ export function Pagination({
 
   return (
     <div
-      className={`flex flex-col items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-card px-4 py-3 text-xs sm:flex-row ${className}`}
+      className={`flex min-w-0 flex-col items-start justify-between gap-2 p-3 text-xs sm:flex-row sm:items-center ${panel} ${className}`}
     >
-      <p className="text-navy/70">
-        Showing <span className="font-semibold text-navy">{start}</span> to{" "}
-        <span className="font-semibold text-navy">{end}</span> of{" "}
-        <span className="font-semibold text-navy">{totalItems}</span> entries
+      <p className="text-slate-600">
+        Showing <span className="font-semibold text-slate-900">{start}</span> to{" "}
+        <span className="font-semibold text-slate-900">{end}</span> of{" "}
+        <span className="font-semibold text-slate-900">{totalItems}</span> entries
       </p>
 
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => onPageChange(safePage - 1)}
-          disabled={safePage <= 1}
-          aria-label="Previous page"
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-navy/15 bg-card px-2.5 font-semibold text-navy transition hover:bg-page disabled:pointer-events-none disabled:opacity-45"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Prev</span>
-        </button>
+      <nav aria-label="Pagination" className="min-w-0 max-w-full overflow-x-auto p-1">
+        <div className="flex w-max items-center gap-1.5 whitespace-nowrap">
+          <button
+            type="button"
+            onClick={() => onPageChange(safePage - 1)}
+            disabled={safePage <= 1}
+            aria-label="Previous page"
+            className={`${pageButton} ${inactivePage}`}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Prev</span>
+          </button>
 
-        {pages.map((p, idx) => {
-          const prev = pages[idx - 1];
-          const showEllipsis = prev && p - prev > 1;
-          return (
-            <React.Fragment key={p}>
-              {showEllipsis && (
-                <span className="px-1 text-navy/45">&hellip;</span>
-              )}
-              <button
-                type="button"
-                onClick={() => onPageChange(p)}
-                aria-current={p === safePage ? "page" : undefined}
-                className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2.5 font-semibold transition ${
-                  p === safePage
-                    ? "bg-primary text-card shadow-xs"
-                    : "border border-navy/12 bg-card text-navy hover:bg-page"
-                }`}
-              >
-                {p}
-              </button>
-            </React.Fragment>
-          );
-        })}
+          {pages.map((p, idx) => {
+            const prev = pages[idx - 1];
+            const showEllipsis = prev !== undefined && p - prev > 1;
+            return (
+              <React.Fragment key={p}>
+                {showEllipsis && (
+                  <span aria-hidden="true" className="px-1 text-slate-600">&hellip;</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onPageChange(p)}
+                  aria-current={p === safePage ? "page" : undefined}
+                  className={`${pageButton} ${
+                    p === safePage
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : inactivePage
+                  }`}
+                >
+                  {p}
+                </button>
+              </React.Fragment>
+            );
+          })}
 
-        <button
-          type="button"
-          onClick={() => onPageChange(safePage + 1)}
-          disabled={safePage >= totalPages}
-          aria-label="Next page"
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-navy/15 bg-card px-2.5 font-semibold text-navy transition hover:bg-page disabled:pointer-events-none disabled:opacity-45"
-        >
-          <span className="hidden sm:inline">Next</span>
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => onPageChange(safePage + 1)}
+            disabled={safePage >= totalPages}
+            aria-label="Next page"
+            className={`${pageButton} ${inactivePage}`}
+          >
+            <span className="hidden sm:inline">Next</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

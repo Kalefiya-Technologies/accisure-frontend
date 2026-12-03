@@ -2,6 +2,7 @@
 
 import React, { useId, useRef, useState } from "react";
 import { FileText, Image as ImageIcon, Trash2, UploadCloud } from "lucide-react";
+import { focusRing, panel } from "./styles";
 
 export interface UploadedFileItem {
   id: string;
@@ -77,13 +78,14 @@ export function FileUpload({
   }
 
   const displayError = error ?? localError;
+  const feedbackId = displayError || helperText ? `${inputId}-feedback` : undefined;
 
   return (
     <div className={`space-y-2 ${className}`}>
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-xs font-semibold text-navy"
+          className="block text-sm font-medium text-slate-900"
         >
           {label}
         </label>
@@ -100,21 +102,12 @@ export function FileUpload({
           setDragging(false);
           addFiles(e.dataTransfer.files);
         }}
-        onClick={() => inputRef.current?.click()}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
+        className={`rounded-lg border border-dashed transition-colors ${
           dragging
-            ? "border-primary bg-primary/8"
+            ? "border-blue-600 bg-blue-50"
             : displayError
-            ? "border-error/60 bg-error/5"
-            : "border-navy/18 bg-page hover:border-primary/50 hover:bg-card"
+            ? "border-red-600 bg-red-50"
+            : "border-slate-400 bg-slate-50 hover:bg-slate-100"
         }`}
       >
         <input
@@ -123,28 +116,34 @@ export function FileUpload({
           type="file"
           accept={accept}
           multiple={multiple}
-          className="sr-only"
+          hidden
           onChange={(e) => {
             addFiles(e.target.files);
             e.target.value = "";
           }}
         />
-        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary">
-          <UploadCloud className="h-5 w-5" />
-        </span>
-        <p className="mt-2.5 text-xs font-semibold text-navy">
-          Click to browse or drag and drop files here
-        </p>
-        <p className="mt-0.5 text-[11px] text-navy/60">
-          Max {maxSizeMB} MB per file &middot; {accept.replaceAll(",", ", ")}
-        </p>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          aria-label={label ? `Browse files: ${label}` : "Browse files"}
+          aria-describedby={feedbackId ? `${inputId}-limits ${feedbackId}` : `${inputId}-limits`}
+          className={`flex w-full cursor-pointer flex-col items-center rounded-lg px-4 py-6 text-center ${focusRing}`}
+        >
+          <UploadCloud className="size-5 text-slate-600" />
+          <span className="mt-2 text-sm font-medium text-slate-900">
+            Browse files or drag and drop them here
+          </span>
+          <span id={`${inputId}-limits`} className="mt-1 text-xs text-slate-600">
+            Max {maxSizeMB} MB per file &middot; {accept.replaceAll(",", ", ")}
+          </span>
+        </button>
       </div>
 
       {helperText && !displayError && (
-        <p className="text-xs text-navy/60">{helperText}</p>
+        <p id={feedbackId} className="text-xs text-slate-600">{helperText}</p>
       )}
       {displayError && (
-        <p className="text-xs font-medium text-error">{displayError}</p>
+        <p id={feedbackId} role="alert" className="text-xs font-medium text-red-700">{displayError}</p>
       )}
 
       {files.length > 0 && (
@@ -154,10 +153,10 @@ export function FileUpload({
             return (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-navy/10 bg-card px-3 py-2 text-xs"
+                className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${panel}`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-page text-primary">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
                     {isImage ? (
                       <ImageIcon className="h-4 w-4" />
                     ) : (
@@ -165,10 +164,10 @@ export function FileUpload({
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-navy">
+                    <p className="truncate font-semibold text-slate-900">
                       {item.name}
                     </p>
-                    <p className="text-[11px] text-navy/55">
+                    <p className="text-xs text-slate-600">
                       {formatBytes(item.size)}
                     </p>
                   </div>
@@ -180,7 +179,7 @@ export function FileUpload({
                     removeFile(item.id);
                   }}
                   aria-label={`Remove ${item.name}`}
-                  className="rounded-lg p-1.5 text-navy/55 transition hover:bg-error/10 hover:text-error"
+                  className={`rounded-md p-1.5 text-slate-600 hover:bg-red-50 hover:text-red-700 ${focusRing}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

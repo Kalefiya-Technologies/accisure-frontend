@@ -12,6 +12,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { focusRing } from "./styles";
 
 export type ButtonVariant =
   | "primary"
@@ -27,6 +28,7 @@ export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: React.Ref<HTMLButtonElement>;
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
@@ -36,29 +38,21 @@ export interface ButtonProps
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary:
-    "bg-primary text-card shadow-xs hover:bg-primary/90 focus-visible:ring-primary/40",
-  secondary:
-    "bg-navy text-card shadow-xs hover:bg-navy/90 focus-visible:ring-navy/40",
-  outline:
-    "border border-navy/15 bg-card text-navy hover:border-primary/45 hover:bg-page focus-visible:ring-primary/30",
-  ghost:
-    "bg-transparent text-navy/80 hover:bg-navy/6 hover:text-navy focus-visible:ring-navy/25",
-  success:
-    "bg-success text-card shadow-xs hover:bg-success/90 focus-visible:ring-success/40",
-  warning:
-    "bg-warning text-navy shadow-xs hover:bg-warning/90 focus-visible:ring-warning/40",
-  danger:
-    "bg-error text-card shadow-xs hover:bg-error/90 focus-visible:ring-error/40",
-  accent:
-    "bg-accent text-card shadow-xs hover:bg-accent/90 focus-visible:ring-accent/40",
+  primary: "border-transparent bg-slate-900 text-white hover:bg-slate-700",
+  secondary: "border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200",
+  outline: "border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
+  ghost: "border-transparent bg-transparent text-slate-700 hover:bg-slate-100",
+  success: "border-transparent bg-emerald-700 text-white hover:bg-emerald-800",
+  warning: "border-amber-300 bg-amber-100 text-amber-950 hover:bg-amber-200",
+  danger: "border-transparent bg-red-700 text-white hover:bg-red-800",
+  accent: "border-transparent bg-teal-700 text-white hover:bg-teal-800",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  xs: "h-7 gap-1 rounded-md px-2.5 text-xs",
-  sm: "h-8.5 gap-1.5 rounded-lg px-3 text-xs",
-  md: "h-10 gap-2 rounded-lg px-4 text-sm",
-  lg: "h-11.5 gap-2 rounded-lg px-5 text-sm",
+  xs: "min-h-7 gap-1 px-2.5 py-1 text-xs",
+  sm: "min-h-9 gap-1.5 px-3 py-1.5 text-xs",
+  md: "min-h-10 gap-2 px-4 py-2 text-sm",
+  lg: "min-h-11 gap-2 px-5 py-2 text-sm",
 };
 
 /** Standard AcciSure button component with semantic variants and loading indicator. */
@@ -81,11 +75,12 @@ export function Button({
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex items-center justify-center font-semibold transition focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-55 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? "w-full" : ""} ${className}`}
+      aria-busy={loading || undefined}
+      className={`inline-flex items-center justify-center rounded-md border text-center font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${focusRing} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? "w-full" : ""} ${className}`}
       {...props}
     >
       {loading ? (
-        <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+        <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
       ) : (
         leftIcon && <span className="shrink-0">{leftIcon}</span>
       )}

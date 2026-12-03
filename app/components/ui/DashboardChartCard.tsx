@@ -3,23 +3,24 @@
 import React from "react";
 import { BarChart3 } from "lucide-react";
 import type { DashboardChartConfig, StatusTone } from "@/app/lib/dashboard-types";
+import { panel } from "./styles";
 
 const TONE_HEX: Record<StatusTone, string> = {
-  success: "#22B58A",
-  warning: "#F2B94B",
-  error: "#E76B78",
-  info: "#347FDF",
-  accent: "#2F7F8A",
-  neutral: "#142344",
+  success: "var(--color-emerald-700)",
+  warning: "var(--color-amber-600)",
+  error: "var(--color-red-700)",
+  info: "var(--color-blue-700)",
+  accent: "var(--color-teal-700)",
+  neutral: "var(--color-slate-600)",
 };
 
 const TONE_BG_CLASS: Record<StatusTone, string> = {
-  success: "bg-success",
-  warning: "bg-warning",
-  error: "bg-error",
-  info: "bg-primary",
-  accent: "bg-accent",
-  neutral: "bg-navy/70",
+  success: "bg-emerald-700",
+  warning: "bg-amber-600",
+  error: "bg-red-700",
+  info: "bg-blue-700",
+  accent: "bg-teal-700",
+  neutral: "bg-slate-600",
 };
 
 const CHART_TYPE_LABELS: Record<DashboardChartConfig["type"], string> = {
@@ -46,32 +47,30 @@ export function DashboardChartCard({
   const maxVal = Math.max(1, ...points.map((p) => p.value));
 
   return (
-    <article className="flex flex-col justify-between rounded-2xl border border-navy/10 bg-card p-5 shadow-2xs">
+    <article className={`flex min-w-0 flex-col justify-between p-4 ${panel}`}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-navy">{chart.title}</h3>
-          <p className="text-xs text-navy/60">{chart.subtitle}</p>
+          <h3 className="text-sm font-semibold text-slate-900">{chart.title}</h3>
+          <p className="text-xs text-slate-600">{chart.subtitle}</p>
         </div>
-        <span className="shrink-0 rounded-full bg-page px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-navy/65">
+        <span className="shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-700">
           {CHART_TYPE_LABELS[chart.type]}
         </span>
       </div>
 
       {!hasData ? (
-        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-navy/15 bg-page/55 px-4 py-6 text-center">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-card text-primary shadow-2xs">
-            <BarChart3 className="h-4.5 w-4.5" />
-          </span>
-          <p className="mt-2.5 text-xs font-semibold text-navy">
+        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-md border border-slate-300 bg-slate-50 px-4 py-6 text-center">
+          <BarChart3 className="size-5 text-slate-600" />
+          <p className="mt-2 text-sm font-medium text-slate-900">
             No data available
           </p>
-          <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-navy/60">
+          <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-600">
             {emptyMessage}
           </p>
         </div>
       ) : chart.type === "bar" ? (
         <div className="space-y-2">
-          <div className="flex h-44 items-end gap-3 border-b border-l border-navy/12 px-3 pb-2 pt-4">
+          <div className="flex h-44 items-end gap-3 border-b border-l border-slate-300 px-3 pb-2 pt-4">
             {points.map((pt) => {
               const heightPct = Math.max(6, Math.round((pt.value / maxVal) * 100));
               return (
@@ -79,11 +78,11 @@ export function DashboardChartCard({
                   key={pt.label}
                   className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
                 >
-                  <span className="font-mono text-[10px] font-bold text-navy">
+                  <span className="font-mono text-[10px] font-semibold text-slate-900">
                     {pt.formattedValue ?? pt.value.toLocaleString()}
                   </span>
                   <div
-                    className={`w-full max-w-10 rounded-t-lg transition-all duration-300 ${TONE_BG_CLASS[pt.tone]}`}
+                    className={`w-full max-w-10 rounded-t-sm ${TONE_BG_CLASS[pt.tone]}`}
                     style={{ height: `${heightPct}%` }}
                     title={`${pt.label}: ${pt.formattedValue ?? pt.value}`}
                   />
@@ -91,7 +90,7 @@ export function DashboardChartCard({
               );
             })}
           </div>
-          <div className="flex items-center justify-between gap-2 px-2 pt-1 text-[11px] font-medium text-navy/70">
+          <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-slate-700">
             {points.map((pt) => (
               <span key={pt.label} className="flex-1 truncate text-center">
                 {pt.label}
@@ -99,7 +98,7 @@ export function DashboardChartCard({
             ))}
           </div>
           {chart.xAxisLabel && (
-            <p className="text-center text-[10px] font-semibold uppercase tracking-wider text-navy/45">
+            <p className="text-center text-xs text-slate-600">
               {chart.xAxisLabel}
             </p>
           )}
@@ -112,18 +111,6 @@ export function DashboardChartCard({
             role="img"
             aria-label={chart.title}
           >
-            <defs>
-              <linearGradient
-                id={`area-grad-${chart.id}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop offset="0%" stopColor="#347FDF" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#347FDF" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
             {(() => {
               const padLeft = 36;
               const padRight = 14;
@@ -165,8 +152,7 @@ export function DashboardChartCard({
                           y1={y}
                           x2={padLeft + width}
                           y2={y}
-                          stroke="#142344"
-                          strokeOpacity="0.1"
+                          className="stroke-slate-300"
                           strokeDasharray={ratio === 0 ? undefined : "3 3"}
                         />
                         <text
@@ -174,8 +160,7 @@ export function DashboardChartCard({
                           y={y + 3}
                           textAnchor="end"
                           fontSize="9"
-                          fill="#142344"
-                          fillOpacity="0.55"
+                          className="fill-slate-600"
                         >
                           {tickVal}
                         </text>
@@ -186,14 +171,14 @@ export function DashboardChartCard({
                   {chart.type === "area" && areaPath && (
                     <path
                       d={areaPath}
-                      fill={`url(#area-grad-${chart.id})`}
+                      className="fill-blue-100"
                     />
                   )}
 
                   <path
                     d={linePath}
                     fill="none"
-                    stroke="#347FDF"
+                    className="stroke-blue-700"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -205,8 +190,7 @@ export function DashboardChartCard({
                         cx={c.x}
                         cy={c.y}
                         r="4"
-                        fill="#FFFFFF"
-                        stroke="#347FDF"
+                        className="fill-white stroke-blue-700"
                         strokeWidth="2.5"
                       />
                       <text
@@ -214,8 +198,7 @@ export function DashboardChartCard({
                         y={baselineY + 13}
                         textAnchor="middle"
                         fontSize="9"
-                        fill="#142344"
-                        fillOpacity="0.7"
+                        className="fill-slate-700"
                       >
                         {c.pt.label}
                       </text>
@@ -226,11 +209,11 @@ export function DashboardChartCard({
             })()}
           </svg>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-page px-3 py-2 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs">
             {points.map((pt) => (
-              <span key={pt.label} className="text-navy/70">
+              <span key={pt.label} className="text-slate-700">
                 {pt.label}:{" "}
-                <strong className="font-mono text-navy">
+                <strong className="font-mono text-slate-900">
                   {pt.formattedValue ?? pt.value.toLocaleString()}
                 </strong>
               </span>
@@ -268,10 +251,10 @@ export function DashboardChartCard({
               })()}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-lg font-bold text-navy">
+              <span className="text-lg font-semibold text-slate-900">
                 {total.toLocaleString()}
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-navy/55">
+              <span className="text-xs text-slate-600">
                 Total
               </span>
             </div>
@@ -283,15 +266,15 @@ export function DashboardChartCard({
               return (
                 <li
                   key={pt.label}
-                  className="flex items-center justify-between rounded-xl bg-page px-3 py-1.5"
+                  className="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-1.5"
                 >
-                  <span className="flex items-center gap-2 font-medium text-navy/80">
+                  <span className="flex items-center gap-2 font-medium text-slate-700">
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${TONE_BG_CLASS[pt.tone]}`}
                     />
                     {pt.label}
                   </span>
-                  <span className="font-mono font-bold text-navy">
+                  <span className="font-mono font-semibold text-slate-900">
                     {pt.formattedValue ?? pt.value.toLocaleString()} ({pct}%)
                   </span>
                 </li>

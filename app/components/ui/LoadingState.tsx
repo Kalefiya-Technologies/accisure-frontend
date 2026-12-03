@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Loader2 } from "lucide-react";
+import { panel } from "./styles";
 
 /** Inline or centered spinner with optional label. */
 export function LoadingSpinner({
@@ -20,10 +21,10 @@ export function LoadingSpinner({
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 text-sm font-medium text-navy/75 ${className}`}
+      className={`inline-flex items-center gap-2 text-sm font-medium text-slate-700 ${className}`}
     >
-      <Loader2 className={`${iconSize} animate-spin text-primary`} />
-      {label && <span>{label}</span>}
+      <Loader2 className={`${iconSize} motion-safe:animate-spin text-slate-600`} />
+      {label ? <span>{label}</span> : <span className="sr-only">Loading</span>}
     </div>
   );
 }
@@ -35,19 +36,17 @@ export function PageLoader({
   label?: string;
 }) {
   return (
-    <div className="flex min-h-[320px] w-full flex-col items-center justify-center rounded-2xl border border-navy/10 bg-card p-8 text-center shadow-2xs">
-      <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-      <p className="mt-3 text-sm font-semibold text-navy">{label}</p>
-      <p className="mt-1 text-xs text-navy/60">
+    <div role="status" className={`flex min-h-[320px] w-full flex-col items-center justify-center p-8 text-center ${panel}`}>
+      <Loader2 className="size-6 text-slate-600 motion-safe:animate-spin" />
+      <p className="mt-3 text-sm font-semibold text-slate-900">{label}</p>
+      <p className="mt-1 text-xs text-slate-600">
         Verifying session permissions and fetching records.
       </p>
     </div>
   );
 }
 
-/** Shimmering skeleton rows for DataTable loading states. */
+/** Placeholder rows for DataTable loading states. */
 export function TableSkeleton({
   rows = 4,
   columns = 5,
@@ -56,13 +55,14 @@ export function TableSkeleton({
   columns?: number;
 }) {
   return (
-    <div className="space-y-3 p-4">
+    <div role="status" className="space-y-3 p-4">
+      <span className="sr-only">Loading table</span>
       {Array.from({ length: rows }).map((_, rIdx) => (
-        <div key={rIdx} className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        <div key={rIdx} aria-hidden="true" className="grid gap-3" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {Array.from({ length: columns }).map((_, cIdx) => (
             <div
               key={cIdx}
-              className="h-4 animate-pulse rounded-md bg-navy/8"
+              className="h-4 rounded-sm bg-slate-200 motion-safe:animate-pulse"
             />
           ))}
         </div>

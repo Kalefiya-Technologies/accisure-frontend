@@ -69,28 +69,28 @@ const TONE_CLASSES: Record<
   { badge: string; dot: string }
 > = {
   success: {
-    badge: "border-success/30 bg-success/12 text-success",
-    dot: "bg-success",
+    badge: "border-emerald-300 bg-emerald-50 text-emerald-800",
+    dot: "bg-emerald-700",
   },
   warning: {
-    badge: "border-warning/45 bg-warning/16 text-navy",
-    dot: "bg-warning",
+    badge: "border-amber-300 bg-amber-50 text-amber-900",
+    dot: "bg-amber-700",
   },
   error: {
-    badge: "border-error/35 bg-error/12 text-error",
-    dot: "bg-error",
+    badge: "border-red-300 bg-red-50 text-red-800",
+    dot: "bg-red-700",
   },
   info: {
-    badge: "border-primary/30 bg-primary/12 text-primary",
-    dot: "bg-primary",
+    badge: "border-blue-300 bg-blue-50 text-blue-800",
+    dot: "bg-blue-700",
   },
   accent: {
-    badge: "border-accent/40 bg-accent/15 text-navy",
-    dot: "bg-accent",
+    badge: "border-teal-300 bg-teal-50 text-teal-800",
+    dot: "bg-teal-700",
   },
   neutral: {
-    badge: "border-navy/15 bg-page text-navy/75",
-    dot: "bg-navy/45",
+    badge: "border-slate-300 bg-slate-100 text-slate-700",
+    dot: "bg-slate-600",
   },
 };
 
@@ -117,10 +117,10 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classes.badge} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${classes.badge} ${className}`}
     >
       {showDot && (
-        <span className={`h-1.5 w-1.5 rounded-full ${classes.dot}`} />
+        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${classes.dot}`} />
       )}
       {!showDot && showIcon && Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
       <span>{status}</span>

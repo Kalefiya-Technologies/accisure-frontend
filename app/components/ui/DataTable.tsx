@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { EmptyState } from "./EmptyState";
 import { TableSkeleton } from "./LoadingState";
+import { focusRing, panel } from "./styles";
 
 export interface DataTableColumn<T> {
   key: string;
@@ -71,7 +72,7 @@ export function DataTable<T>({
   if (loading) {
     return (
       <div
-        className={`overflow-hidden rounded-2xl border border-navy/10 bg-card shadow-2xs ${className}`}
+        className={`min-w-0 ${panel} ${className}`}
       >
         <TableSkeleton rows={5} columns={Math.min(columns.length, 6)} />
       </div>
@@ -91,11 +92,16 @@ export function DataTable<T>({
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border border-navy/10 bg-card shadow-2xs ${className}`}
+      className={`min-w-0 ${panel} ${className}`}
     >
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-navy/10 text-left text-sm">
-          <thead className="bg-page/80">
+      <div
+        role="region"
+        aria-label="Data table"
+        tabIndex={0}
+        className={`overflow-x-auto rounded-lg ${focusRing}`}
+      >
+        <table className="min-w-full divide-y divide-slate-300 text-left text-sm">
+          <thead className="bg-slate-50">
             <tr>
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;
@@ -110,7 +116,8 @@ export function DataTable<T>({
                   <th
                     key={col.key}
                     scope="col"
-                    className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-navy/65 ${alignClass} ${
+                    aria-sort={isSorted ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
+                    className={`whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700 ${alignClass} ${
                       col.className ?? ""
                     }`}
                   >
@@ -118,17 +125,17 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col)}
-                        className="inline-flex items-center gap-1.5 transition hover:text-navy"
+                        className={`inline-flex items-center gap-1.5 rounded-sm hover:text-slate-950 ${focusRing}`}
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
                           sortDir === "asc" ? (
-                            <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                            <ArrowUp className="h-3.5 w-3.5 text-blue-700" />
                           ) : (
-                            <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                            <ArrowDown className="h-3.5 w-3.5 text-blue-700" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3.5 w-3.5 opacity-45" />
+                          <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
                         )}
                       </button>
                     ) : (
@@ -140,7 +147,7 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-navy/8 bg-card">
+          <tbody className="divide-y divide-slate-200 bg-white">
             {sortedData.map((row) => {
               const rowKey = keyExtractor(row);
               const isSelected = selectedKey === rowKey;
@@ -148,12 +155,12 @@ export function DataTable<T>({
                 <tr
                   key={rowKey}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={`transition ${
+                  className={`transition-colors ${
                     onRowClick ? "cursor-pointer" : ""
                   } ${
                     isSelected
-                      ? "bg-primary/6"
-                      : "hover:bg-page/60"
+                      ? "bg-blue-50"
+                      : "hover:bg-slate-50"
                   }`}
                 >
                   {columns.map((col) => {
@@ -167,7 +174,7 @@ export function DataTable<T>({
                     return (
                       <td
                         key={col.key}
-                        className={`px-4 py-3.5 align-middle text-sm text-navy ${alignClass} ${
+                        className={`px-4 py-3 align-middle text-sm text-slate-900 ${alignClass} ${
                           col.className ?? ""
                         }`}
                       >

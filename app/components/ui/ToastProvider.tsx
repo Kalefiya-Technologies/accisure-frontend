@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { focusRing, panel } from "./styles";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -29,23 +30,23 @@ const TOAST_STYLES: Record<
   { border: string; iconClass: string; icon: React.ComponentType<{ className?: string }> }
 > = {
   success: {
-    border: "border-success/40",
-    iconClass: "text-success",
+    border: "border-l-emerald-700",
+    iconClass: "text-emerald-700",
     icon: CheckCircle2,
   },
   error: {
-    border: "border-error/40",
-    iconClass: "text-error",
+    border: "border-l-red-700",
+    iconClass: "text-red-700",
     icon: AlertCircle,
   },
   warning: {
-    border: "border-warning/60",
-    iconClass: "text-warning",
+    border: "border-l-amber-700",
+    iconClass: "text-amber-700",
     icon: AlertCircle,
   },
   info: {
-    border: "border-primary/40",
-    iconClass: "text-primary",
+    border: "border-l-blue-700",
+    iconClass: "text-blue-700",
     icon: Info,
   },
 };
@@ -75,7 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex max-w-sm flex-col gap-2 sm:left-auto sm:w-full"
       >
         {toasts.map((toast) => {
           const style = TOAST_STYLES[toast.type];
@@ -83,20 +84,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex items-start gap-3 rounded-2xl border bg-card p-3.5 shadow-lg ${style.border}`}
+              className={`pointer-events-auto flex items-start gap-3 border-l-4 p-3 shadow-sm ${panel} ${style.border}`}
             >
               <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-navy">{toast.title}</p>
+                <p className="text-sm font-semibold text-slate-900">{toast.title}</p>
                 {toast.message && (
-                  <p className="mt-0.5 text-xs text-navy/70">{toast.message}</p>
+                  <p className="mt-0.5 text-sm wrap-break-word text-slate-600">{toast.message}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Close notification"
-                className="rounded-lg p-1 text-navy/45 transition hover:bg-page hover:text-navy"
+                className={`rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${focusRing}`}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
