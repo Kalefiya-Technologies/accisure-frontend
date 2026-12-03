@@ -174,12 +174,12 @@ const findAccount = (state: AuthStoreState, key: string) =>
 
 function restoreAccounts(saved: UserAccount[]): UserAccount[] {
   const accounts = saved.map((account) => {
-    const roles = account.roles?.length ? account.roles : [account.role];
+    const roles = Array.isArray(account.roles) && account.roles.length ? account.roles : [account.role];
     return {
       ...account,
       role: roles[0],
       roles,
-      customPermissions: account.customPermissions ?? [],
+      customPermissions: Array.isArray(account.customPermissions) ? account.customPermissions : [],
     };
   });
   // Keep existing v2 accounts (including any owner of the demo email).
@@ -243,6 +243,12 @@ function authorized(state: AuthStoreState, ...permissions: Permission[]): boolea
   if (!user) return false;
   const granted = resolveEffectivePermissions(user);
   return permissions.some((permission) => granted.includes(permission));
+}
+
+function canProvisionAccounts(state: AuthStoreState): boolean {
+  const user = activeUser(state);
+  return !!user && user.roles.includes("System Administrator") &&
+    resolveEffectivePermissions(user).includes("user:manage");
 }
 
 function replaceAccount(state: AuthStoreState, next: UserAccount) {
@@ -338,9 +344,7 @@ const actions = {
 
   createAccountByAdmin(payload) {
     const state = readStore();
-    const administrator = activeUser(state);
-    if (!administrator?.roles.includes("System Administrator") ||
-      !resolveEffectivePermissions(administrator).includes("user:manage")) {
+    if (!canProvisionAccounts(state)) {
       return failure("Only System Administrators can provision staff or user accounts.");
     }
 
@@ -368,6 +372,12 @@ const actions = {
     if (!roles.length) return failure("At least one role must remain assigned to the user.");
     const account = state.accounts.find(({ id }) => id === accountId);
     if (!account) return failure("No account found for that ID.");
+    const grantsStaffRole = roles.some((role) =>
+      role !== customerRegistrationRole() && !account.roles.includes(role),
+    );
+    if (grantsStaffRole && !canProvisionAccounts(state)) {
+      return failure("Only System Administrators can grant staff or administrator roles.");
+    }
 
     writeStore({
       ...state,

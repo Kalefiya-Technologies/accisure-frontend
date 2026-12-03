@@ -99,6 +99,34 @@ describe("AuthProvider store actions", () => {
     expect(auth.createAccountByAdmin(staffPayload).ok).toBe(false);
   });
 
+  it.each([
+    ["user:manage", "Insurance Officer"],
+    ["role:manage", "Insurance Officer"],
+    ["user:manage", "System Administrator"],
+    ["role:manage", "System Administrator"],
+  ] as const)("denies a non-admin with %s a grant of %s", (permission, role) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    const before = saved();
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner", role], [permission]).ok).toBe(false);
+    expect(saved()).toEqual(before);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission, "report:view"]).ok).toBe(true);
+  });
+
+  it("lets a System Administrator grant staff and administrator roles", () => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    const roles = ["Insurance Officer", "System Administrator"] as const;
+    expect(auth.updateAccountAccess("USR-1001", [...roles], []).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === "USR-1001")).toMatchObject({
+      role: "Insurance Officer",
+      roles,
+    });
+  });
+
   it("verifies and recovers a customer login using one-time mock codes", () => {
     const auth = getActions();
     const email = staffPayload.email;
@@ -169,5 +197,27 @@ describe("AuthProvider store actions", () => {
       changedOwner, localOwner, expect.objectContaining({ email: "staff@accisure.com", role: "Insurance Staff" }),
     ]));
     expect(new Set(saved().accounts.map(({ id }) => id)).size).toBe(saved().accounts.length);
+  });
+
+  it.each([
+    { roles: "System Administrator" },
+    { customPermissions: { invalid: true } },
+  ])("restores malformed v2 access fields %j before resolving permissions", (malformedFields) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    const previous = saved();
+    storage.set(storageKey, JSON.stringify({
+      ...previous,
+      accounts: previous.accounts.map((account) =>
+        account.id === previous.currentUserId ? { ...account, ...malformedFields } : account,
+      ),
+    }));
+
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === previous.currentUserId)).toMatchObject({
+      role: "System Administrator",
+      roles: ["System Administrator"],
+      customPermissions: [],
+    });
   });
 });
