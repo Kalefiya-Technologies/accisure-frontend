@@ -1,31 +1,40 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Serif, Manrope } from "next/font/google";
+import { Providers } from "@/app/components/Providers";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const instrument = Instrument_Serif({
+  variable: "--font-instrument",
   subsets: ["latin"],
+  weight: "400",
+});
+
+const ibmMono = IBM_Plex_Mono({
+  variable: "--font-ibm-mono",
+  subsets: ["latin"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
-  title: "AcciSure | Accident Assurance & Smart Claims Platform",
+  title: "AcciSure | Motor Accident Assurance & Smart Claims Platform",
   description:
-    "Fast, transparent accident coverage, AI-assisted triage, and real-time claims assurance.",
+    "Modern motor insurance technology: instant accident intake, certified garage repairs, and transparent claims assurance.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${manrope.variable} ${instrument.variable} ${ibmMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-page text-navy font-sans">
-        {children}
+      <body className="flex min-h-full flex-col bg-page font-sans text-navy">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ClipboardList,
   Clock,
   FilePlus2,
   Search,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 
@@ -107,7 +107,7 @@ const STATUS_META: Record<
   "AI Assessed": {
     badgeClass: "bg-accent/15 text-navy border border-accent/40",
     dotClass: "bg-accent",
-    icon: Sparkles,
+    icon: ClipboardList,
   },
   "Action Required": {
     badgeClass: "bg-error/12 text-error border border-error/35",
@@ -233,7 +233,7 @@ export default function ClaimsWorkspace() {
                   New Accident Claim Intake
                 </h3>
                 <p className="text-xs text-navy/65">
-                  Automatically scored by AcciSure AI Triage upon submission.
+                  Automatically scored on submission.
                 </p>
               </div>
             </div>
@@ -294,7 +294,7 @@ export default function ClaimsWorkspace() {
               type="submit"
               className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-card transition hover:bg-primary/90"
             >
-              Submit &amp; Run AI Triage
+              Submit claim
             </button>
           </div>
         </form>
@@ -445,10 +445,10 @@ export default function ClaimsWorkspace() {
             </div>
 
             <div className="mt-4 space-y-4">
-              <div className="rounded-xl border border-accent/30 bg-accent/10 p-3.5">
+              <div className="rounded-lg border border-navy/10 bg-page p-3.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-navy">
-                  <Sparkles className="h-4 w-4 text-accent" />
-                  AcciSure AI Assessment ({selectedClaim.aiConfidence}% match)
+                  <ClipboardList className="h-4 w-4 text-navy/55" />
+                  Triage summary ({selectedClaim.aiConfidence}% confidence)
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-navy/85">
                   {selectedClaim.summary}

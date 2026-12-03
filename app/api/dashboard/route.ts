@@ -1,0 +1,1002 @@
+import { NextRequest } from "next/server";
+import { validateDateRange } from "@/app/lib/date-utils";
+import type {
+  DashboardChartConfig,
+  DashboardConfigResponse,
+  DashboardLayoutConfig,
+  DashboardQuickAction,
+  DashboardRecordsSection,
+  DashboardSummaryCard,
+  NavigationGroupConfig,
+} from "@/app/lib/dashboard-types";
+
+interface DashboardRequestBody {
+  userId?: string;
+  fullName?: string;
+  roles?: string[];
+  permissions?: string[];
+  from?: string;
+  to?: string;
+  timezone?: string;
+}
+
+const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
+  {
+    id: "main-dashboard",
+    label: "Main Dashboard",
+    items: [
+      {
+        id: "nav-dashboard",
+        label: "Dashboard",
+        href: "/dashboard",
+        iconKey: "dashboard",
+        requiredPermission: "dashboard:view",
+      },
+    ],
+  },
+  {
+    id: "customer-ops",
+    label: "Customer Operations",
+    items: [
+      {
+        id: "nav-customers",
+        label: "Policyholders",
+        href: "/operations/customers",
+        iconKey: "customers",
+        requiredPermission: "customer:view",
+      },
+    ],
+  },
+  {
+    id: "insurance-ops",
+    label: "Insurance Operations",
+    items: [
+      {
+        id: "nav-policies",
+        label: "Active Policies",
+        href: "/operations/policies",
+        iconKey: "policies",
+        requiredPermission: "policy:view",
+      },
+    ],
+  },
+  {
+    id: "accident-ops",
+    label: "Accident Operations",
+    items: [
+      {
+        id: "nav-accidents",
+        label: "Accident Reports",
+        href: "/operations/accidents",
+        iconKey: "accidents",
+        requiredPermission: "accident:view",
+      },
+    ],
+  },
+  {
+    id: "claim-ops",
+    label: "Claim Operations",
+    items: [
+      {
+        id: "nav-claims",
+        label: "Claims Queue",
+        href: "/claims",
+        iconKey: "claims",
+        requiredPermission: "claim:view",
+      },
+      {
+        id: "nav-claims-new",
+        label: "File New Claim",
+        href: "/claims/new",
+        iconKey: "claim-new",
+        requiredPermission: "claim:create",
+      },
+    ],
+  },
+  {
+    id: "assessment",
+    label: "Assessment",
+    items: [
+      {
+        id: "nav-assessments",
+        label: "Damage Assessments",
+        href: "/operations/assessments",
+        iconKey: "assessments",
+        requiredPermission: "assessment:view",
+      },
+    ],
+  },
+  {
+    id: "investigation",
+    label: "Investigation",
+    items: [
+      {
+        id: "nav-investigations",
+        label: "Fraud Investigations",
+        href: "/operations/investigations",
+        iconKey: "investigations",
+        requiredPermission: "investigation:view",
+      },
+    ],
+  },
+  {
+    id: "garage-network",
+    label: "Garage Network",
+    items: [
+      {
+        id: "nav-garages",
+        label: "Certified Garages",
+        href: "/operations/garages",
+        iconKey: "garages",
+        requiredPermission: "garage:view",
+      },
+    ],
+  },
+  {
+    id: "repair-ops",
+    label: "Repair Operations",
+    items: [
+      {
+        id: "nav-repairs",
+        label: "Repair Queue & Quotes",
+        href: "/repairs",
+        iconKey: "repairs",
+        requiredPermission: "repair:manage",
+      },
+    ],
+  },
+  {
+    id: "finance",
+    label: "Finance",
+    items: [
+      {
+        id: "nav-finance",
+        label: "Settlements & Payments",
+        href: "/operations/finance",
+        iconKey: "finance",
+        requiredPermission: "payment:view",
+      },
+    ],
+  },
+  {
+    id: "communication",
+    label: "Communication",
+    items: [
+      {
+        id: "nav-notifications",
+        label: "Notifications Center",
+        href: "/operations/communication",
+        iconKey: "notifications",
+        requiredPermission: "notification:view",
+      },
+    ],
+  },
+  {
+    id: "reporting",
+    label: "Reporting",
+    items: [
+      {
+        id: "nav-reports",
+        label: "Operational Reports",
+        href: "/operations/reports",
+        iconKey: "reports",
+        requiredPermission: "report:view",
+      },
+    ],
+  },
+  {
+    id: "administration",
+    label: "Administration",
+    items: [
+      {
+        id: "nav-admin-users",
+        label: "Users, Roles & Access",
+        href: "/admin/users",
+        iconKey: "users",
+        requiredPermission: "user:manage",
+      },
+      {
+        id: "nav-profile",
+        label: "Profile & Security",
+        href: "/profile",
+        iconKey: "security",
+        requiredPermission: "profile:password",
+      },
+    ],
+  },
+];
+
+const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
+  // System Administration summary statistics
+  {
+    id: "admin-total-users",
+    label: "Total Users",
+    value: 0,
+    subtitle: "Registered system accounts",
+    tone: "info",
+    iconKey: "users",
+    requiredPermission: "user:manage",
+    href: "/admin/users",
+    targetPermission: "user:manage",
+  },
+  {
+    id: "admin-active-users",
+    label: "Active Users",
+    value: 0,
+    subtitle: "Verified & enabled accounts",
+    tone: "success",
+    iconKey: "user-check",
+    requiredPermission: "user:manage",
+    href: "/admin/users",
+    targetPermission: "user:manage",
+  },
+  {
+    id: "admin-inactive-users",
+    label: "Inactive Users",
+    value: 0,
+    subtitle: "Suspended or deactivated",
+    tone: "error",
+    iconKey: "user-x",
+    requiredPermission: "user:manage",
+    href: "/admin/users",
+    targetPermission: "user:manage",
+  },
+  {
+    id: "admin-pending-accounts",
+    label: "Pending Accounts",
+    value: 0,
+    subtitle: "Awaiting activation or approval",
+    tone: "warning",
+    iconKey: "clock",
+    requiredPermission: "user:manage",
+    href: "/admin/users",
+    targetPermission: "user:manage",
+  },
+
+  // Insurance Officer summary statistics
+  {
+    id: "ins-total-claims",
+    label: "Total Claims",
+    value: 0,
+    subtitle: "Accessible insurance claims",
+    tone: "info",
+    iconKey: "claims",
+    requiredPermission: "claim:view",
+    href: "/claims",
+    targetPermission: "claim:view",
+  },
+  {
+    id: "ins-new-claims",
+    label: "New Claims",
+    value: 0,
+    subtitle: "Awaiting initial processing",
+    tone: "accent",
+    iconKey: "file-plus",
+    requiredPermission: "claim:review",
+    href: "/claims",
+    targetPermission: "claim:view",
+  },
+  {
+    id: "ins-pending-claims",
+    label: "Pending Claims",
+    value: 0,
+    subtitle: "Awaiting review or action",
+    tone: "warning",
+    iconKey: "clock",
+    requiredPermission: "claim:review",
+    href: "/claims",
+    targetPermission: "claim:view",
+  },
+  {
+    id: "ins-approved-claims",
+    label: "Approved Claims",
+    value: 0,
+    subtitle: "Authorized by officers",
+    tone: "success",
+    iconKey: "check",
+    requiredPermission: "claim:approve",
+    href: "/claims",
+    targetPermission: "claim:view",
+  },
+
+  // Damage Assessor summary statistics
+  {
+    id: "assessor-assigned",
+    label: "Assigned Assessments",
+    value: 0,
+    subtitle: "Assigned vehicle inspections",
+    tone: "info",
+    iconKey: "assessments",
+    requiredPermission: "assessment:view",
+    href: "/operations/assessments",
+    targetPermission: "assessment:view",
+  },
+  {
+    id: "assessor-pending",
+    label: "Pending Assessments",
+    value: 0,
+    subtitle: "Awaiting examination",
+    tone: "warning",
+    iconKey: "clock",
+    requiredPermission: "assessment:view",
+    href: "/operations/assessments",
+    targetPermission: "assessment:view",
+  },
+  {
+    id: "assessor-progress",
+    label: "In Progress",
+    value: 0,
+    subtitle: "Currently being assessed",
+    tone: "accent",
+    iconKey: "activity",
+    requiredPermission: "assessment:view",
+    href: "/operations/assessments",
+    targetPermission: "assessment:view",
+  },
+  {
+    id: "assessor-completed",
+    label: "Completed Assessments",
+    value: 0,
+    subtitle: "Completed assessment reports",
+    tone: "success",
+    iconKey: "check",
+    requiredPermission: "assessment:view",
+    href: "/operations/assessments",
+    targetPermission: "assessment:view",
+  },
+
+  // Fraud Investigator summary statistics
+  {
+    id: "fraud-flagged",
+    label: "Flagged Claims",
+    value: 0,
+    subtitle: "Identified for investigation",
+    tone: "error",
+    iconKey: "alert",
+    requiredPermission: "investigation:view",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+  {
+    id: "fraud-pending",
+    label: "Pending Investigations",
+    value: 0,
+    subtitle: "Awaiting investigator review",
+    tone: "warning",
+    iconKey: "clock",
+    requiredPermission: "investigation:view",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+  {
+    id: "fraud-active",
+    label: "Active Investigations",
+    value: 0,
+    subtitle: "Investigations in progress",
+    tone: "info",
+    iconKey: "investigations",
+    requiredPermission: "investigation:manage",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+  {
+    id: "fraud-completed",
+    label: "Completed Investigations",
+    value: 0,
+    subtitle: "Completed investigation cases",
+    tone: "success",
+    iconKey: "check",
+    requiredPermission: "investigation:view",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+
+  // Garage Manager summary statistics
+  {
+    id: "garage-assigned",
+    label: "Assigned Repairs",
+    value: 0,
+    subtitle: "Repair jobs assigned to garage",
+    tone: "info",
+    iconKey: "repairs",
+    requiredPermission: "repair:manage",
+    href: "/repairs",
+    targetPermission: "repair:manage",
+  },
+  {
+    id: "garage-pending-quotes",
+    label: "Pending Quotations",
+    value: 0,
+    subtitle: "Quotations awaiting review",
+    tone: "warning",
+    iconKey: "file-plus",
+    requiredPermission: "quotation:manage",
+    href: "/repairs",
+    targetPermission: "repair:manage",
+  },
+  {
+    id: "garage-active",
+    label: "Active Repairs",
+    value: 0,
+    subtitle: "Vehicles currently in repair",
+    tone: "accent",
+    iconKey: "activity",
+    requiredPermission: "repair:manage",
+    href: "/repairs",
+    targetPermission: "repair:manage",
+  },
+  {
+    id: "garage-completed",
+    label: "Completed Repairs",
+    value: 0,
+    subtitle: "Completed repair jobs",
+    tone: "success",
+    iconKey: "check",
+    requiredPermission: "repair:manage",
+    href: "/repairs",
+    targetPermission: "repair:manage",
+  },
+
+  // Payment Administrator summary statistics
+  {
+    id: "pay-approved-settlements",
+    label: "Approved Settlements",
+    value: 0,
+    subtitle: "Settlements approved for payment",
+    tone: "info",
+    iconKey: "badge-check",
+    requiredPermission: "payment:view",
+    href: "/operations/finance",
+    targetPermission: "payment:view",
+  },
+  {
+    id: "pay-pending",
+    label: "Pending Payments",
+    value: 0,
+    subtitle: "Awaiting payment processing",
+    tone: "warning",
+    iconKey: "clock",
+    requiredPermission: "payment:view",
+    href: "/operations/finance",
+    targetPermission: "payment:view",
+  },
+  {
+    id: "pay-successful",
+    label: "Successful Payments",
+    value: 0,
+    subtitle: "Completed payment transfers",
+    tone: "success",
+    iconKey: "check",
+    requiredPermission: "payment:view",
+    href: "/operations/finance",
+    targetPermission: "payment:view",
+  },
+  {
+    id: "pay-failed",
+    label: "Failed Payments",
+    value: 0,
+    subtitle: "Transactions requiring attention",
+    tone: "error",
+    iconKey: "alert",
+    requiredPermission: "payment:process",
+    href: "/operations/finance",
+    targetPermission: "payment:view",
+  },
+];
+
+const CHART_DEFINITIONS: DashboardChartConfig[] = [
+  // System Administrator charts
+  {
+    id: "chart-users-by-role",
+    title: "Users by Role",
+    subtitle: "Distribution of registered users across system roles",
+    type: "bar",
+    requiredPermission: "user:manage",
+    xAxisLabel: "Role",
+    points: [],
+  },
+  {
+    id: "chart-account-activity",
+    title: "Account Activity",
+    subtitle: "Account activations, logins, and access changes over time",
+    type: "area",
+    requiredPermission: "audit:view",
+    points: [],
+  },
+
+  // Insurance Officer charts
+  {
+    id: "chart-claims-by-status",
+    title: "Claims by Status",
+    subtitle: "Distribution across submitted, pending, approved, and rejected claims",
+    type: "donut",
+    requiredPermission: "claim:view",
+    points: [],
+  },
+  {
+    id: "chart-monthly-claims",
+    title: "Monthly Claims",
+    subtitle: "Claims intake trend over the selected date range",
+    type: "line",
+    requiredPermission: "claim:view",
+    points: [],
+  },
+
+  // Damage Assessor charts
+  {
+    id: "chart-assessments-by-status",
+    title: "Assessments by Status",
+    subtitle: "Assigned, pending, in-progress, and completed assessments",
+    type: "donut",
+    requiredPermission: "assessment:view",
+    points: [],
+  },
+  {
+    id: "chart-monthly-assessments",
+    title: "Monthly Assessments",
+    subtitle: "Completed assessment reports over time",
+    type: "bar",
+    requiredPermission: "assessment:view",
+    xAxisLabel: "Month",
+    points: [],
+  },
+
+  // Fraud Investigator charts
+  {
+    id: "chart-investigations-by-status",
+    title: "Investigations by Status",
+    subtitle: "Pending, active, and completed fraud investigations",
+    type: "donut",
+    requiredPermission: "investigation:view",
+    points: [],
+  },
+  {
+    id: "chart-flagged-claims",
+    title: "Flagged Claims",
+    subtitle: "Trend of flagged claims escalated for fraud review",
+    type: "line",
+    requiredPermission: "investigation:view",
+    points: [],
+  },
+
+  // Garage Manager charts
+  {
+    id: "chart-repairs-by-status",
+    title: "Repairs by Status",
+    subtitle: "Assigned, pending quotation, active, and completed repairs",
+    type: "donut",
+    requiredPermission: "repair:manage",
+    points: [],
+  },
+  {
+    id: "chart-repair-completion-trends",
+    title: "Repair Completion Trends",
+    subtitle: "Completed workshop repairs over the selected period",
+    type: "area",
+    requiredPermission: "repair:manage",
+    points: [],
+  },
+
+  // Payment Administrator charts
+  {
+    id: "chart-payments-by-status",
+    title: "Payments by Status",
+    subtitle: "Approved, pending, successful, and failed payment distribution",
+    type: "donut",
+    requiredPermission: "payment:view",
+    points: [],
+  },
+  {
+    id: "chart-monthly-payment-amounts",
+    title: "Monthly Payment Amounts",
+    subtitle: "Disbursed settlement totals over the selected date range",
+    type: "bar",
+    requiredPermission: "payment:view",
+    xAxisLabel: "Month",
+    points: [],
+  },
+];
+
+const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
+  // System Administrator quick actions
+  {
+    id: "qa-create-user",
+    label: "Create User",
+    description: "Provision a new staff or operational user account",
+    href: "/admin/users?action=create-user",
+    iconKey: "users",
+    tone: "info",
+    requiredPermission: "user:manage",
+    requiresConfirmation: true,
+    confirmTitle: "Proceed to Create User?",
+    confirmDescription:
+      "You are about to open user account provisioning. Backend permissions will be verified before continuing.",
+  },
+  {
+    id: "qa-manage-roles",
+    label: "Manage Roles",
+    description: "Assign or update multi-role definitions on user accounts",
+    href: "/admin/users?action=manage-roles",
+    iconKey: "shield",
+    tone: "accent",
+    requiredPermission: "role:manage",
+    requiresConfirmation: true,
+    confirmTitle: "Proceed to Role Management?",
+    confirmDescription:
+      "Modifying role assignments changes user access across AcciSure modules.",
+  },
+  {
+    id: "qa-manage-permissions",
+    label: "Manage Permissions",
+    description: "Configure individual permission overrides for users",
+    href: "/admin/users?action=manage-permissions",
+    iconKey: "badge-check",
+    tone: "warning",
+    requiredPermission: "role:manage",
+    requiresConfirmation: true,
+    confirmTitle: "Proceed to Permission Controls?",
+    confirmDescription:
+      "Custom permission updates take effect immediately on user sessions.",
+  },
+
+  // Insurance Officer quick actions
+  {
+    id: "qa-register-customer",
+    label: "Register Customer",
+    description: "Open policyholder directory and customer onboarding",
+    href: "/operations/customers?action=register",
+    iconKey: "user-check",
+    tone: "info",
+    requiredPermission: "customer:view",
+  },
+  {
+    id: "qa-view-claims",
+    label: "View Claims",
+    description: "Open the claims queue and inspect claim records",
+    href: "/claims",
+    iconKey: "claims",
+    tone: "success",
+    requiredPermission: "claim:view",
+  },
+  {
+    id: "qa-review-pending-claims",
+    label: "Review Pending Claims",
+    description: "Filter claims awaiting review or approval decisions",
+    href: "/claims?status=Under%20Review",
+    iconKey: "clock",
+    tone: "warning",
+    requiredPermission: "claim:review",
+  },
+  {
+    id: "qa-new-claim",
+    label: "File New Claim",
+    description: "Submit incident photos and supporting documents",
+    href: "/claims/new",
+    iconKey: "file-plus",
+    tone: "info",
+    requiredPermission: "claim:create",
+  },
+
+  // Damage Assessor quick actions
+  {
+    id: "qa-start-assessment",
+    label: "Start Assessment",
+    description: "Begin a pending vehicle damage inspection",
+    href: "/operations/assessments?action=start",
+    iconKey: "assessments",
+    tone: "info",
+    requiredPermission: "assessment:view",
+  },
+  {
+    id: "qa-review-ai-results",
+    label: "Review triage results",
+    description: "Inspect preliminary AI damage scoring and estimates",
+    href: "/operations/assessments?action=ai-results",
+    iconKey: "sparkles",
+    tone: "accent",
+    requiredPermission: "assessment:review",
+  },
+  {
+    id: "qa-submit-assessment-report",
+    label: "Submit Report",
+    description: "Finalize and submit a verified damage assessment report",
+    href: "/operations/assessments?action=submit-report",
+    iconKey: "check",
+    tone: "success",
+    requiredPermission: "assessment:review",
+    requiresConfirmation: true,
+    confirmTitle: "Open Assessment Report Submission?",
+    confirmDescription:
+      "Submitted assessment reports are forwarded directly to Insurance Officers for claim decisions.",
+  },
+
+  // Fraud Investigator quick actions
+  {
+    id: "qa-view-flagged-claims",
+    label: "View Flagged Claims",
+    description: "Inspect claims escalated with fraud risk indicators",
+    href: "/operations/investigations?filter=flagged",
+    iconKey: "alert",
+    tone: "error",
+    requiredPermission: "investigation:view",
+  },
+  {
+    id: "qa-start-investigation",
+    label: "Start Investigation",
+    description: "Open an active investigation case for flagged claims",
+    href: "/operations/investigations?action=start",
+    iconKey: "investigations",
+    tone: "warning",
+    requiredPermission: "investigation:manage",
+  },
+  {
+    id: "qa-submit-investigation-report",
+    label: "Submit Report",
+    description: "Submit completed fraud investigation findings",
+    href: "/operations/investigations?action=submit-report",
+    iconKey: "reports",
+    tone: "success",
+    requiredPermission: "investigation:manage",
+    requiresConfirmation: true,
+    confirmTitle: "Open Investigation Report Submission?",
+    confirmDescription:
+      "Confirm you want to proceed to submit official fraud investigation findings.",
+  },
+
+  // Garage Manager quick actions
+  {
+    id: "qa-view-assignments",
+    label: "View Assignments",
+    description: "Review repair jobs assigned to your workshop",
+    href: "/repairs",
+    iconKey: "repairs",
+    tone: "info",
+    requiredPermission: "repair:manage",
+  },
+  {
+    id: "qa-submit-quotation",
+    label: "Submit Quotation",
+    description: "Prepare and submit repair cost estimates for approval",
+    href: "/repairs?action=submit-quotation",
+    iconKey: "file-plus",
+    tone: "warning",
+    requiredPermission: "quotation:manage",
+    requiresConfirmation: true,
+    confirmTitle: "Proceed to Quotation Submission?",
+    confirmDescription:
+      "Submitted repair quotations are routed to the insurer for cost approval.",
+  },
+  {
+    id: "qa-update-repair-progress",
+    label: "Update Repair Progress",
+    description: "Update workshop bay milestones and completion status",
+    href: "/repairs?action=update-progress",
+    iconKey: "activity",
+    tone: "success",
+    requiredPermission: "repair:manage",
+  },
+
+  // Payment Administrator quick actions
+  {
+    id: "qa-view-settlements",
+    label: "View Settlements",
+    description: "Inspect approved claim settlements awaiting payment",
+    href: "/operations/finance?view=settlements",
+    iconKey: "badge-check",
+    tone: "info",
+    requiredPermission: "payment:view",
+  },
+  {
+    id: "qa-process-payment",
+    label: "Process Payment",
+    description: "Authorize and execute approved settlement disbursements",
+    href: "/operations/finance?action=process-payment",
+    iconKey: "finance",
+    tone: "success",
+    requiredPermission: "payment:process",
+    requiresConfirmation: true,
+    confirmTitle: "Confirm Payment Processing?",
+    confirmDescription:
+      "Payment processing is a sensitive financial operation. Your authorization will be verified before opening settlement execution.",
+  },
+  {
+    id: "qa-view-transactions",
+    label: "View Transactions",
+    description: "Audit completed, pending, and failed payment records",
+    href: "/operations/finance?view=transactions",
+    iconKey: "reports",
+    tone: "accent",
+    requiredPermission: "payment:view",
+  },
+];
+
+const RECORDS_SECTION_DEFINITIONS: Omit<DashboardRecordsSection, "records">[] =
+  [
+    {
+      id: "records-claims",
+      title: "Recent Claims",
+      viewAllHref: "/claims",
+      viewAllLabel: "View all claims",
+      requiredPermission: "claim:view",
+      emptyTitle: "No recent claims",
+      emptyDescription:
+        "Claim records returned by the backend for the selected date range will appear here.",
+    },
+    {
+      id: "records-assessments",
+      title: "Recent Assessments",
+      viewAllHref: "/operations/assessments",
+      viewAllLabel: "View all assessments",
+      requiredPermission: "assessment:view",
+      emptyTitle: "No recent assessments",
+      emptyDescription:
+        "Vehicle damage assessment records for the selected date range will appear here.",
+    },
+    {
+      id: "records-investigations",
+      title: "Recent Investigations",
+      viewAllHref: "/operations/investigations",
+      viewAllLabel: "View all investigations",
+      requiredPermission: "investigation:view",
+      emptyTitle: "No recent investigations",
+      emptyDescription:
+        "Flagged claim investigation records for the selected date range will appear here.",
+    },
+    {
+      id: "records-repairs",
+      title: "Recent Repairs",
+      viewAllHref: "/repairs",
+      viewAllLabel: "View all repairs",
+      requiredPermission: "repair:manage",
+      emptyTitle: "No recent repairs",
+      emptyDescription:
+        "Assigned garage repair records for the selected date range will appear here.",
+    },
+    {
+      id: "records-payments",
+      title: "Recent Payment Transactions",
+      viewAllHref: "/operations/finance",
+      viewAllLabel: "View all transactions",
+      requiredPermission: "payment:view",
+      emptyTitle: "No recent transactions",
+      emptyDescription:
+        "Approved settlement and payment transaction records will appear here.",
+    },
+    {
+      id: "records-users",
+      title: "Recent User Accounts",
+      viewAllHref: "/admin/users",
+      viewAllLabel: "Manage all users",
+      requiredPermission: "user:manage",
+      emptyTitle: "No recent account updates",
+      emptyDescription:
+        "User account registrations and role changes for the selected date range will appear here.",
+    },
+  ];
+
+function buildAuthorizedDashboardShell(
+  body: DashboardRequestBody
+): DashboardConfigResponse {
+  const permSet = new Set(body.permissions ?? []);
+  const hasPerm = (perm: string) => permSet.has(perm);
+  const from = body.from?.trim() ?? "";
+  const to = body.to?.trim() ?? "";
+  const timezone = body.timezone?.trim() || "UTC";
+
+  const navigationGroups = ALL_NAVIGATION_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => hasPerm(item.requiredPermission)),
+  })).filter((group) => group.items.length > 0);
+
+  const summaryCards = SUMMARY_CARD_DEFINITIONS.filter((card) =>
+    hasPerm(card.requiredPermission)
+  );
+
+  const charts = CHART_DEFINITIONS.filter((chart) =>
+    hasPerm(chart.requiredPermission)
+  );
+
+  const quickActions = QUICK_ACTION_DEFINITIONS.filter((action) =>
+    hasPerm(action.requiredPermission)
+  );
+
+  const recordsSections: DashboardRecordsSection[] =
+    RECORDS_SECTION_DEFINITIONS.filter((sec) =>
+      hasPerm(sec.requiredPermission)
+    ).map((sec) => ({ ...sec, records: [] }));
+
+  const hasOperationalWorkArea =
+    hasPerm("user:manage") ||
+    hasPerm("claim:review") ||
+    hasPerm("claim:approve") ||
+    hasPerm("assessment:view") ||
+    hasPerm("investigation:view") ||
+    hasPerm("repair:manage") ||
+    hasPerm("payment:view");
+
+  const hasActivityFeed =
+    hasPerm("audit:view") ||
+    hasPerm("user:manage") ||
+    hasPerm("claim:view") ||
+    hasPerm("assessment:view") ||
+    hasPerm("investigation:view") ||
+    hasPerm("repair:manage") ||
+    hasPerm("payment:view");
+
+  const layout: DashboardLayoutConfig = {
+    header: true,
+    filters: true,
+    overview: summaryCards.length > 0,
+    analytics: charts.length > 0,
+    workArea: hasOperationalWorkArea,
+    records: recordsSections.length > 0,
+    activity: hasActivityFeed,
+    shortcuts: quickActions.length > 0,
+    notifications: hasPerm("notification:view"),
+  };
+
+  return {
+    generatedAt: new Date().toISOString(),
+    user: {
+      id: body.userId ?? "",
+      fullName: body.fullName ?? "Member",
+      roles: body.roles ?? [],
+      permissions: Array.from(permSet),
+    },
+    dateRange: { from, to, timezone },
+    layout,
+    navigationGroups,
+    summaryCards,
+    charts,
+    pendingTasks: [],
+    recentActivities: [],
+    recentClaims: [],
+    recordsSections,
+    quickActions,
+    notifications: [],
+  };
+}
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as DashboardRequestBody;
+  if (!body.userId || !Array.isArray(body.permissions)) {
+    return Response.json(
+      { error: "Authorized user session and permissions are required." },
+      { status: 401 }
+    );
+  }
+
+  const rangeCheck = validateDateRange(
+    body.from?.trim() ?? "",
+    body.to?.trim() ?? ""
+  );
+  if (!rangeCheck.valid) {
+    return Response.json(
+      { error: rangeCheck.error ?? "Invalid date range." },
+      { status: 400 }
+    );
+  }
+
+  const externalBackend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
+  if (externalBackend) {
+    const upstream = await fetch(`${externalBackend}/api/dashboard`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-User-Id": body.userId,
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    const text = await upstream.text();
+    return new Response(text, {
+      status: upstream.status,
+      headers: {
+        "Content-Type":
+          upstream.headers.get("Content-Type") ?? "application/json",
+      },
+    });
+  }
+
+  return Response.json(buildAuthorizedDashboardShell(body));
+}
