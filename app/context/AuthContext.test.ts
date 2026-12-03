@@ -102,6 +102,7 @@ describe("AuthProvider store actions", () => {
   it.each([
     ["user:manage", "Insurance Officer"],
     ["role:manage", "Insurance Officer"],
+    ["role:manage", "Payment Administrator"],
     ["user:manage", "System Administrator"],
     ["role:manage", "System Administrator"],
   ] as const)("denies a non-admin with %s a grant of %s", (permission, role) => {
@@ -113,10 +114,11 @@ describe("AuthProvider store actions", () => {
 
     expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner", role], [permission]).ok).toBe(false);
     expect(saved()).toEqual(before);
-    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission, "claim:view"]).ok).toBe(true);
   });
 
   it.each([
+    ["user:manage", "claim:create"],
+    ["role:manage", "claim:view"],
     ["user:manage", "payment:process"],
     ["role:manage", "payment:view"],
     ["role:manage", "report:view"],
@@ -132,10 +134,10 @@ describe("AuthProvider store actions", () => {
     expect(saved()).toEqual(before);
   });
 
-  it("allows an admin to grant staff custom permissions and a delegate to retain or remove them", () => {
+  it("allows an admin to add custom permissions and a delegate to retain or remove them", () => {
     const auth = getActions();
     expect(auth.login("admin@accisure.com", password).ok).toBe(true);
-    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "manage:repairs"]).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "manage:repairs", "claim:view"]).ok).toBe(true);
     expect(auth.login("owner@accisure.com", password).ok).toBe(true);
 
     expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "repair:manage", "claim:view"]).ok).toBe(true);

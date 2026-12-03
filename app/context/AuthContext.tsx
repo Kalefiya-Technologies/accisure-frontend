@@ -8,7 +8,6 @@ import {
   isValidEmail,
   normalizePermission,
   resolveEffectivePermissions,
-  ROLE_PERMISSIONS,
 } from "@/app/lib/auth-core";
 import type { AccountStatus, Permission, UserAccount, UserRole } from "@/app/lib/auth-types";
 
@@ -378,11 +377,11 @@ const actions = {
       role !== customerRole && !account.roles.includes(role),
     );
     const existingCustomPermissions = new Set(account.customPermissions?.map(normalizePermission));
-    const grantsStaffPermission = customPermissions.map(normalizePermission).some((permission) =>
-      !ROLE_PERMISSIONS[customerRole].includes(permission) && !existingCustomPermissions.has(permission),
+    const grantsCustomPermission = customPermissions.some((permission) =>
+      !existingCustomPermissions.has(normalizePermission(permission)),
     );
-    if ((grantsStaffRole || grantsStaffPermission) && !canProvisionAccounts(state)) {
-      return failure("Only System Administrators can grant staff or administrator roles or permissions.");
+    if ((grantsStaffRole || grantsCustomPermission) && !canProvisionAccounts(state)) {
+      return failure("Only System Administrators can grant staff or administrator roles or new custom permissions.");
     }
 
     writeStore({
