@@ -160,27 +160,24 @@ function AppWorkspace({
     roles: currentUser.roles,
     permissions: effectivePermissions,
   } : null, [currentUser, effectivePermissions, navigationGroupsOverride]);
-  const [fetched, setFetched] = useState<{
-    request: NonNullable<typeof request>;
-    groups: NavigationGroupConfig[];
-  }>();
+  const [fetchedGroups, setFetchedGroups] = useState<NavigationGroupConfig[]>([]);
 
   useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
     fetchAuthorizedDashboard(request, controller.signal)
       .then(({ navigationGroups }) => {
-        if (!controller.signal.aborted) setFetched({ request, groups: navigationGroups });
+        if (!controller.signal.aborted) setFetchedGroups(navigationGroups);
       })
       .catch(() => {
-        // Navigation is optional chrome; the requested page remains available.
+        // Keep the last successful groups for this account on refresh failure.
       });
     return () => controller.abort();
   }, [request]);
 
   const permissions = new Set(effectivePermissions);
   const can = (permission: string) => permissions.has(normalizePermission(permission as Permission));
-  const navSource = navigationGroupsOverride ?? (fetched?.request === request ? fetched.groups : []);
+  const navSource = navigationGroupsOverride ?? fetchedGroups;
   const groups = navSource
     .map((group) => ({ ...group, items: group.items.filter((item) => can(item.requiredPermission)) }))
     .filter(({ items }) => items.length > 0);

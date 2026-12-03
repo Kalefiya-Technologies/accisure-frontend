@@ -1,4 +1,7 @@
-import { createElement, type ReactNode } from "react";
+// @vitest-environment jsdom
+
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { AuthPageShell, type AuthPageShellProps } from "@/app/components/auth/AuthPageShell";
@@ -17,13 +20,14 @@ vi.mock("next/link", () => ({
   },
 }));
 
-vi.mock("@/app/context/AuthContext", () => ({
-  useAuth: () => ({
-    currentUser: { id: "owner", firstName: "Jo", lastName: "Li", email: "jo@example.test", roles: ["Vehicle Owner"] },
-    effectivePermissions: ["claim:view", "notification:view"],
-    logout: vi.fn(),
-  }),
-}));
+const baseAuth = {
+  currentUser: { id: "owner", firstName: "Jo", lastName: "Li", email: "jo@example.test", roles: ["Vehicle Owner"] },
+  effectivePermissions: ["claim:view", "notification:view"],
+  logout: vi.fn(),
+};
+let auth = baseAuth;
+
+vi.mock("@/app/context/AuthContext", () => ({ useAuth: () => auth }));
 
 vi.mock("@/app/context/NotificationContext", () => ({
   useNotifications: () => ({
@@ -68,6 +72,47 @@ test("filters group overrides in both navigation surfaces and retains the suppli
   expect(markup).toContain('aria-label="Breadcrumb"');
   expect(markup).toContain("Current queue");
   expect(markup).toContain("Claims content");
+});
+
+test("keeps permitted navigation during and after a failed same-account refresh", async () => {
+  let rejectRefresh!: (error: Error) => void;
+  const pendingRefresh = new Promise<Response>((_, reject) => { rejectRefresh = reject; });
+  const fetchDashboard = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ navigationGroups: groups }))
+    .mockReturnValueOnce(pendingRefresh)
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const render = () => root.render(createElement(AppShell, null, "Claims content"));
+  const links = (href: string) => container.querySelectorAll(`nav[aria-label="Portal navigation"] a[href="${href}"]`);
+
+  try {
+    auth = { ...baseAuth, effectivePermissions: [...baseAuth.effectivePermissions, "claim:create"] };
+    await act(async () => render());
+    expect(links("/claims")).toHaveLength(2);
+    expect(links("/claims/new")).toHaveLength(2);
+
+    auth = { ...baseAuth, currentUser: { ...baseAuth.currentUser, firstName: "Joanne" } };
+    await act(async () => render());
+    expect(fetchDashboard).toHaveBeenCalledTimes(2);
+    expect(links("/claims")).toHaveLength(2);
+    expect(links("/claims/new")).toHaveLength(0);
+
+    await act(async () => rejectRefresh(new Error("Dashboard unavailable")));
+    expect(links("/claims")).toHaveLength(2);
+    expect(links("/claims/new")).toHaveLength(0);
+
+    auth = { ...auth, currentUser: { ...auth.currentUser, id: "another-owner" } };
+    await act(async () => render());
+    expect(fetchDashboard).toHaveBeenCalledTimes(3);
+    expect(links("/claims")).toHaveLength(0);
+  } finally {
+    await act(async () => root.unmount());
+    auth = baseAuth;
+    fetchDashboard.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 
 test("uses live notifications for an empty dashboard override and filters nonempty overrides", () => {

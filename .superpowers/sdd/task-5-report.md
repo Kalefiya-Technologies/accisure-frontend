@@ -17,3 +17,8 @@ The `AppShellProps` interface is unchanged. Navigation still loads from the dash
 
 ## Commit
 `Rewrite AppShell and AuthPageShell for ACC-MOD-01.`
+
+## Important finding follow-up
+- AppShell keeps the last successful dashboard navigation during and after a failed same-account refresh. Current permissions still filter both the desktop sidebar and mobile drawer, and changing accounts resets the cached groups.
+- The new regression test reproduced the blank navigation before the fix and now covers pending and failed refreshes, permission revocation, and account switching.
+- Verification: `npm test` passed (59 tests), `npm run lint` passed, and `npm run build` passed (37 static pages).
