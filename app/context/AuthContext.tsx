@@ -8,6 +8,7 @@ import {
   isValidEmail,
   normalizePermission,
   resolveEffectivePermissions,
+  ROLE_PERMISSIONS,
 } from "@/app/lib/auth-core";
 import type { AccountStatus, Permission, UserAccount, UserRole } from "@/app/lib/auth-types";
 
@@ -372,11 +373,16 @@ const actions = {
     if (!roles.length) return failure("At least one role must remain assigned to the user.");
     const account = state.accounts.find(({ id }) => id === accountId);
     if (!account) return failure("No account found for that ID.");
+    const customerRole = customerRegistrationRole();
     const grantsStaffRole = roles.some((role) =>
-      role !== customerRegistrationRole() && !account.roles.includes(role),
+      role !== customerRole && !account.roles.includes(role),
     );
-    if (grantsStaffRole && !canProvisionAccounts(state)) {
-      return failure("Only System Administrators can grant staff or administrator roles.");
+    const existingCustomPermissions = new Set(account.customPermissions?.map(normalizePermission));
+    const grantsStaffPermission = customPermissions.map(normalizePermission).some((permission) =>
+      !ROLE_PERMISSIONS[customerRole].includes(permission) && !existingCustomPermissions.has(permission),
+    );
+    if ((grantsStaffRole || grantsStaffPermission) && !canProvisionAccounts(state)) {
+      return failure("Only System Administrators can grant staff or administrator roles or permissions.");
     }
 
     writeStore({

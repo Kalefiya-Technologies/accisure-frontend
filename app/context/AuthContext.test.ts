@@ -113,7 +113,34 @@ describe("AuthProvider store actions", () => {
 
     expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner", role], [permission]).ok).toBe(false);
     expect(saved()).toEqual(before);
-    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission, "report:view"]).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission, "claim:view"]).ok).toBe(true);
+  });
+
+  it.each([
+    ["user:manage", "payment:process"],
+    ["role:manage", "payment:view"],
+    ["role:manage", "report:view"],
+    ["role:manage", "manage:repairs"],
+  ] as const)("denies a non-admin with %s a new custom grant of %s without changing roles", (delegated, grant) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [delegated]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    const before = saved();
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [delegated, grant]).ok).toBe(false);
+    expect(saved()).toEqual(before);
+  });
+
+  it("allows an admin to grant staff custom permissions and a delegate to retain or remove them", () => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "manage:repairs"]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "repair:manage", "claim:view"]).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage"]).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === "USR-1001")?.customPermissions).toEqual(["role:manage"]);
   });
 
   it("lets a System Administrator grant staff and administrator roles", () => {
