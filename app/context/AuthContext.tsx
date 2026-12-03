@@ -7,104 +7,29 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import {
+  normalizePermission,
+  resolveEffectivePermissions,
+} from "@/app/lib/auth-core";
+import type {
+  AccountStatus,
+  Permission,
+  UserAccount,
+  UserRole,
+} from "@/app/lib/auth-core";
 
-export type UserRole =
-  | "Vehicle Owner"
-  | "System Administrator"
-  | "Insurance Officer"
-  | "Insurance Staff"
-  | "Damage Assessor"
-  | "Fraud Investigator"
-  | "Garage Manager"
-  | "Payment Administrator";
-
-export type AccountStatus = "Active" | "Pending" | "Suspended";
-
-export type Permission =
-  | "dashboard:view"
-  | "customer:view"
-  | "policy:view"
-  | "accident:view"
-  | "claim:view"
-  | "claim:create"
-  | "claim:review"
-  | "claim:approve"
-  | "assessment:view"
-  | "assessment:review"
-  | "investigation:view"
-  | "investigation:manage"
-  | "garage:view"
-  | "repair:manage"
-  | "quotation:manage"
-  | "payment:view"
-  | "payment:process"
-  | "notification:view"
-  | "report:view"
-  | "user:manage"
-  | "role:manage"
-  | "audit:view"
-  | "profile:password"
-  // Legacy aliases retained for backward compatibility across Module 2 screens
-  | "view:dashboard"
-  | "view:claims"
-  | "create:claim"
-  | "review:claims"
-  | "manage:repairs"
-  | "manage:users"
-  | "change:password";
-
-const PERMISSION_ALIASES: Record<string, Permission> = {
-  "view:dashboard": "dashboard:view",
-  "view:claims": "claim:view",
-  "create:claim": "claim:create",
-  "review:claims": "claim:review",
-  "manage:repairs": "repair:manage",
-  "manage:users": "user:manage",
-  "change:password": "profile:password",
-};
-
-export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
-  "dashboard:view",
-  "customer:view",
-  "policy:view",
-  "accident:view",
-  "claim:view",
-  "claim:create",
-  "claim:review",
-  "claim:approve",
-  "assessment:view",
-  "assessment:review",
-  "investigation:view",
-  "investigation:manage",
-  "garage:view",
-  "repair:manage",
-  "quotation:manage",
-  "payment:view",
-  "payment:process",
-  "notification:view",
-  "report:view",
-  "user:manage",
-  "role:manage",
-  "audit:view",
-  "profile:password",
-];
-
-export interface UserAccount {
-  id: string;
-  firstName: string;
-  middleName?: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  password: string;
-  role: UserRole;
-  roles: UserRole[];
-  customPermissions?: Permission[];
-  status: AccountStatus;
-  emailVerified: boolean;
-  createdAt: string;
-  isSeed?: boolean;
-}
+export {
+  ALL_GRANULAR_PERMISSIONS,
+  normalizePermission,
+  resolveEffectivePermissions,
+  ROLE_PERMISSIONS,
+} from "@/app/lib/auth-core";
+export type {
+  AccountStatus,
+  Permission,
+  UserAccount,
+  UserRole,
+} from "@/app/lib/auth-core";
 
 export interface RegistrationPayload {
   firstName: string;
@@ -143,108 +68,6 @@ function generateSixDigitCode(): string {
 }
 
 const STORAGE_KEY = "accisure_auth_store_v2";
-
-export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
-  "Vehicle Owner": [
-    "dashboard:view",
-    "policy:view",
-    "accident:view",
-    "claim:view",
-    "claim:create",
-    "notification:view",
-    "profile:password",
-  ],
-  "Insurance Officer": [
-    "dashboard:view",
-    "customer:view",
-    "policy:view",
-    "accident:view",
-    "claim:view",
-    "claim:review",
-    "claim:approve",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "Insurance Staff": [
-    "dashboard:view",
-    "customer:view",
-    "policy:view",
-    "accident:view",
-    "claim:view",
-    "claim:review",
-    "claim:approve",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "Damage Assessor": [
-    "dashboard:view",
-    "accident:view",
-    "assessment:view",
-    "assessment:review",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "Fraud Investigator": [
-    "dashboard:view",
-    "accident:view",
-    "investigation:view",
-    "investigation:manage",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "Garage Manager": [
-    "dashboard:view",
-    "garage:view",
-    "repair:manage",
-    "quotation:manage",
-    "notification:view",
-    "profile:password",
-  ],
-  "Payment Administrator": [
-    "dashboard:view",
-    "payment:view",
-    "payment:process",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "System Administrator": [
-    "dashboard:view",
-    "user:manage",
-    "role:manage",
-    "audit:view",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-};
-
-export function normalizePermission(permission: Permission): Permission {
-  return PERMISSION_ALIASES[permission] ?? permission;
-}
-
-export function resolveEffectivePermissions(
-  account: Pick<UserAccount, "role" | "roles" | "customPermissions">
-): Permission[] {
-  const assignedRoles =
-    account.roles && account.roles.length > 0 ? account.roles : [account.role];
-  const merged = new Set<Permission>();
-
-  for (const r of assignedRoles) {
-    const perms = ROLE_PERMISSIONS[r] ?? [];
-    for (const p of perms) {
-      merged.add(normalizePermission(p));
-    }
-  }
-  for (const custom of account.customPermissions ?? []) {
-    merged.add(normalizePermission(custom));
-  }
-  return Array.from(merged);
-}
 
 const SEED_ACCOUNTS: UserAccount[] = [
   {
