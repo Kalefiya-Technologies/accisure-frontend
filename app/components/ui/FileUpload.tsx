@@ -107,7 +107,7 @@ export function FileUpload({
             ? "border-blue-600 bg-blue-50"
             : displayError
             ? "border-red-600 bg-red-50"
-            : "border-slate-400 bg-slate-50 hover:bg-slate-100"
+            : "border-slate-500 bg-slate-50 hover:bg-slate-100"
         }`}
       >
         <input
