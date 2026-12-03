@@ -98,12 +98,12 @@ export default function RegisterPage() {
   return (
     <AuthPageShell maxWidth="md">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-navy">
-          Create your AcciSure account
+        <h1 className="font-display text-3xl tracking-tight text-navy">
+          Create your account
         </h1>
-        <p className="text-xs text-navy/65">
-          Register as a Vehicle Owner to manage policies, file claims, and track
-          repairs.
+        <p className="text-sm text-navy/65">
+          Register as a vehicle owner to manage policies, file claims, and
+          follow repairs.
         </p>
       </div>
 
@@ -111,7 +111,7 @@ export default function RegisterPage() {
         <div className="mt-5">
           <AlertBanner
             type="error"
-            title="Registration Error"
+            title="Unable to create account"
             message={formError}
             onDismiss={() => setFormError(null)}
           />

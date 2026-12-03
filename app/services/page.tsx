@@ -5,9 +5,6 @@ import {
   CarFront,
   CheckCircle2,
   FileSearch,
-  PhoneCall,
-  Shield,
-  Sparkles,
   Truck,
   Wrench,
 } from "lucide-react";
@@ -16,134 +13,118 @@ import { PublicLayout } from "@/app/components/layout/PublicLayout";
 const SERVICES_DETAIL = [
   {
     id: "comprehensive",
-    title: "Comprehensive & Collision Assurance",
-    subtitle: "Complete protection for private and electric vehicles",
-    badge: "Most Popular",
-    badgeClass: "bg-primary/12 text-primary",
-    icon: CarFront,
+    title: "Comprehensive & collision assurance",
+    subtitle: "Private and electric vehicles",
     description:
-      "End-to-end financial and operational coverage for collisions, weather events, vandalism, and uninsured motorist incidents—backed by transparent deductible terms.",
+      "Coverage for collisions, weather, vandalism, and uninsured motorist incidents — with clear deductible terms and digital policy cards.",
     features: [
-      "Full OEM parts replacement option for newer vehicles",
-      "High-voltage EV battery & sensor coverage included",
-      "Zero-paperwork digital policy verification",
-      "Courtesy mobility credit during extended repairs",
+      "OEM parts option for newer vehicles",
+      "EV battery and sensor coverage",
+      "Digital policy verification",
+      "Mobility credit during extended repairs",
     ],
+    icon: CarFront,
   },
   {
-    id: "ai-triage",
-    title: "AI Evidence & Damage Triage",
-    subtitle: "Instant photo & estimate scoring in under 4 minutes",
-    badge: "AI Powered",
-    badgeClass: "bg-accent/15 text-navy",
-    icon: Sparkles,
+    id: "evidence-review",
+    title: "Evidence-led claim review",
+    subtitle: "Faster intake, fewer missing pieces",
     description:
-      "Our computer-vision triage engine evaluates uploaded accident photos, cross-checks police reports, and validates repair shop line items before an adjuster even opens the case.",
+      "Upload scene photos and reports once. Severity and estimate checks help adjusters focus on decisions instead of chasing paperwork.",
     features: [
-      "Automated multi-angle impact severity scoring",
-      "Invoice & regional labor rate anomaly detection",
-      "Instant missing-document alerts before submission",
-      "Confidence audit trail visible to policyholders",
+      "Multi-angle impact review",
+      "Estimate and labor-rate checks",
+      "Missing-document alerts before submit",
+      "Audit trail visible to policyholders",
     ],
+    icon: FileSearch,
   },
   {
     id: "garage-network",
-    title: "Certified Garage Repair Network",
-    subtitle: "1,200+ OEM-aligned collision & calibration centers",
-    badge: "Direct Repair",
-    badgeClass: "bg-success/12 text-success",
-    icon: Wrench,
+    title: "Certified garage network",
+    subtitle: "OEM-aligned collision centers",
     description:
-      "Skip the guesswork of finding a trusted body shop. AcciSure routes approved vehicles directly to certified garages equipped for modern ADAS and structural diagnostics.",
+      "Approved vehicles route to certified shops equipped for modern ADAS and structural work, with live milestones in your portal.",
     features: [
-      "Live repair milestone tracking inside your portal",
-      "Direct digital insurer-to-garage settlement",
-      "Guaranteed ADAS camera & radar recalibration",
-      "Lifetime workmanship warranty across partner bays",
+      "Live repair milestone tracking",
+      "Direct insurer-to-garage settlement",
+      "Camera and radar recalibration",
+      "Partner workmanship warranty",
     ],
+    icon: Wrench,
   },
   {
     id: "roadside",
-    title: "24/7 Emergency Roadside & Recovery",
-    subtitle: "Rapid dispatch with live GPS recovery tracking",
-    badge: "Always On",
-    badgeClass: "bg-warning/20 text-navy",
-    icon: Truck,
+    title: "24/7 roadside & recovery",
+    subtitle: "Dispatch with arrival updates",
     description:
-      "Stranded after an incident or mechanical breakdown? Dispatch certified recovery trucks directly through AcciSure with real-time arrival updates.",
+      "After an incident or breakdown, request certified recovery with clear arrival updates and a direct sync to your claim packet.",
     features: [
-      "Flatbed towing to the nearest certified garage",
-      "Scene safety guidance & digital incident checklist",
-      "Battery boost, tire change, and lockout support",
-      "Direct sync with your active claim packet",
+      "Flatbed towing to certified garages",
+      "Scene safety checklist",
+      "Boost, tire, and lockout support",
+      "Linked to your active claim",
     ],
+    icon: Truck,
   },
   {
     id: "express-payout",
-    title: "Express Direct Settlement",
-    subtitle: "Fast digital payouts for eligible minor claims",
-    badge: "Fast Track",
-    badgeClass: "bg-success/12 text-success",
-    icon: BadgeCheck,
+    title: "Express settlement",
+    subtitle: "Eligible minor claims",
     description:
-      "Eligible low-severity incidents with verified documentation bypass multi-week manual queues and settle directly to your verified bank account.",
+      "Verified low-severity claims can settle directly to your bank account without weeks of manual back-office delay.",
     features: [
-      "Same-day ACH disbursement upon final approval",
-      "Transparent breakdown of approved repair allowances",
-      "Instant digital settlement receipts for tax & fleet logs",
-      "Zero physical check delays",
+      "Same-day ACH when approved",
+      "Clear allowance breakdown",
+      "Digital settlement receipts",
+      "No physical check delays",
     ],
+    icon: BadgeCheck,
   },
   {
     id: "fleet-audit",
-    title: "Commercial & Fleet Protection",
-    subtitle: "Centralized incident tracking for business vehicles",
-    badge: "Enterprise",
-    badgeClass: "bg-navy/10 text-navy",
-    icon: FileSearch,
+    title: "Commercial & fleet protection",
+    subtitle: "Business vehicles, one portal",
     description:
-      "Keep commercial vans and company fleets moving with unified incident reporting, priority repair bay allocation, and SLA governance.",
+      "Unified incident reporting, priority bay allocation, and exportable compliance summaries for fleet managers.",
     features: [
-      "Multi-vehicle policy administration",
-      "Priority garage turnaround for commercial downtime",
-      "Role-based access for fleet & garage managers",
-      "Exportable claims & compliance audit summaries",
+      "Multi-vehicle policy admin",
+      "Priority turnaround for downtime",
+      "Role-based fleet access",
+      "Claims and compliance exports",
     ],
+    icon: FileSearch,
   },
 ] as const;
 
 export default function ServicesPage() {
   return (
     <PublicLayout>
-      {/* Header */}
-      <section className="border-b border-navy/10 bg-card">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+      <section className="border-b border-navy/8 bg-card/70">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-3xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                <Shield className="h-3.5 w-3.5" />
-                Services &amp; Protection
-              </span>
-              <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl lg:text-5xl">
-                Comprehensive motor insurance services designed for real-world
-                recovery.
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                Services
+              </p>
+              <h1 className="font-display text-4xl tracking-tight text-navy sm:text-5xl">
+                Motor protection designed for real-world recovery
               </h1>
-              <p className="text-base leading-relaxed text-navy/75">
-                From instant roadside dispatch to AI-assisted claims triage and
-                certified repair management, AcciSure delivers every layer of
-                modern vehicle protection.
+              <p className="text-base leading-relaxed text-navy/65">
+                From roadside recovery to certified repair and settlement —
+                every layer stays visible in one place.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/how-it-works"
-                className="rounded-xl border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40"
+                className="rounded-lg border border-navy/15 bg-card px-4 py-3 text-sm font-semibold text-navy transition hover:border-navy/30"
               >
-                How Claims Work
+                How claims work
               </Link>
               <Link
                 href="/register"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
               >
                 Get Started
                 <ArrowRight className="h-4 w-4" />
@@ -153,67 +134,61 @@ export default function ServicesPage() {
         </div>
       </section>
 
-      {/* Services Grid */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="divide-y divide-navy/10 border-y border-navy/10">
           {SERVICES_DETAIL.map((service) => {
             const Icon = service.icon;
             return (
               <article
                 key={service.id}
-                className="flex flex-col justify-between rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs transition hover:border-primary/35 hover:shadow-md"
+                className="grid gap-6 py-10 lg:grid-cols-12 lg:items-start"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${service.badgeClass}`}
-                    >
-                      {service.badge}
-                    </span>
+                <div className="flex items-start gap-4 lg:col-span-4">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-navy text-card">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-xl font-semibold text-navy">
+                      {service.title}
+                    </h2>
+                    <p className="mt-1 text-sm text-accent">{service.subtitle}</p>
                   </div>
-                  <h2 className="mt-4 text-lg font-bold text-navy">
-                    {service.title}
-                  </h2>
-                  <p className="mt-0.5 text-xs font-medium text-primary">
-                    {service.subtitle}
-                  </p>
-                  <p className="mt-3 text-sm leading-relaxed text-navy/70">
+                </div>
+                <div className="space-y-5 lg:col-span-8">
+                  <p className="text-sm leading-relaxed text-navy/65">
                     {service.description}
                   </p>
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {service.features.map((feat) => (
+                      <li
+                        key={feat}
+                        className="flex items-start gap-2 text-sm text-navy/80"
+                      >
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-
-                <ul className="mt-5 space-y-2 border-t border-navy/8 pt-4 text-xs text-navy/80">
-                  {service.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
               </article>
             );
           })}
         </div>
 
-        {/* Bottom Support Banner */}
-        <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-3xl bg-navy p-8 text-card sm:flex-row sm:items-center">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-primary">
-              <PhoneCall className="h-4 w-4" />
-              Need tailored fleet or custom vehicle coverage?
-            </div>
-            <h3 className="text-xl font-bold">
-              Speak directly with an AcciSure protection specialist.
+        <div className="mt-16 flex flex-col items-start justify-between gap-6 border-t border-navy/10 pt-10 sm:flex-row sm:items-end">
+          <div className="space-y-2">
+            <h3 className="font-display text-2xl text-navy">
+              Need fleet or custom coverage?
             </h3>
+            <p className="text-sm text-navy/65">
+              Speak with an AcciSure protection specialist.
+            </p>
           </div>
           <Link
             href="/contact"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-lg bg-navy px-5 py-3 text-sm font-semibold text-card transition hover:bg-navy/90"
           >
-            Contact Specialists
+            Contact specialists
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

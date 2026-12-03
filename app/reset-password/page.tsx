@@ -37,7 +37,7 @@ function ResetPasswordForm() {
 
     const nextErrors: Record<string, string> = {};
     if (!email.trim()) nextErrors.email = "Email address is required.";
-    if (!code.trim()) nextErrors.code = "Verified recovery code is required.";
+    if (!code.trim()) nextErrors.code = "Recovery code is required.";
     if (!newPassword || newPassword.length < 8) {
       nextErrors.newPassword = "New password must be at least 8 characters.";
     }
@@ -65,15 +65,15 @@ function ResetPasswordForm() {
   return (
     <>
       <div className="flex items-center gap-3">
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/12 text-primary">
+        <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <LockKeyhole className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-navy">
-            Reset Password
-          </h2>
-          <p className="text-xs text-navy/65">
-            Verify your recovery code and choose a strong new password.
+          <h1 className="font-display text-3xl tracking-tight text-navy">
+            Reset password
+          </h1>
+          <p className="text-sm text-navy/65">
+            Enter your recovery code and choose a new password.
           </p>
         </div>
       </div>
@@ -102,12 +102,12 @@ function ResetPasswordForm() {
           />
 
           <TextInput
-            label="Verified Recovery Code"
+            label="Recovery code"
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Enter 6-digit recovery code"
-            helperText="Enter the 6-digit recovery code sent to your registered email address."
+            placeholder="Enter 6-digit code"
+            helperText="Use the 6-digit code sent to your email address."
             error={fieldErrors.code}
           />
 
@@ -138,25 +138,25 @@ function ResetPasswordForm() {
             fullWidth
             rightIcon={<ArrowRight className="h-4 w-4" />}
           >
-            Update Password
+            Update password
           </Button>
         </form>
       ) : (
-        <div className="mt-6 space-y-4 rounded-2xl border border-success/30 bg-success/8 p-6 text-center">
+        <div className="mt-6 space-y-4 rounded-lg border border-success/30 bg-success/8 p-6 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-success" />
           <div>
-            <h3 className="text-lg font-bold text-navy">
-              Password reset complete
-            </h3>
-            <p className="mt-1 text-xs text-navy/70">
-              Your credentials have been securely updated.
+            <h2 className="text-lg font-semibold tracking-tight text-navy">
+              Password updated
+            </h2>
+            <p className="mt-1 text-sm text-navy/70">
+              You can now sign in with your new password.
             </p>
           </div>
           <Link
             href="/login"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
           >
-            Sign In with New Password
+            Sign in
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -167,7 +167,7 @@ function ResetPasswordForm() {
           href="/forgot-password"
           className="font-semibold text-primary hover:underline"
         >
-          Request a new recovery code
+          Request a new code
         </Link>
       </div>
     </>
@@ -177,7 +177,7 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <AuthPageShell maxWidth="md">
-      <Suspense fallback={<LoadingSpinner label="Loading recovery form..." />}>
+      <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <ResetPasswordForm />
       </Suspense>
     </AuthPageShell>

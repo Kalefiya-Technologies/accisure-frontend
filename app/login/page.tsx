@@ -61,7 +61,7 @@ export default function LoginPage() {
     showToast({
       type: "success",
       title: "Signed in to AcciSure",
-      message: "Welcome back to your assurance workspace.",
+      message: "Welcome back.",
     });
     router.push(result.redirectTo ?? "/dashboard");
   }
@@ -69,10 +69,10 @@ export default function LoginPage() {
   return (
     <AuthPageShell maxWidth="sm">
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-navy">
-          Welcome Back
+        <h1 className="font-display text-3xl tracking-tight text-navy">
+          Welcome back
         </h1>
-        <p className="text-xs text-navy/65">
+        <p className="text-sm text-navy/65">
           Sign in to your AcciSure account to continue.
         </p>
       </div>
@@ -81,7 +81,7 @@ export default function LoginPage() {
         <div className="mt-5">
           <AlertBanner
             type="error"
-            title="Authentication Notice"
+            title="Unable to sign in"
             message={formError}
             onDismiss={() => setFormError(null)}
           />
@@ -122,7 +122,7 @@ export default function LoginPage() {
             className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
           >
             <KeyRound className="h-3.5 w-3.5" />
-            Forgot Password?
+            Forgot password?
           </Link>
         </div>
 
@@ -141,7 +141,7 @@ export default function LoginPage() {
         <span className="text-navy/65">New to AcciSure?</span>
         <Link
           href="/register"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-navy/15 bg-page px-4 py-2 font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-navy/15 bg-page px-4 py-2 font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
         >
           <UserPlus className="h-3.5 w-3.5 text-primary" />
           Create Account

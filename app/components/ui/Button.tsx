@@ -55,10 +55,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  xs: "h-7 gap-1 rounded-lg px-2.5 text-xs",
-  sm: "h-8.5 gap-1.5 rounded-xl px-3 text-xs",
-  md: "h-10 gap-2 rounded-xl px-4 text-sm",
-  lg: "h-11.5 gap-2 rounded-xl px-5 text-sm",
+  xs: "h-7 gap-1 rounded-md px-2.5 text-xs",
+  sm: "h-8.5 gap-1.5 rounded-lg px-3 text-xs",
+  md: "h-10 gap-2 rounded-lg px-4 text-sm",
+  lg: "h-11.5 gap-2 rounded-lg px-5 text-sm",
 };
 
 /** Standard AcciSure button component with semantic variants and loading indicator. */

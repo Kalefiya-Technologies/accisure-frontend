@@ -11,12 +11,40 @@ import {
 export type UserRole =
   | "Vehicle Owner"
   | "System Administrator"
+  | "Insurance Officer"
   | "Insurance Staff"
-  | "Garage Manager";
+  | "Damage Assessor"
+  | "Fraud Investigator"
+  | "Garage Manager"
+  | "Payment Administrator";
 
 export type AccountStatus = "Active" | "Pending" | "Suspended";
 
 export type Permission =
+  | "dashboard:view"
+  | "customer:view"
+  | "policy:view"
+  | "accident:view"
+  | "claim:view"
+  | "claim:create"
+  | "claim:review"
+  | "claim:approve"
+  | "assessment:view"
+  | "assessment:review"
+  | "investigation:view"
+  | "investigation:manage"
+  | "garage:view"
+  | "repair:manage"
+  | "quotation:manage"
+  | "payment:view"
+  | "payment:process"
+  | "notification:view"
+  | "report:view"
+  | "user:manage"
+  | "role:manage"
+  | "audit:view"
+  | "profile:password"
+  // Legacy aliases retained for backward compatibility across Module 2 screens
   | "view:dashboard"
   | "view:claims"
   | "create:claim"
@@ -24,6 +52,42 @@ export type Permission =
   | "manage:repairs"
   | "manage:users"
   | "change:password";
+
+const PERMISSION_ALIASES: Record<string, Permission> = {
+  "view:dashboard": "dashboard:view",
+  "view:claims": "claim:view",
+  "create:claim": "claim:create",
+  "review:claims": "claim:review",
+  "manage:repairs": "repair:manage",
+  "manage:users": "user:manage",
+  "change:password": "profile:password",
+};
+
+export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
+  "dashboard:view",
+  "customer:view",
+  "policy:view",
+  "accident:view",
+  "claim:view",
+  "claim:create",
+  "claim:review",
+  "claim:approve",
+  "assessment:view",
+  "assessment:review",
+  "investigation:view",
+  "investigation:manage",
+  "garage:view",
+  "repair:manage",
+  "quotation:manage",
+  "payment:view",
+  "payment:process",
+  "notification:view",
+  "report:view",
+  "user:manage",
+  "role:manage",
+  "audit:view",
+  "profile:password",
+];
 
 export interface UserAccount {
   id: string;
@@ -34,9 +98,12 @@ export interface UserAccount {
   phone: string;
   password: string;
   role: UserRole;
+  roles: UserRole[];
+  customPermissions?: Permission[];
   status: AccountStatus;
   emailVerified: boolean;
   createdAt: string;
+  isSeed?: boolean;
 }
 
 export interface RegistrationPayload {
@@ -50,6 +117,8 @@ export interface RegistrationPayload {
 
 export interface AdminCreateAccountPayload extends RegistrationPayload {
   role: UserRole;
+  roles?: UserRole[];
+  customPermissions?: Permission[];
 }
 
 export interface AuthActionResult {
@@ -73,37 +142,109 @@ function generateSixDigitCode(): string {
   return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
-const STORAGE_KEY = "accisure_auth_store_v1";
+const STORAGE_KEY = "accisure_auth_store_v2";
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   "Vehicle Owner": [
-    "view:dashboard",
-    "view:claims",
-    "create:claim",
-    "change:password",
+    "dashboard:view",
+    "policy:view",
+    "accident:view",
+    "claim:view",
+    "claim:create",
+    "notification:view",
+    "profile:password",
+  ],
+  "Insurance Officer": [
+    "dashboard:view",
+    "customer:view",
+    "policy:view",
+    "accident:view",
+    "claim:view",
+    "claim:review",
+    "claim:approve",
+    "notification:view",
+    "report:view",
+    "profile:password",
   ],
   "Insurance Staff": [
-    "view:dashboard",
-    "view:claims",
-    "review:claims",
-    "change:password",
+    "dashboard:view",
+    "customer:view",
+    "policy:view",
+    "accident:view",
+    "claim:view",
+    "claim:review",
+    "claim:approve",
+    "notification:view",
+    "report:view",
+    "profile:password",
+  ],
+  "Damage Assessor": [
+    "dashboard:view",
+    "accident:view",
+    "assessment:view",
+    "assessment:review",
+    "notification:view",
+    "report:view",
+    "profile:password",
+  ],
+  "Fraud Investigator": [
+    "dashboard:view",
+    "accident:view",
+    "investigation:view",
+    "investigation:manage",
+    "notification:view",
+    "report:view",
+    "profile:password",
   ],
   "Garage Manager": [
-    "view:dashboard",
-    "view:claims",
-    "manage:repairs",
-    "change:password",
+    "dashboard:view",
+    "garage:view",
+    "repair:manage",
+    "quotation:manage",
+    "notification:view",
+    "profile:password",
+  ],
+  "Payment Administrator": [
+    "dashboard:view",
+    "payment:view",
+    "payment:process",
+    "notification:view",
+    "report:view",
+    "profile:password",
   ],
   "System Administrator": [
-    "view:dashboard",
-    "view:claims",
-    "create:claim",
-    "review:claims",
-    "manage:repairs",
-    "manage:users",
-    "change:password",
+    "dashboard:view",
+    "user:manage",
+    "role:manage",
+    "audit:view",
+    "notification:view",
+    "report:view",
+    "profile:password",
   ],
 };
+
+export function normalizePermission(permission: Permission): Permission {
+  return PERMISSION_ALIASES[permission] ?? permission;
+}
+
+export function resolveEffectivePermissions(
+  account: Pick<UserAccount, "role" | "roles" | "customPermissions">
+): Permission[] {
+  const assignedRoles =
+    account.roles && account.roles.length > 0 ? account.roles : [account.role];
+  const merged = new Set<Permission>();
+
+  for (const r of assignedRoles) {
+    const perms = ROLE_PERMISSIONS[r] ?? [];
+    for (const p of perms) {
+      merged.add(normalizePermission(p));
+    }
+  }
+  for (const custom of account.customPermissions ?? []) {
+    merged.add(normalizePermission(custom));
+  }
+  return Array.from(merged);
+}
 
 const SEED_ACCOUNTS: UserAccount[] = [
   {
@@ -114,21 +255,25 @@ const SEED_ACCOUNTS: UserAccount[] = [
     phone: "+1 (555) 201-4401",
     password: "Password123!",
     role: "Vehicle Owner",
+    roles: ["Vehicle Owner"],
     status: "Active",
     emailVerified: true,
     createdAt: "2026-10-12",
+    isSeed: true,
   },
   {
     id: "USR-1002",
     firstName: "Elena",
     lastName: "Rostova",
-    email: "staff@accisure.com",
+    email: "officer@accisure.com",
     phone: "+1 (555) 201-4402",
     password: "Password123!",
-    role: "Insurance Staff",
+    role: "Insurance Officer",
+    roles: ["Insurance Officer"],
     status: "Active",
     emailVerified: true,
     createdAt: "2026-09-18",
+    isSeed: true,
   },
   {
     id: "USR-1003",
@@ -138,9 +283,11 @@ const SEED_ACCOUNTS: UserAccount[] = [
     phone: "+1 (555) 201-4403",
     password: "Password123!",
     role: "Garage Manager",
+    roles: ["Garage Manager"],
     status: "Active",
     emailVerified: true,
     createdAt: "2026-09-25",
+    isSeed: true,
   },
   {
     id: "USR-1004",
@@ -150,33 +297,81 @@ const SEED_ACCOUNTS: UserAccount[] = [
     phone: "+1 (555) 201-4400",
     password: "Password123!",
     role: "System Administrator",
+    roles: ["System Administrator"],
     status: "Active",
     emailVerified: true,
     createdAt: "2026-08-01",
+    isSeed: true,
   },
   {
     id: "USR-1005",
+    firstName: "Nadia",
+    lastName: "Chen",
+    email: "assessor@accisure.com",
+    phone: "+1 (555) 201-4405",
+    password: "Password123!",
+    role: "Damage Assessor",
+    roles: ["Damage Assessor"],
+    status: "Active",
+    emailVerified: true,
+    createdAt: "2026-10-03",
+    isSeed: true,
+  },
+  {
+    id: "USR-1006",
+    firstName: "Liam",
+    lastName: "Grant",
+    email: "investigator@accisure.com",
+    phone: "+1 (555) 201-4406",
+    password: "Password123!",
+    role: "Fraud Investigator",
+    roles: ["Fraud Investigator"],
+    status: "Active",
+    emailVerified: true,
+    createdAt: "2026-10-15",
+    isSeed: true,
+  },
+  {
+    id: "USR-1007",
+    firstName: "Priya",
+    lastName: "Nair",
+    email: "payments@accisure.com",
+    phone: "+1 (555) 201-4407",
+    password: "Password123!",
+    role: "Payment Administrator",
+    roles: ["Payment Administrator"],
+    status: "Active",
+    emailVerified: true,
+    createdAt: "2026-10-20",
+    isSeed: true,
+  },
+  {
+    id: "USR-1008",
     firstName: "Devon",
     lastName: "Brooks",
     email: "suspended@accisure.com",
     phone: "+1 (555) 201-4499",
     password: "Password123!",
     role: "Vehicle Owner",
+    roles: ["Vehicle Owner"],
     status: "Suspended",
     emailVerified: true,
     createdAt: "2026-11-04",
+    isSeed: true,
   },
   {
-    id: "USR-1006",
+    id: "USR-1009",
     firstName: "Sara",
     lastName: "Nolan",
     email: "pending@accisure.com",
     phone: "+1 (555) 201-4455",
     password: "Password123!",
     role: "Vehicle Owner",
+    roles: ["Vehicle Owner"],
     status: "Pending",
     emailVerified: false,
     createdAt: "2026-11-28",
+    isSeed: true,
   },
 ];
 
@@ -199,6 +394,19 @@ function emitChange() {
   }
 }
 
+function hydrateAccount(a: UserAccount): UserAccount {
+  const roles =
+    Array.isArray(a.roles) && a.roles.length > 0 ? a.roles : [a.role];
+  return {
+    ...a,
+    role: roles[0],
+    roles,
+    customPermissions: Array.isArray(a.customPermissions)
+      ? a.customPermissions
+      : [],
+  };
+}
+
 function readStore(): AuthStoreState {
   if (typeof window === "undefined") return SERVER_SNAPSHOT;
   try {
@@ -209,7 +417,7 @@ function readStore(): AuthStoreState {
     cachedRaw = raw;
     cachedParsed = {
       accounts: Array.isArray(parsed.accounts)
-        ? parsed.accounts
+        ? parsed.accounts.map(hydrateAccount)
         : SEED_ACCOUNTS,
       currentUserId: parsed.currentUserId ?? null,
       pendingEmail: parsed.pendingEmail ?? null,
@@ -251,6 +459,7 @@ function subscribe(listener: () => void) {
 interface AuthContextValue {
   accounts: UserAccount[];
   currentUser: UserAccount | null;
+  effectivePermissions: Permission[];
   pendingEmail: string | null;
   rememberedEmail: string | null;
   isHydrated: boolean;
@@ -262,6 +471,11 @@ interface AuthContextValue {
   ) => AuthActionResult;
   registerCustomer: (payload: RegistrationPayload) => AuthActionResult;
   createAccountByAdmin: (payload: AdminCreateAccountPayload) => AuthActionResult;
+  updateAccountAccess: (
+    accountId: string,
+    roles: UserRole[],
+    customPermissions: Permission[]
+  ) => AuthActionResult;
   verifyEmail: (email: string, code: string) => AuthActionResult;
   resendVerification: (email: string) => AuthActionResult;
   requestPasswordReset: (email: string) => AuthActionResult;
@@ -301,15 +515,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!state.currentUserId) return null;
     const found = state.accounts.find((a) => a.id === state.currentUserId);
     if (!found || found.status === "Suspended") return null;
-    return found;
+    return hydrateAccount(found);
   }, [state.accounts, state.currentUserId]);
+
+  const effectivePermissions = useMemo(() => {
+    if (!currentUser || currentUser.status !== "Active") return [];
+    return resolveEffectivePermissions(currentUser);
+  }, [currentUser]);
 
   const hasPermission = useCallback(
     (permission: Permission) => {
       if (!currentUser || currentUser.status !== "Active") return false;
-      return ROLE_PERMISSIONS[currentUser.role].includes(permission);
+      const normalized = normalizePermission(permission);
+      return effectivePermissions.includes(normalized);
     },
-    [currentUser]
+    [currentUser, effectivePermissions]
   );
 
   const login = useCallback(
@@ -390,8 +610,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: normalizedEmail,
         phone: payload.phone.trim(),
         password: payload.password,
-        // Public registration always creates a Vehicle Owner account (ACC-AUTH-FR-008).
+        // Public registration always creates a Vehicle Owner account.
         role: "Vehicle Owner",
+        roles: ["Vehicle Owner"],
+        customPermissions: [],
         status: "Pending",
         emailVerified: false,
         createdAt: new Date().toISOString().slice(0, 10),
@@ -420,7 +642,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const createAccountByAdmin = useCallback(
     (payload: AdminCreateAccountPayload): AuthActionResult => {
-      if (!hasPermission("manage:users")) {
+      if (!hasPermission("user:manage")) {
         return {
           ok: false,
           error: "Only System Administrators can provision staff or user accounts.",
@@ -436,6 +658,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           error: "An account with this email address already exists.",
         };
       }
+      const assignedRoles =
+        payload.roles && payload.roles.length > 0
+          ? payload.roles
+          : [payload.role];
+
       const nextAccount: UserAccount = {
         id: `USR-${1001 + state.accounts.length}`,
         firstName: payload.firstName.trim(),
@@ -444,7 +671,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: normalizedEmail,
         phone: payload.phone.trim(),
         password: payload.password,
-        role: payload.role,
+        role: assignedRoles[0],
+        roles: assignedRoles,
+        customPermissions: payload.customPermissions ?? [],
         status: "Active",
         emailVerified: true,
         createdAt: new Date().toISOString().slice(0, 10),
@@ -455,7 +684,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       return {
         ok: true,
-        info: `${payload.role} account created for ${nextAccount.email}.`,
+        info: `Account provisioned for ${nextAccount.email} (${assignedRoles.join(", ")}).`,
+      };
+    },
+    [hasPermission, state]
+  );
+
+  const updateAccountAccess = useCallback(
+    (
+      accountId: string,
+      roles: UserRole[],
+      customPermissions: Permission[]
+    ): AuthActionResult => {
+      if (!hasPermission("role:manage") && !hasPermission("user:manage")) {
+        return {
+          ok: false,
+          error: "You are not authorized to modify user roles or permissions.",
+        };
+      }
+      if (roles.length === 0) {
+        return {
+          ok: false,
+          error: "At least one role must remain assigned to the user.",
+        };
+      }
+      writeStore({
+        ...state,
+        accounts: state.accounts.map((a) =>
+          a.id === accountId
+            ? {
+                ...a,
+                role: roles[0],
+                roles,
+                customPermissions,
+              }
+            : a
+        ),
+      });
+      return {
+        ok: true,
+        info: `Updated roles and permissions for ${accountId}.`,
       };
     },
     [hasPermission, state]
@@ -644,7 +912,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const updateAccountStatus = useCallback(
     (accountId: string, status: AccountStatus): AuthActionResult => {
-      if (!hasPermission("manage:users")) {
+      if (!hasPermission("user:manage")) {
         return {
           ok: false,
           error: "Only System Administrators can activate or suspend accounts.",
@@ -682,6 +950,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       accounts: state.accounts,
       currentUser,
+      effectivePermissions,
       pendingEmail: state.pendingEmail,
       rememberedEmail: state.rememberedEmail,
       isHydrated,
@@ -689,6 +958,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       registerCustomer,
       createAccountByAdmin,
+      updateAccountAccess,
       verifyEmail,
       resendVerification,
       requestPasswordReset,
@@ -703,10 +973,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       state.rememberedEmail,
       isHydrated,
       currentUser,
+      effectivePermissions,
       hasPermission,
       login,
       registerCustomer,
       createAccountByAdmin,
+      updateAccountAccess,
       verifyEmail,
       resendVerification,
       requestPasswordReset,

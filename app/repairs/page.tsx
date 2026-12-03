@@ -31,49 +31,6 @@ interface RepairJob {
   status: RepairStatus;
 }
 
-const INITIAL_REPAIRS: RepairJob[] = [
-  {
-    id: "REP-401",
-    claimId: "CLM-9482",
-    vehicle: "2024 Polestar 2",
-    owner: "Maya Lin",
-    bay: "Bay 2 (ADAS)",
-    quote: "$3,450",
-    targetDate: "2026-12-03",
-    status: "In Progress",
-  },
-  {
-    id: "REP-402",
-    claimId: "CLM-9479",
-    vehicle: "2023 Volvo XC40",
-    owner: "Marcus Vance",
-    bay: "Bay 4 (Body)",
-    quote: "$1,820",
-    targetDate: "2026-12-04",
-    status: "Scheduled",
-  },
-  {
-    id: "REP-403",
-    claimId: "CLM-9475",
-    vehicle: "2025 Hyundai Ioniq 5",
-    owner: "Elena Rostova",
-    bay: "Bay 1 (Glass)",
-    quote: "$1,140",
-    targetDate: "2026-12-05",
-    status: "Awaiting Parts",
-  },
-  {
-    id: "REP-404",
-    claimId: "CLM-9468",
-    vehicle: "2024 Kia EV6",
-    owner: "Maya Lin",
-    bay: "Bay 3 (Paint)",
-    quote: "$980",
-    targetDate: "2026-12-01",
-    status: "Completed",
-  },
-];
-
 const REPAIR_STATUS_OPTIONS = [
   { value: "All", label: "All Repair Statuses" },
   { value: "Scheduled", label: "Scheduled" },
@@ -85,7 +42,7 @@ const REPAIR_STATUS_OPTIONS = [
 export default function RepairsPage() {
   const { showToast } = useToast();
 
-  const [repairs, setRepairs] = useState<RepairJob[]>(INITIAL_REPAIRS);
+  const [repairs, setRepairs] = useState<RepairJob[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
@@ -239,9 +196,9 @@ export default function RepairsPage() {
             title="Partner Garage Repair Queue"
             description="Manage bay assignments, update approved repair quotes, and certify post-repair vehicle readiness."
             badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
                 <Wrench className="h-3.5 w-3.5" />
-                Garage Operations
+                Garage operations
               </span>
             }
           />

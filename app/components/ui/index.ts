@@ -68,4 +68,11 @@ export { Pagination, type PaginationProps } from "./Pagination";
 
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 
+export { DashboardChartCard } from "./DashboardChartCard";
+
+export {
+  DateRangeFilter,
+  type DateRangeFilterProps,
+} from "./DateRangeFilter";
+
 export { ToastProvider, useToast, type ToastType } from "./ToastProvider";

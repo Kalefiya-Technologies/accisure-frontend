@@ -1,128 +1,89 @@
 import Link from "next/link";
-import { Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 
 export function PublicFooter() {
   return (
     <footer className="bg-navy text-card">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
-          {/* Brand Summary */}
-          <div className="space-y-4 lg:col-span-4">
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-5">
             <BrandLogo href="/" variant="light" />
-            <p className="max-w-sm text-sm leading-relaxed text-card/70">
-              Motor accident assurance engineered for speed, transparency, and
-              trust. Connecting vehicle owners, claims specialists, and
-              certified repair partners on one unified platform.
+            <p className="max-w-md text-sm leading-relaxed text-card/65">
+              Motor accident assurance for drivers who want clarity after an
+              incident — from first report through certified repair and
+              settlement.
             </p>
-            <div className="inline-flex items-center gap-2 rounded-full border border-success/35 bg-success/15 px-3 py-1 text-xs font-semibold text-success">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              24/7 Claims &amp; Roadside Triage Active
-            </div>
           </div>
 
-          {/* Platform */}
           <div className="space-y-3 lg:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-card/55">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-card/45">
               Platform
             </h3>
-            <ul className="space-y-2.5 text-sm text-card/80">
+            <ul className="space-y-2.5 text-sm text-card/75">
               <li>
-                <Link href="/services" className="transition hover:text-primary">
-                  Insurance Services
+                <Link href="/services" className="transition hover:text-card">
+                  Services
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/how-it-works"
-                  className="transition hover:text-primary"
-                >
+                <Link href="/how-it-works" className="transition hover:text-card">
                   How It Works
                 </Link>
               </li>
               <li>
-                <Link href="/about" className="transition hover:text-primary">
-                  About AcciSure
+                <Link href="/about" className="transition hover:text-card">
+                  About
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="transition hover:text-primary">
-                  Contact Us
+                <Link href="/contact" className="transition hover:text-card">
+                  Contact
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Account */}
-          <div className="space-y-3 lg:col-span-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-card/55">
-              Account Access
+          <div className="space-y-3 lg:col-span-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-card/45">
+              Account
             </h3>
-            <ul className="space-y-2.5 text-sm text-card/80">
+            <ul className="space-y-2.5 text-sm text-card/75">
               <li>
-                <Link href="/login" className="transition hover:text-primary">
-                  Sign In to Portal
+                <Link href="/login" className="transition hover:text-card">
+                  Sign In
                 </Link>
               </li>
               <li>
-                <Link href="/register" className="transition hover:text-primary">
-                  Create Customer Account
+                <Link href="/register" className="transition hover:text-card">
+                  Get Started
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/forgot-password"
-                  className="transition hover:text-primary"
-                >
+                <Link href="/forgot-password" className="transition hover:text-card">
                   Password Recovery
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/verify-email"
-                  className="transition hover:text-primary"
-                >
-                  Email Verification
-                </Link>
-              </li>
             </ul>
           </div>
 
-          {/* Contact & Legal */}
           <div className="space-y-3 lg:col-span-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-card/55">
-              Support &amp; Trust
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-card/45">
+              Support
             </h3>
-            <ul className="space-y-2.5 text-sm text-card/80">
-              <li className="flex items-center gap-2">
-                <Phone className="h-4 w-4 shrink-0 text-primary" />
-                <span>+1 (800) 555-0194</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="h-4 w-4 shrink-0 text-primary" />
-                <span>claims@accisure.com</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                <span>400 Harbor View Plaza, Suite 900</span>
-              </li>
+            <ul className="space-y-2.5 text-sm text-card/75">
+              <li>+1 (800) 555-0194</li>
+              <li>claims@accisure.com</li>
+              <li>400 Harbor View Plaza, Suite 900</li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-card/12 pt-6 text-xs text-card/65 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            <span>
-              &copy; 2026 AcciSure Motor Assurance Technologies Inc. All rights
-              reserved.
-            </span>
-          </div>
+        <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-card/10 pt-6 text-xs text-card/50 sm:flex-row sm:items-center">
+          <span>
+            &copy; 2026 AcciSure Motor Assurance Technologies Inc.
+          </span>
           <div className="flex items-center gap-5">
-            <Link
-              href="/privacy-policy"
-              className="transition hover:text-card"
-            >
+            <Link href="/privacy-policy" className="transition hover:text-card">
               Privacy Policy
             </Link>
             <Link href="/terms" className="transition hover:text-card">

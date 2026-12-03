@@ -69,7 +69,7 @@ function VerifyEmailContent() {
     showToast({
       type: "success",
       title: "Email verified",
-      message: "Your account is now Active. You may sign in.",
+      message: "Your account is active. You can now sign in.",
     });
   }
 
@@ -98,10 +98,10 @@ function VerifyEmailContent() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <span
-            className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${
+            className={`inline-flex h-11 w-11 items-center justify-center rounded-lg ${
               verified
                 ? "bg-success/12 text-success"
-                : "bg-primary/12 text-primary"
+                : "bg-primary/10 text-primary"
             }`}
           >
             {verified ? (
@@ -111,9 +111,11 @@ function VerifyEmailContent() {
             )}
           </span>
           <div>
-            <h1 className="text-xl font-bold text-navy">Email Verification</h1>
-            <p className="text-xs text-navy/65">
-              Confirm your 6-digit verification code.
+            <h1 className="font-display text-3xl tracking-tight text-navy">
+              Verify your email
+            </h1>
+            <p className="text-sm text-navy/65">
+              Enter the 6-digit code we sent you.
             </p>
           </div>
         </div>
@@ -135,18 +137,17 @@ function VerifyEmailContent() {
 
       {!verified ? (
         <>
-          <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/6 p-4 text-xs leading-relaxed text-navy/80">
-            <p className="font-semibold text-navy">Verification Instructions</p>
+          <div className="mt-5 rounded-lg border border-primary/20 bg-primary/6 p-4 text-xs leading-relaxed text-navy/80">
+            <p className="font-semibold text-navy">Before you continue</p>
             <p className="mt-1">
-              Enter the email address you registered with and the 6-digit
-              verification code sent to your inbox to activate your Vehicle
-              Owner account.
+              Enter the email address you registered with and the 6-digit code
+              from your inbox to activate your account.
             </p>
           </div>
 
           <form onSubmit={handleVerify} className="mt-6 space-y-4">
             <TextInput
-              label="Registered Email Address"
+              label="Registered email address"
               type="email"
               required
               value={email}
@@ -155,7 +156,7 @@ function VerifyEmailContent() {
             />
 
             <TextInput
-              label="6-Digit Verification Code"
+              label="6-digit verification code"
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -171,7 +172,7 @@ function VerifyEmailContent() {
                 onClick={handleResend}
                 leftIcon={<RefreshCw className="h-4 w-4" />}
               >
-                Resend Code
+                Resend code
               </Button>
               <Button
                 type="submit"
@@ -185,22 +186,21 @@ function VerifyEmailContent() {
           </form>
         </>
       ) : (
-        <div className="mt-6 space-y-5 rounded-2xl border border-success/30 bg-success/8 p-6 text-center">
+        <div className="mt-6 space-y-5 rounded-lg border border-success/30 bg-success/8 p-6 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-success" />
           <div>
-            <h2 className="text-lg font-bold text-navy">
-              Your account is verified and active
+            <h2 className="text-lg font-semibold tracking-tight text-navy">
+              Your account is verified
             </h2>
-            <p className="mt-1 text-xs text-navy/70">
-              You can now sign in with <strong>{email}</strong> to access your
-              AcciSure portal.
+            <p className="mt-1 text-sm text-navy/70">
+              You can now sign in with <strong>{email}</strong>.
             </p>
           </div>
           <Link
             href="/login"
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
           >
-            Proceed to Sign In
+            Continue to sign in
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -209,7 +209,7 @@ function VerifyEmailContent() {
       <div className="mt-6 border-t border-navy/10 pt-4 text-center text-xs text-navy/65">
         Back to{" "}
         <Link href="/login" className="font-semibold text-primary hover:underline">
-          Sign In
+          sign in
         </Link>
       </div>
     </>
@@ -219,7 +219,7 @@ function VerifyEmailContent() {
 export default function VerifyEmailPage() {
   return (
     <AuthPageShell maxWidth="sm">
-      <Suspense fallback={<LoadingSpinner label="Loading verification..." />}>
+      <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <VerifyEmailContent />
       </Suspense>
     </AuthPageShell>

@@ -11,21 +11,26 @@ export function BrandLogo({
   compact?: boolean;
 }) {
   const textColor = variant === "light" ? "text-card" : "text-navy";
-  const accentColor = variant === "light" ? "text-primary" : "text-primary";
+  const markTone =
+    variant === "light"
+      ? "bg-card/12 text-card ring-1 ring-card/25"
+      : "bg-navy text-card";
 
   return (
-    <Link href={href} className="inline-flex items-center gap-2.5 group">
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-card shadow-xs transition group-hover:bg-primary/90">
+    <Link href={href} className="group inline-flex items-center gap-3">
+      <span
+        className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition group-hover:opacity-90 ${markTone}`}
+      >
         <ShieldCheck className="h-5 w-5" />
       </span>
       {!compact && (
         <div className="leading-none">
-          <span className={`text-xl font-bold tracking-tight ${textColor}`}>
-            Acci<span className={accentColor}>Sure</span>
+          <span className={`font-display text-2xl tracking-tight ${textColor}`}>
+            Acci<span className="text-primary">Sure</span>
           </span>
           <span
-            className={`mt-0.5 block text-[10px] font-medium tracking-wide uppercase ${
-              variant === "light" ? "text-card/60" : "text-navy/55"
+            className={`mt-1 block text-[10px] font-semibold uppercase tracking-[0.18em] ${
+              variant === "light" ? "text-card/55" : "text-navy/50"
             }`}
           >
             Motor Assurance

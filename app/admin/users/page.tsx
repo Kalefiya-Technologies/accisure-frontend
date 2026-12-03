@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { ShieldCheck, UserPlus, X } from "lucide-react";
+import React, { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ShieldCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
 import {
+  ALL_GRANULAR_PERMISSIONS,
   AccountStatus,
+  Permission,
   UserAccount,
   UserRole,
   useAuth,
 } from "@/app/context/AuthContext";
+import { useNotifications } from "@/app/context/NotificationContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -27,12 +31,19 @@ import {
   useToast,
 } from "@/app/components/ui";
 
+const ALL_ROLES: UserRole[] = [
+  "Vehicle Owner",
+  "Insurance Officer",
+  "Damage Assessor",
+  "Fraud Investigator",
+  "Garage Manager",
+  "Payment Administrator",
+  "System Administrator",
+];
+
 const ROLE_OPTIONS = [
   { value: "All", label: "All Roles" },
-  { value: "Vehicle Owner", label: "Vehicle Owner" },
-  { value: "Insurance Staff", label: "Insurance Staff" },
-  { value: "Garage Manager", label: "Garage Manager" },
-  { value: "System Administrator", label: "System Administrator" },
+  ...ALL_ROLES.map((r) => ({ value: r, label: r })),
 ];
 
 const STATUS_OPTIONS = [
@@ -42,15 +53,18 @@ const STATUS_OPTIONS = [
   { value: "Suspended", label: "Suspended" },
 ];
 
-const INVITE_ROLE_OPTIONS = ROLE_OPTIONS.filter((r) => r.value !== "All");
+const INVITE_ROLE_OPTIONS = ALL_ROLES.map((r) => ({ value: r, label: r }));
 
-export default function AdminUsersPage() {
+function AdminUsersContent() {
+  const searchParams = useSearchParams();
   const {
     accounts,
     currentUser,
     updateAccountStatus,
+    updateAccountAccess,
     createAccountByAdmin,
   } = useAuth();
+  const { emitSystemNotification } = useNotifications();
   const { showToast } = useToast();
 
   const [query, setQuery] = useState("");
@@ -63,20 +77,34 @@ export default function AdminUsersPage() {
     nextStatus: AccountStatus;
   } | null>(null);
 
-  // Staff / User creation modal (ACC-MOD-02 Section 2.5)
-  const [inviteOpen, setInviteOpen] = useState(false);
+  // Multi-role & individual permission editor modal
+  const [accessTarget, setAccessTarget] = useState<UserAccount | null>(null);
+  const [draftRoles, setDraftRoles] = useState<UserRole[]>([]);
+  const [draftPerms, setDraftPerms] = useState<Permission[]>([]);
+  const [accessError, setAccessError] = useState<string | null>(null);
+
+  // Staff / User creation modal
+  const [inviteOpen, setInviteOpen] = useState(
+    () => searchParams.get("action") === "create-user",
+  );
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<UserRole>("Insurance Staff");
-  const [password, setPassword] = useState("Password123!");
+  const [role, setRole] = useState<UserRole>("Insurance Officer");
+  const [password, setPassword] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
+
+  const nonSeedAccounts = useMemo(
+    () => accounts.filter((a) => !a.isSeed),
+    [accounts],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return accounts.filter((a) => {
-      const matchesRole = roleFilter === "All" || a.role === roleFilter;
+    return nonSeedAccounts.filter((a) => {
+      const matchesRole =
+        roleFilter === "All" || a.roles.includes(roleFilter as UserRole);
       const matchesStatus =
         statusFilter === "All" || a.status === statusFilter;
       const matchesQuery =
@@ -87,16 +115,74 @@ export default function AdminUsersPage() {
         a.email.toLowerCase().includes(q);
       return matchesRole && matchesStatus && matchesQuery;
     });
-  }, [accounts, query, roleFilter, statusFilter]);
+  }, [nonSeedAccounts, query, roleFilter, statusFilter]);
 
   const pageSize = 6;
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  function openAccessModal(account: UserAccount) {
+    setAccessTarget(account);
+    setDraftRoles(account.roles.length > 0 ? account.roles : [account.role]);
+    setDraftPerms(account.customPermissions ?? []);
+    setAccessError(null);
+  }
+
+  function toggleDraftRole(targetRole: UserRole) {
+    setDraftRoles((prev) =>
+      prev.includes(targetRole)
+        ? prev.filter((r) => r !== targetRole)
+        : [...prev, targetRole]
+    );
+  }
+
+  function toggleDraftPerm(perm: Permission) {
+    setDraftPerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+    );
+  }
+
+  function handleSaveAccess(e: React.FormEvent) {
+    e.preventDefault();
+    if (!accessTarget) return;
+    setAccessError(null);
+    const res = updateAccountAccess(accessTarget.id, draftRoles, draftPerms);
+    if (!res.ok) {
+      setAccessError(res.error ?? "Unable to update access.");
+      return;
+    }
+    emitSystemNotification({
+      title: "User roles & permissions updated",
+      message: `${accessTarget.firstName} ${accessTarget.lastName} access updated (${draftRoles.join(", ")}).`,
+      type: "Update",
+      relatedModule: "Administration",
+      relatedRecord: accessTarget.id,
+      href: "/admin/users",
+      requiredPermission: "user:manage",
+      targetPermission: "user:manage",
+    });
+    showToast({
+      type: "success",
+      title: "Roles & permissions updated",
+      message: `${accessTarget.firstName} ${accessTarget.lastName} access saved.`,
+    });
+    setAccessTarget(null);
+  }
 
   function handleConfirmStatusChange() {
     if (!statusChangeTarget) return;
     const { account, nextStatus } = statusChangeTarget;
     const result = updateAccountStatus(account.id, nextStatus);
     if (result.ok) {
+      emitSystemNotification({
+        title: `Account ${nextStatus.toLowerCase()}`,
+        message: `${account.firstName} ${account.lastName} (${account.email}) status changed to ${nextStatus}.`,
+        type: nextStatus === "Suspended" ? "Alert" : "Approval",
+        relatedModule: "Administration",
+        relatedRecord: account.id,
+        href: "/admin/users",
+        requiredPermission: "user:manage",
+        targetPermission: "user:manage",
+      });
       showToast({
         type: nextStatus === "Suspended" ? "warning" : "success",
         title: `Account ${account.id} updated`,
@@ -139,6 +225,16 @@ export default function AdminUsersPage() {
       return;
     }
 
+    emitSystemNotification({
+      title: "New staff account provisioned",
+      message: `${firstName} ${lastName} (${role}) created and activated.`,
+      type: "Update",
+      relatedModule: "Administration",
+      relatedRecord: email.trim().toLowerCase(),
+      href: "/admin/users",
+      requiredPermission: "user:manage",
+      targetPermission: "user:manage",
+    });
     showToast({
       type: "success",
       title: "Account provisioned",
@@ -148,7 +244,7 @@ export default function AdminUsersPage() {
     setLastName("");
     setEmail("");
     setPhone("");
-    setPassword("Password123!");
+    setPassword("");
     setInviteOpen(false);
   }
 
@@ -181,14 +277,24 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      key: "role",
-      header: "Role",
-      sortable: true,
-      sortValue: (a) => a.role,
+      key: "roles",
+      header: "Assigned Roles & Extras",
       render: (a) => (
-        <span className="inline-flex rounded-lg bg-page px-2.5 py-1 text-xs font-semibold text-navy">
-          {a.role}
-        </span>
+        <div className="flex flex-wrap gap-1">
+          {a.roles.map((r) => (
+            <span
+              key={r}
+              className="inline-flex rounded-lg bg-page px-2 py-0.5 text-[11px] font-semibold text-navy"
+            >
+              {r}
+            </span>
+          ))}
+          {(a.customPermissions?.length ?? 0) > 0 && (
+            <span className="inline-flex rounded-lg bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-navy">
+              +{a.customPermissions?.length} custom
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -214,6 +320,14 @@ export default function AdminUsersPage() {
         const isSelf = currentUser?.id === a.id;
         return (
           <div className="flex items-center justify-end gap-1.5">
+            <Button
+              variant="outline"
+              size="xs"
+              leftIcon={<SlidersHorizontal className="h-3 w-3" />}
+              onClick={() => openAccessModal(a)}
+            >
+              Access
+            </Button>
             {a.status !== "Active" && (
               <ActionButton
                 intent="approve"
@@ -244,16 +358,16 @@ export default function AdminUsersPage() {
   ];
 
   return (
-    <RoleGuard requiredPermission="manage:users">
-      <AppShell breadcrumbs={[{ label: "User Management" }]}>
+    <RoleGuard requiredPermission="user:manage">
+      <AppShell breadcrumbs={[{ label: "Administration" }]}>
         <div className="space-y-5">
           <PageHeader
-            title="User & Account Administration"
-            description="Provision staff or partner garage accounts and manage account activation and suspension controls."
+            title="User, Role & Permission Administration"
+            description="Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
             badge={
               <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Admin Only
+                Administration
               </span>
             }
             actions={
@@ -310,8 +424,16 @@ export default function AdminUsersPage() {
             data={paged}
             columns={columns}
             keyExtractor={(a) => a.id}
-            emptyTitle="No matching accounts"
-            emptyDescription="Adjust your search or role filters to view user accounts."
+            emptyTitle={
+              nonSeedAccounts.length === 0
+                ? "No registered user accounts"
+                : "No matching accounts"
+            }
+            emptyDescription={
+              nonSeedAccounts.length === 0
+                ? "Accounts created by administrators or registered through the portal will appear here."
+                : "Adjust your search or role filters to view user accounts."
+            }
           />
 
           <Pagination
@@ -321,6 +443,111 @@ export default function AdminUsersPage() {
             onPageChange={setPage}
           />
         </div>
+
+        {/* Multi-Role & Custom Permissions Modal */}
+        {accessTarget && (
+          <div
+            className="fixed inset-0 z-40 flex items-center justify-center bg-navy/45 p-4 backdrop-blur-xs"
+            onClick={() => setAccessTarget(null)}
+          >
+            <form
+              onSubmit={handleSaveAccess}
+              className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-3xl border border-navy/12 bg-card p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-navy/10 pb-3">
+                <div>
+                  <h2 className="text-lg font-bold text-navy">
+                    Edit Roles &amp; Permissions — {accessTarget.firstName}{" "}
+                    {accessTarget.lastName}
+                  </h2>
+                  <p className="text-xs text-navy/65">
+                    Assign one or more roles plus individual permission overrides.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAccessTarget(null)}
+                  className="rounded-lg p-1.5 text-navy/55 hover:bg-page"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {accessError && (
+                <AlertBanner type="error" message={accessError} />
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-navy/65">
+                  Assigned Roles (Multi-Select)
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {ALL_ROLES.map((r) => {
+                    const checked = draftRoles.includes(r);
+                    return (
+                      <label
+                        key={r}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          checked
+                            ? "border-primary bg-primary/8 text-primary"
+                            : "border-navy/12 bg-page text-navy/75"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleDraftRole(r)}
+                          className="h-4 w-4 accent-primary"
+                        />
+                        <span>{r}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-navy/10 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-navy/65">
+                  Individual Custom Permissions
+                </p>
+                <div className="grid gap-1.5 sm:grid-cols-3">
+                  {ALL_GRANULAR_PERMISSIONS.map((perm) => {
+                    const checked = draftPerms.includes(perm);
+                    return (
+                      <label
+                        key={perm}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                          checked
+                            ? "border-accent bg-accent/15 font-semibold text-navy"
+                            : "border-navy/10 bg-page text-navy/70"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleDraftPerm(perm)}
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                        <span className="truncate">{perm}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-navy/10 pt-3">
+                <ActionButton
+                  intent="cancel"
+                  onClick={() => setAccessTarget(null)}
+                />
+                <ActionButton intent="save" type="submit">
+                  Save Access
+                </ActionButton>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Invite / Provision Staff Account Modal */}
         {inviteOpen && (
@@ -340,7 +567,7 @@ export default function AdminUsersPage() {
                   </h2>
                   <p className="text-xs text-navy/65">
                     Authorized System Administrators can create staff, garage,
-                    or admin accounts directly.
+                    or operational accounts directly.
                   </p>
                 </div>
                 <button
@@ -378,7 +605,7 @@ export default function AdminUsersPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="adjuster@accisure.com"
+                  placeholder="user@example.com"
                 />
                 <TextInput
                   label="Phone"
@@ -386,13 +613,13 @@ export default function AdminUsersPage() {
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+1 (555) 201-4420"
+                  placeholder="+1 (555) 000-0000"
                 />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectDropdown
-                  label="Assigned Role"
+                  label="Primary Role"
                   required
                   value={role}
                   onChange={(e) => setRole(e.target.value as UserRole)}
@@ -419,7 +646,7 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        {/* Confirm Account Activation / Suspension (ACC-FND-FR-008 + ACC-AUTH-FR-006) */}
+        {/* Confirm Account Activation / Suspension */}
         <ConfirmDialog
           open={Boolean(statusChangeTarget)}
           title={
@@ -430,7 +657,7 @@ export default function AdminUsersPage() {
           description={
             statusChangeTarget?.nextStatus === "Suspended"
               ? "Suspended accounts are immediately blocked from signing in or accessing protected AcciSure pages."
-              : "Activating this account restores verified portal access according to the user's assigned role."
+              : "Activating this account restores verified portal access according to the user's assigned roles and permissions."
           }
           confirmLabel={
             statusChangeTarget?.nextStatus === "Suspended"
@@ -445,5 +672,19 @@ export default function AdminUsersPage() {
         />
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function AdminUsersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-navy/60">
+          Loading administration workspace...
+        </div>
+      }
+    >
+      <AdminUsersContent />
+    </Suspense>
   );
 }

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { useNotifications } from "@/app/context/NotificationContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -30,12 +31,13 @@ const INCIDENT_OPTIONS = [
 export default function NewClaimPage() {
   const router = useRouter();
   const { currentUser } = useAuth();
+  const { emitSystemNotification } = useNotifications();
   const { showToast } = useToast();
 
-  const [policyNumber, setPolicyNumber] = useState("ACS-88412");
+  const [policyNumber, setPolicyNumber] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [incidentType, setIncidentType] = useState("Rear-End Collision");
-  const [incidentDate, setIncidentDate] = useState("2026-12-01");
+  const [incidentDate, setIncidentDate] = useState("");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
@@ -58,10 +60,21 @@ export default function NewClaimPage() {
 
     const generatedId = `CLM-${Math.floor(9490 + Math.random() * 500)}`;
     setSubmittedId(generatedId);
+    emitSystemNotification({
+      title: "New claim submitted",
+      message: `${incidentType} reported for ${vehicleModel.trim()} (${policyNumber}).`,
+      type: "Assignment",
+      relatedModule: "Claim Operations",
+      relatedRecord: generatedId,
+      href: "/claims",
+      requiredPermission: "claim:view",
+      targetPermission: "claim:view",
+    });
+    window.dispatchEvent(new Event("accisure:claims-updated"));
     showToast({
       type: "success",
       title: `Claim ${generatedId} submitted`,
-      message: "AI evidence triage has started automatically.",
+      message: "Your claim has been queued for processing.",
     });
   }
 
@@ -83,7 +96,7 @@ export default function NewClaimPage() {
             <AlertBanner
               type="success"
               title={`Claim ${submittedId} registered`}
-              message="Your claim packet has entered AI Triage. You can track real-time updates in the Claims Queue."
+              message="Your claim has been submitted for triage. Track updates in the Claims Queue."
             />
           )}
 

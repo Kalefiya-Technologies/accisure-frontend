@@ -15,7 +15,7 @@ import {
 } from "@/app/components/ui";
 
 export default function ProfilePage() {
-  const { currentUser, changePassword } = useAuth();
+  const { currentUser, effectivePermissions, changePassword } = useAuth();
   const { showToast } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -99,7 +99,7 @@ export default function ProfilePage() {
                     {currentUser?.lastName}
                   </h2>
                   <p className="text-xs font-medium text-primary">
-                    {currentUser?.role}
+                    {currentUser?.roles.join(" · ")}
                   </p>
                 </div>
               </div>
@@ -144,6 +144,21 @@ export default function ProfilePage() {
                       }
                       showDot
                     />
+                  </dd>
+                </div>
+                <div className="space-y-2 rounded-xl bg-page p-3">
+                  <dt className="font-semibold text-navy/70">
+                    Effective Permissions ({effectivePermissions.length})
+                  </dt>
+                  <dd className="flex flex-wrap gap-1">
+                    {effectivePermissions.map((perm) => (
+                      <span
+                        key={perm}
+                        className="rounded-md bg-card px-2 py-0.5 font-mono text-[10px] font-medium text-navy/75"
+                      >
+                        {perm}
+                      </span>
+                    ))}
                   </dd>
                 </div>
               </dl>

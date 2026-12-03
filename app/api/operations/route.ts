@@ -1,0 +1,216 @@
+import { NextRequest } from "next/server";
+
+export interface OperationRecord {
+  id: string;
+  primary: string;
+  secondary: string;
+  ownerOrActor: string;
+  date: string;
+  metric: string;
+  status: string;
+}
+
+export interface OperationsSectionPayload {
+  section: string;
+  title: string;
+  description: string;
+  breadcrumb: string;
+  requiredPermission: string;
+  columns: {
+    idLabel: string;
+    primaryLabel: string;
+    actorLabel: string;
+    dateLabel: string;
+    metricLabel: string;
+  };
+  records: OperationRecord[];
+}
+
+const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
+  customers: {
+    section: "customers",
+    title: "Customer Operations",
+    description:
+      "Authorized policyholder directory, contact verification status, and active coverage tier records.",
+    breadcrumb: "Customer Operations",
+    requiredPermission: "customer:view",
+    columns: {
+      idLabel: "Customer ID",
+      primaryLabel: "Policyholder & Vehicle",
+      actorLabel: "Contact",
+      dateLabel: "Registered",
+      metricLabel: "Active Policies",
+    },
+    records: [],
+  },
+  policies: {
+    section: "policies",
+    title: "Insurance Operations & Policies",
+    description:
+      "Active motor insurance policies, coverage tiers, and renewal schedules.",
+    breadcrumb: "Insurance Operations",
+    requiredPermission: "policy:view",
+    columns: {
+      idLabel: "Policy #",
+      primaryLabel: "Coverage & Vehicle",
+      actorLabel: "Policyholder",
+      dateLabel: "Renewal Date",
+      metricLabel: "Coverage Limit",
+    },
+    records: [],
+  },
+  accidents: {
+    section: "accidents",
+    title: "Accident Operations",
+    description:
+      "Logged roadside incident reports, scene evidence packets, and initial dispatch records.",
+    breadcrumb: "Accident Operations",
+    requiredPermission: "accident:view",
+    columns: {
+      idLabel: "Incident ID",
+      primaryLabel: "Incident & Location",
+      actorLabel: "Reported By",
+      dateLabel: "Incident Date",
+      metricLabel: "Evidence Files",
+    },
+    records: [],
+  },
+  assessments: {
+    section: "assessments",
+    title: "Damage Assessment Workspace",
+    description:
+      "Assigned vehicle damage assessments, preliminary AI evaluation scores, and pending assessor reviews.",
+    breadcrumb: "Assessment",
+    requiredPermission: "assessment:view",
+    columns: {
+      idLabel: "Assessment ID",
+      primaryLabel: "Claim & Vehicle",
+      actorLabel: "Assigned Assessor",
+      dateLabel: "Assigned Date",
+      metricLabel: "AI Match Score",
+    },
+    records: [],
+  },
+  investigations: {
+    section: "investigations",
+    title: "Fraud Investigation Desk",
+    description:
+      "Flagged claims, triggered risk indicators, active investigation assignments, and submitted reports.",
+    breadcrumb: "Investigation",
+    requiredPermission: "investigation:view",
+    columns: {
+      idLabel: "Case ID",
+      primaryLabel: "Flagged Claim & Risk Indicator",
+      actorLabel: "Lead Investigator",
+      dateLabel: "Flagged Date",
+      metricLabel: "Risk Score",
+    },
+    records: [],
+  },
+  garages: {
+    section: "garages",
+    title: "Certified Garage Network",
+    description:
+      "Partner collision workshops, ADAS calibration certifications, and active bay capacity.",
+    breadcrumb: "Garage Network",
+    requiredPermission: "garage:view",
+    columns: {
+      idLabel: "Garage ID",
+      primaryLabel: "Partner Workshop",
+      actorLabel: "Garage Manager",
+      dateLabel: "Last Audit",
+      metricLabel: "Active Bays",
+    },
+    records: [],
+  },
+  finance: {
+    section: "finance",
+    title: "Finance & Settlement Payments",
+    description:
+      "Approved claim settlements, payment processing queues, completed payouts, and failed retries.",
+    breadcrumb: "Finance",
+    requiredPermission: "payment:view",
+    columns: {
+      idLabel: "Transaction ID",
+      primaryLabel: "Settlement & Claim",
+      actorLabel: "Recipient",
+      dateLabel: "Processed Date",
+      metricLabel: "Amount",
+    },
+    records: [],
+  },
+  communication: {
+    section: "communication",
+    title: "Communication & Notifications",
+    description:
+      "Authorized operational alerts, SLA reminders, and stakeholder message delivery logs.",
+    breadcrumb: "Communication",
+    requiredPermission: "notification:view",
+    columns: {
+      idLabel: "Notice ID",
+      primaryLabel: "Notification Subject",
+      actorLabel: "Channel",
+      dateLabel: "Sent Date",
+      metricLabel: "Delivery",
+    },
+    records: [],
+  },
+  reports: {
+    section: "reports",
+    title: "Operational Reporting",
+    description:
+      "Authorized claims turnaround, assessment accuracy, fraud screening, and payout settlement reports.",
+    breadcrumb: "Reporting",
+    requiredPermission: "report:view",
+    columns: {
+      idLabel: "Report ID",
+      primaryLabel: "Report Name",
+      actorLabel: "Scope",
+      dateLabel: "Generated",
+      metricLabel: "Summary",
+    },
+    records: [],
+  },
+};
+
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => ({}))) as {
+    section?: string;
+    permissions?: string[];
+  };
+
+  const section = body.section ?? "";
+  const schema = SECTION_SCHEMAS[section];
+
+  if (!schema) {
+    return Response.json({ error: "Section not found." }, { status: 404 });
+  }
+
+  const permSet = new Set(body.permissions ?? []);
+  if (!permSet.has(schema.requiredPermission)) {
+    return Response.json(
+      { error: "Access denied for this operational module." },
+      { status: 403 }
+    );
+  }
+
+  const externalBackend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
+  if (externalBackend) {
+    const upstream = await fetch(`${externalBackend}/api/operations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    const text = await upstream.text();
+    return new Response(text, {
+      status: upstream.status,
+      headers: {
+        "Content-Type":
+          upstream.headers.get("Content-Type") ?? "application/json",
+      },
+    });
+  }
+
+  return Response.json(schema);
+}

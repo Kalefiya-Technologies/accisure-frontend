@@ -1,15 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Clock,
-  Mail,
-  MapPin,
-  MessageSquare,
-  Phone,
-  Send,
-  ShieldCheck,
-} from "lucide-react";
+import { Send } from "lucide-react";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 import {
   AlertBanner,
@@ -70,104 +62,83 @@ export default function ContactPage() {
 
   return (
     <PublicLayout>
-      <section className="border-b border-navy/10 bg-card">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <div className="max-w-3xl space-y-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <MessageSquare className="h-3.5 w-3.5" />
-              Contact AcciSure
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl lg:text-5xl">
-              Direct support from motor insurance &amp; claims specialists.
-            </h1>
-            <p className="text-base leading-relaxed text-navy/75">
-              Need help with an active claim, coverage options, or partner
-              garage onboarding? Reach our support center 24/7 or send a direct
-              inquiry below.
-            </p>
-          </div>
+      <section className="mx-auto max-w-7xl px-4 pb-10 pt-16 sm:px-6 lg:px-8 lg:pt-24">
+        <div className="max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+            Contact AcciSure
+          </p>
+          <h1 className="mt-4 font-display text-4xl tracking-tight text-navy sm:text-5xl lg:text-6xl">
+            Direct support from claims specialists.
+          </h1>
+          <p className="mt-6 max-w-2xl text-base leading-relaxed text-navy/75">
+            Need help with an active claim, coverage options, or partner garage
+            onboarding? Reach our support center 24/7 or send a direct inquiry
+            below.
+          </p>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-12">
-          {/* Contact Information Cards */}
-          <div className="space-y-4 lg:col-span-5">
-            <div className="rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs">
-              <div className="flex items-start gap-3.5">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                  <Phone className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-navy">
-                    24/7 Claims &amp; Roadside Hotline
-                  </h2>
-                  <p className="mt-1 font-mono text-sm font-semibold text-primary">
+      <section className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <div className="grid gap-12 lg:grid-cols-12">
+          {/* Contact information */}
+          <div className="lg:col-span-5">
+            <dl className="divide-y divide-navy/10 border-y border-navy/10">
+              <div className="py-6">
+                <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                  24/7 Claims &amp; Roadside Hotline
+                </dt>
+                <dd className="mt-2">
+                  <p className="font-mono text-lg font-semibold text-navy">
                     +1 (800) 555-0194
                   </p>
-                  <p className="mt-1 text-xs text-navy/65">
+                  <p className="mt-1 text-sm text-navy/65">
                     Immediate incident triage and emergency tow dispatch.
                   </p>
-                </div>
+                </dd>
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs">
-              <div className="flex items-start gap-3.5">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                  <Mail className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-navy">
-                    General &amp; Partner Inquiries
-                  </h2>
-                  <p className="mt-1 font-mono text-sm font-semibold text-navy">
+              <div className="py-6">
+                <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                  General &amp; Partner Inquiries
+                </dt>
+                <dd className="mt-2">
+                  <p className="font-mono text-lg font-semibold text-navy">
                     claims@accisure.com
                   </p>
-                  <p className="mt-1 text-xs text-navy/65">
+                  <p className="mt-1 text-sm text-navy/65">
                     Dedicated garage &amp; fleet onboarding desk.
                   </p>
-                </div>
+                </dd>
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs">
-              <div className="flex items-start gap-3.5">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success/12 text-success">
-                  <MapPin className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-navy">
-                    Corporate Headquarters
-                  </h2>
-                  <p className="mt-1 text-xs font-medium text-navy/85">
+              <div className="py-6">
+                <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+                  Corporate Headquarters
+                </dt>
+                <dd className="mt-2">
+                  <p className="text-base font-medium text-navy">
                     400 Harbor View Plaza, Suite 900
                   </p>
-                  <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-navy/65">
-                    <Clock className="h-3.5 w-3.5 text-primary" />
-                    Office Hours: Mon – Fri, 8:00 AM – 7:00 PM
+                  <p className="mt-1 text-sm text-navy/65">
+                    Office hours: Mon – Fri, 8:00 AM – 7:00 PM
                   </p>
-                </div>
+                </dd>
               </div>
-            </div>
+            </dl>
 
-            <div className="rounded-2xl bg-navy p-6 text-card">
-              <div className="flex items-center gap-2 text-xs font-semibold text-success">
-                <ShieldCheck className="h-4 w-4" />
-                Verified SLA Guarantee
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-card/75">
-                Every inquiry logged through this form receives a tracked
-                reference ticket and a specialist response within two business
-                hours.
-              </p>
-            </div>
+            <p className="mt-6 border-l-2 border-accent pl-4 text-sm leading-relaxed text-navy/75">
+              Every inquiry logged through this form receives a tracked
+              reference ticket and a specialist response within two business
+              hours.
+            </p>
           </div>
 
-          {/* Interactive Message Form */}
-          <div className="rounded-3xl border border-navy/10 bg-card p-6 shadow-xs sm:p-8 lg:col-span-7">
-            <h2 className="text-xl font-bold text-navy">Send us a message</h2>
-            <p className="mt-1 text-xs text-navy/70">
+          {/* Message form */}
+          <div className="rounded-lg border border-navy/10 bg-card p-6 shadow-xs sm:p-8 lg:col-span-7">
+            <h2 className="font-display text-3xl tracking-tight text-navy">
+              Send us a message
+            </h2>
+            <p className="mt-2 text-sm text-navy/70">
               Complete the fields below and our support team will route your
               request to the right department.
             </p>

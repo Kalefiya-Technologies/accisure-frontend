@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { FileText, ShieldCheck } from "lucide-react";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 
 const TERMS_SECTIONS = [
@@ -33,75 +32,63 @@ const TERMS_SECTIONS = [
 export default function TermsPage() {
   return (
     <PublicLayout>
-      <section className="border-b border-navy/10 bg-card">
-        <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <FileText className="h-3.5 w-3.5" />
-              Legal &amp; Terms
-            </span>
-            <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">
-              Terms &amp; Conditions
-            </h1>
-            <p className="text-xs font-medium text-navy/60">
-              Effective Date: December 1, 2026 &middot; Document ID: ACC-LEG-TERM-02
-            </p>
-          </div>
-        </div>
+      <section className="mx-auto max-w-5xl px-4 pb-10 pt-16 sm:px-6 lg:px-8 lg:pt-20">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+          Legal
+        </p>
+        <h1 className="mt-4 font-display text-4xl tracking-tight text-navy sm:text-5xl">
+          Terms &amp; Conditions
+        </h1>
+        <p className="mt-4 font-mono text-xs text-navy/60">
+          Effective December 1, 2026 &middot; Document ACC-LEG-TERM-02
+        </p>
+        <p className="mt-6 max-w-2xl text-base leading-relaxed text-navy/75">
+          Please read these terms carefully before registering a Vehicle Owner account or submitting an insurance claim on AcciSure.
+        </p>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-12">
+      <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6 lg:px-8">
+        <div className="grid gap-12 border-t border-navy/10 pt-10 lg:grid-cols-12">
           <aside className="lg:col-span-4">
-            <div className="sticky top-24 rounded-2xl border border-navy/10 bg-card p-5 shadow-2xs">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/60">
+            <nav aria-label="Clauses" className="lg:sticky lg:top-24">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
                 Clauses
               </h2>
-              <ul className="mt-3 space-y-2 text-xs font-medium">
+              <ul className="mt-4 space-y-2 border-l border-navy/10 text-sm">
                 {TERMS_SECTIONS.map((s) => (
                   <li key={s.id}>
                     <a
                       href={`#${s.id}`}
-                      className="block rounded-lg px-2.5 py-1.5 text-navy/75 transition hover:bg-page hover:text-primary"
+                      className="-ml-px block border-l border-transparent pl-4 text-navy/70 transition hover:border-primary hover:text-primary"
                     >
                       {s.title}
                     </a>
                   </li>
                 ))}
               </ul>
-              <div className="mt-5 border-t border-navy/10 pt-4 text-xs text-navy/65">
-                Also see our{" "}
+              <p className="mt-6 text-sm text-navy/65">
+                Also see our 
                 <Link
                   href="/privacy-policy"
                   className="font-semibold text-primary hover:underline"
                 >
                   Privacy Policy
                 </Link>
-              </div>
-            </div>
+              </p>
+            </nav>
           </aside>
 
-          <div className="space-y-6 lg:col-span-8">
-            <div className="rounded-2xl border border-navy/10 bg-card p-6 shadow-2xs sm:p-8">
-              <div className="mb-6 flex items-center gap-2.5 rounded-xl bg-page p-4 text-xs text-navy/80">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                <span>
-                  Please read these terms carefully before registering a Vehicle
-                  Owner account or submitting an insurance claim on AcciSure.
-                </span>
-              </div>
-
-              <div className="space-y-8">
-                {TERMS_SECTIONS.map((s) => (
-                  <section key={s.id} id={s.id} className="scroll-mt-24 space-y-2">
-                    <h2 className="text-lg font-bold text-navy">{s.title}</h2>
-                    <p className="text-sm leading-relaxed text-navy/75">
-                      {s.body}
-                    </p>
-                  </section>
-                ))}
-              </div>
-            </div>
+          <div className="space-y-10 lg:col-span-8">
+            {TERMS_SECTIONS.map((s) => (
+              <section key={s.id} id={s.id} className="scroll-mt-24">
+                <h2 className="font-display text-2xl tracking-tight text-navy sm:text-3xl">
+                  {s.title}
+                </h2>
+                <p className="mt-3 text-base leading-relaxed text-navy/75">
+                  {s.body}
+                </p>
+              </section>
+            ))}
           </div>
         </div>
       </section>
