@@ -1,78 +1,43 @@
-import React from "react";
-import Image from "next/image";
+import React, { type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { BrandLogo } from "@/app/components/layout/BrandLogo";
-import authHeroHudImg from "@/public/images/auth-hero-hud.jpg";
+import { focusRing, panel } from "@/app/components/ui/styles";
 
 export interface AuthPageShellProps {
-  children: React.ReactNode;
+  children: ReactNode;
   maxWidth?: "sm" | "md";
 }
 
-/** Split authentication layout with atmospheric photography and a calm form panel. */
-export function AuthPageShell({ children }: AuthPageShellProps) {
+/** Shared, centered layout for authentication and access states. */
+export function AuthPageShell({ children, maxWidth = "md" }: AuthPageShellProps) {
+  const footerLink = `rounded-sm underline-offset-4 hover:underline ${focusRing}`;
+
   return (
-    <div className="flex min-h-screen flex-col bg-page text-navy">
-      <header className="border-b border-navy/8 bg-card/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <BrandLogo href="/" />
           <Link
             href="/"
-            aria-label="Back to website"
-            title="Back to website"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-navy/12 text-navy/70 transition hover:border-navy/25 hover:bg-page hover:text-navy"
+            className={`inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusRing}`}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Back to website
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-8 sm:px-6 lg:py-12">
-        <div className="grid w-full gap-10 lg:grid-cols-12 lg:items-center">
-          <aside className="relative overflow-hidden rounded-2xl lg:col-span-6">
-            <div className="relative min-h-[280px] overflow-hidden bg-navy sm:min-h-[360px]">
-              <Image
-                src={authHeroHudImg}
-                alt="Protected vehicle on an open road"
-                priority
-                className="animate-hero-media absolute inset-0 h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/35 to-navy/10" />
-              <div className="absolute inset-x-0 bottom-0 space-y-3 p-6 sm:p-8">
-                <p className="font-display text-3xl leading-tight text-card sm:text-4xl">
-                  AcciSure
-                </p>
-                <p className="max-w-sm text-sm leading-relaxed text-card/75">
-                  Report an incident, follow every repair milestone, and settle
-                  with clear documentation — without chasing updates.
-                </p>
-              </div>
-            </div>
-          </aside>
-
-          <div className="lg:col-span-6">
-            <div className="rounded-2xl border border-navy/10 bg-card p-6 shadow-sm sm:p-8">
-              {children}
-            </div>
-
-            <div className="mt-4 flex items-center justify-center gap-4 text-[11px] text-navy/50">
-              <span className="inline-flex items-center gap-1">
-                <Lock className="h-3 w-3 text-accent" />
-                Protected by AcciSure
-              </span>
-              <span>&middot;</span>
-              <Link href="/privacy-policy" className="hover:text-navy">
-                Privacy Policy
-              </Link>
-              <span>&middot;</span>
-              <Link href="/terms" className="hover:text-navy">
-                Terms
-              </Link>
-            </div>
-          </div>
+      <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+        <div className={`w-full min-w-0 p-5 shadow-sm sm:p-8 ${maxWidth === "sm" ? "max-w-md" : "max-w-xl"} ${panel}`}>
+          {children}
         </div>
       </main>
+
+      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-2 px-4 pb-6 text-xs text-slate-600">
+        <Link href="/privacy-policy" className={footerLink}>Privacy policy</Link>
+        <Link href="/terms" className={footerLink}>Terms &amp; conditions</Link>
+      </footer>
     </div>
   );
 }

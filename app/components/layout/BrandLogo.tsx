@@ -1,14 +1,18 @@
+import React from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
+import { focusRing } from "@/app/components/ui/styles";
 
 export function BrandLogo({
   href = "/",
   variant = "dark",
   compact = false,
+  onNavigate,
 }: {
   href?: string;
   variant?: "dark" | "light";
   compact?: boolean;
+  onNavigate?: () => void;
 }) {
   const textColor = variant === "light" ? "text-card" : "text-navy";
   const markTone =
@@ -17,7 +21,8 @@ export function BrandLogo({
       : "bg-navy text-card";
 
   return (
-    <Link href={href} className="group inline-flex items-center gap-3">
+    <Link href={href} onNavigate={onNavigate} aria-label="AcciSure Motor Assurance"
+      className={`group inline-flex items-center gap-3 rounded-sm ${focusRing}`}>
       <span
         className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition group-hover:opacity-90 ${markTone}`}
       >
