@@ -148,7 +148,7 @@ Vehicle Owner (public registration), System Administrator, Insurance Staff roles
 ### Registration (customer only)
 
 **Fields:** First name, Middle name (optional), Last name, Email, Phone, Password, Confirm password, Terms/privacy agreement  
-**Rules:** No role picker for admin/staff; always create Vehicle Owner (or equivalent customer role); unique email; does not grant staff permissions
+**Rules:** No role picker for admin/staff; always create Vehicle Owner (or equivalent customer role); unique email; does not grant staff permissions. Staff accounts are created or invited only by authorized administrators. **Registration creates a customer account only — it does not mean the customer is insured.** A customer becomes insured only after the insurer accepts the risk, creates the insurance policy, and satisfies that policy’s activation requirements (Policy Management; later module).
 
 ### Mock auth behaviors
 
@@ -181,6 +181,9 @@ Vehicle Owner (public registration), System Administrator, Insurance Staff roles
 - Unique email
 - Suspended cannot access protected pages
 - Registration does not grant staff permissions
+- Staff accounts must be created or invited by authorized administrators
+- Registering a customer does not create insurance coverage or an active policy
+- Account status (Pending/Active/Suspended) governs application access only, not insured status
 - Password recovery uses verified token process (mock)
 - Users only access authorized areas
 
