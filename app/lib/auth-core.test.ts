@@ -21,6 +21,76 @@ describe("normalizePermission", () => {
 });
 
 describe("resolveEffectivePermissions", () => {
+  const operationsPermissions = [
+    "customer:view",
+    "customer:create",
+    "customer:edit",
+    "customer:verify",
+    "customer:manage-status",
+    "vehicle:view",
+    "vehicle:create",
+    "vehicle:edit",
+    "vehicle:verify",
+    "policy:view",
+    "policy:create",
+    "policy:edit",
+    "policy:activate",
+    "policy:cancel",
+    "premium:view",
+    "premium:create",
+    "premium:record-payment",
+    "premium:waive",
+    "premium:cancel",
+  ];
+
+  const operationsGrantsFor = (
+    role:
+      | "Insurance Staff"
+      | "Insurance Officer"
+      | "Payment Administrator"
+      | "System Administrator"
+  ) =>
+    resolveEffectivePermissions({ role, roles: [role] }).filter((permission) =>
+      operationsPermissions.includes(permission)
+    );
+
+  it("grants Insurance Staff the locked customer, vehicle, policy, and premium permissions", () => {
+    expect(operationsGrantsFor("Insurance Staff")).toEqual([
+      "customer:view",
+      "customer:create",
+      "customer:edit",
+      "customer:verify",
+      "vehicle:view",
+      "vehicle:create",
+      "vehicle:edit",
+      "policy:view",
+      "policy:create",
+      "policy:edit",
+      "premium:view",
+    ]);
+  });
+
+  it("grants Insurance Officer all Staff permissions plus officer operations", () => {
+    expect(operationsGrantsFor("Insurance Officer")).toEqual(
+      operationsPermissions
+    );
+  });
+
+  it("limits Payment Administrator operations access to viewing and recording premiums", () => {
+    expect(operationsGrantsFor("Payment Administrator")).toEqual([
+      "customer:view",
+      "policy:view",
+      "premium:view",
+      "premium:record-payment",
+    ]);
+  });
+
+  it("grants System Administrator the union of all operations permissions", () => {
+    expect(operationsGrantsFor("System Administrator")).toEqual(
+      operationsPermissions
+    );
+  });
+
   it("merges role permissions without duplicates", () => {
     const perms = resolveEffectivePermissions({
       role: "Garage Manager",
