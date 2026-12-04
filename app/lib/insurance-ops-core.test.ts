@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  activatePolicy,
   actorHasPermission,
+  addCustomerDocument,
   addCalendarMonths,
+  cancelPolicy,
+  cancelPremium,
+  createCustomer,
+  createPolicy,
+  createPremium,
+  createVehicle,
   customerHasBlockingRelations,
+  decideCustomerVerification,
+  deleteCustomer,
   derivePolicyStatus,
   derivePremiumStatus,
   findCustomerDuplicates,
@@ -12,14 +22,28 @@ import {
   hasOverlappingActivePolicy,
   isActiveOwnership,
   isPolicyEffective,
+  linkPortalAccount,
+  normalizePoliciesOnRead,
   normalizeVin,
+  recordPremiumPayment,
   samePhysicalIdentity,
+  setCustomerAccountStatus,
+  setVehicleStatus,
+  setVehicleVerificationStatus,
   sourceHasActivePolicies,
   splitPremiumSchedule,
+  submitCustomerForReview,
+  transferVehicle,
+  unlinkPortalAccount,
+  updateCustomer,
+  updatePolicy,
+  updateVehicle,
+  waivePremium,
 } from "./insurance-ops-core";
 import type {
   Customer,
   InsuranceOpsState,
+  OpsActor,
   PaymentTransaction,
   Policy,
   Premium,
@@ -496,5 +520,429 @@ describe("delete, transfer, and permission guards", () => {
     };
     expect(actorHasPermission(actor, "policy:activate")).toBe(true);
     expect(actorHasPermission(actor, "policy:cancel")).toBe(false);
+  });
+});
+
+describe("permission-gated domain mutations", () => {
+  const actor: OpsActor = {
+    accountId: "staff-1",
+    name: "Staff User",
+    permissions: [
+      "customer:create",
+      "customer:edit",
+      "customer:manage-status",
+      "customer:verify",
+      "vehicle:create",
+      "vehicle:edit",
+      "vehicle:verify",
+      "policy:create",
+      "policy:edit",
+      "policy:activate",
+      "policy:cancel",
+      "premium:create",
+      "premium:record-payment",
+      "premium:waive",
+      "premium:cancel",
+    ],
+  };
+
+  const owner: Customer = {
+    id: "c1",
+    firstName: "Ada",
+    lastName: "Owner",
+    email: "ada@example.com",
+    phone: "0911000001",
+    address: "One Street",
+    region: "Addis Ababa",
+    city: "Addis Ababa",
+    identificationType: "National ID",
+    identificationNumber: "ID-1",
+    verificationStatus: "Verified",
+    accountStatus: "Active",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  const nextOwner: Customer = {
+    ...owner,
+    id: "c2",
+    firstName: "Grace",
+    email: "grace@example.com",
+    phone: "0911000002",
+    identificationNumber: "ID-2",
+  };
+
+  const ownedVehicle: Vehicle = {
+    ...vehicle,
+    ownershipStartDate: "2026-01-01",
+  };
+
+  const draftPolicy: Policy = {
+    ...policy,
+    status: "Draft",
+    startDate: "2026-11-01",
+    endDate: "2027-10-31",
+  };
+
+  const emptyState = (): InsuranceOpsState => ({
+    version: 2,
+    customers: [],
+    vehicles: [],
+    policies: [],
+    premiums: [],
+    paymentTransactions: [],
+    documents: [],
+    verificationHistory: [],
+    activityEvents: [],
+    insuranceCompanies: [],
+    accidentRefs: [],
+    claimRefs: [],
+  });
+
+  it("creates only a customer and records acknowledged duplicate ids", () => {
+    const state = { ...emptyState(), customers: [owner] };
+    const payload = {
+      firstName: "Ada",
+      lastName: "Duplicate",
+      email: " ADA@example.com ",
+      phone: "0911999999",
+      address: "Two Street",
+      region: "Addis Ababa",
+      city: "Addis Ababa",
+      identificationType: "National ID" as const,
+      identificationNumber: "ID-NEW",
+    };
+
+    const rejected = createCustomer(state, actor, payload);
+    expect(rejected.result.ok).toBe(false);
+    expect(rejected.result.ok ? [] : rejected.result.duplicates).toEqual([
+      owner,
+    ]);
+    expect(rejected.state).toBe(state);
+
+    const created = createCustomer(state, actor, payload, {
+      acknowledgeDuplicates: true,
+      reviewedDuplicateIds: ["c1"],
+    });
+    expect(created.result.ok).toBe(true);
+    expect(created.state.customers).toHaveLength(2);
+    expect(created.state.vehicles).toEqual([]);
+    expect(created.state.policies).toEqual([]);
+    expect(created.state.activityEvents.at(-1)?.meta?.reviewedDuplicateIds).toBe(
+      "c1"
+    );
+  });
+
+  it("supports customer edit, status, verification, portal, and document flows", () => {
+    let state = { ...emptyState(), customers: [owner] };
+
+    state = updateCustomer(state, actor, "c1", {
+      city: "Bahir Dar",
+    }).state;
+    state = setCustomerAccountStatus(state, actor, "c1", "Suspended").state;
+    state = submitCustomerForReview(state, actor, "c1").state;
+    state = decideCustomerVerification(
+      state,
+      actor,
+      "c1",
+      "Approve",
+      "Documents match"
+    ).state;
+    const linked = linkPortalAccount(state, actor, "c1", {
+      id: "portal-1",
+      email: " ADA@EXAMPLE.COM ",
+      role: "Vehicle Owner",
+    });
+    expect(linked.result.ok).toBe(true);
+    state = linked.state;
+    state = unlinkPortalAccount(state, actor, "c1").state;
+    state = addCustomerDocument(state, actor, "c1", {
+      fileName: "id.pdf",
+      fileType: "application/pdf",
+      sizeBytes: 123,
+      purpose: "Identity",
+      storageRef: "demo://id.pdf",
+    }).state;
+
+    expect(state.customers[0]).toMatchObject({
+      city: "Bahir Dar",
+      accountStatus: "Suspended",
+      verificationStatus: "Verified",
+    });
+    expect(state.customers[0]).not.toHaveProperty("linkedAccountId");
+    expect(state.verificationHistory).toHaveLength(1);
+    expect(state.documents[0].customerId).toBe("c1");
+    expect(
+      linkPortalAccount(state, actor, "c1", {
+        id: "portal-2",
+        email: "other@example.com",
+        role: "Vehicle Owner",
+      }).result.ok
+    ).toBe(false);
+  });
+
+  it("supports vehicle creation, edits, and gated statuses", () => {
+    let state = { ...emptyState(), customers: [owner] };
+    const created = createVehicle(state, actor, {
+      customerId: "c1",
+      registrationNumber: "NEW-1",
+      make: "Honda",
+      model: "Civic",
+      year: 2025,
+      color: "Blue",
+      vehicleType: "Private",
+      ownershipStartDate: "2026-02-01",
+    });
+    expect(created.result.ok).toBe(true);
+    const vehicleId = created.result.ok ? created.result.id! : "";
+    state = created.state;
+    state = updateVehicle(state, actor, vehicleId, { color: "Black" }).state;
+    state = setVehicleVerificationStatus(
+      state,
+      actor,
+      vehicleId,
+      "Verified"
+    ).state;
+    state = setVehicleStatus(state, actor, vehicleId, "Inactive").state;
+
+    expect(state.vehicles[0]).toMatchObject({
+      color: "Black",
+      verificationStatus: "Verified",
+      status: "Inactive",
+    });
+  });
+
+  it("blocks transfer with an Active policy, then preserves historical policy linkage after cancellation", () => {
+    const state = {
+      ...emptyState(),
+      customers: [owner, nextOwner],
+      vehicles: [ownedVehicle],
+      policies: [policy],
+    };
+
+    const blocked = transferVehicle(state, actor, "v1", {
+      toCustomerId: "c2",
+      transferDate: "2027-11-01",
+    });
+    expect(blocked.result.ok).toBe(false);
+    expect(blocked.state).toBe(state);
+
+    const cancelled = cancelPolicy(state, actor, "p1");
+    const transferred = transferVehicle(cancelled.state, actor, "v1", {
+      toCustomerId: "c2",
+      transferDate: "2027-11-01",
+    });
+    expect(transferred.result.ok).toBe(true);
+    expect(transferred.state.vehicles).toHaveLength(2);
+    expect(transferred.state.vehicles[0]).toMatchObject({
+      ownershipEndDate: "2027-11-01",
+      status: "Inactive",
+    });
+    expect(transferred.state.vehicles[1]).toMatchObject({
+      customerId: "c2",
+      ownershipStartDate: "2027-11-01",
+      verificationStatus: "Pending",
+      status: "Active",
+    });
+    expect(transferred.state.policies[0].vehicleId).toBe("v1");
+  });
+
+  it("creates and updates Draft policies and normalizes expired Active policies", () => {
+    let state = {
+      ...emptyState(),
+      customers: [owner],
+      vehicles: [ownedVehicle],
+    };
+    const created = createPolicy(state, actor, {
+      policyNumber: "POL-NEW",
+      customerId: "c1",
+      vehicleId: "v1",
+      insuranceCompanyId: "ic1",
+      productType: "Comprehensive",
+      coverageDetails: "Initial",
+      sumInsured: 100000,
+      deductible: 1000,
+      startDate: "2026-11-01",
+      endDate: "2027-10-31",
+    });
+    expect(created.result.ok).toBe(true);
+    const policyId = created.result.ok ? created.result.id! : "";
+    state = updatePolicy(created.state, actor, policyId, {
+      coverageDetails: "Updated",
+    }).state;
+    expect(state.policies[0]).toMatchObject({
+      status: "Draft",
+      coverageDetails: "Updated",
+    });
+
+    const normalized = normalizePoliciesOnRead(
+      { ...state, policies: [{ ...state.policies[0], status: "Active" }] },
+      "2027-11-01"
+    );
+    expect(normalized.policies[0].status).toBe("Expired");
+  });
+
+  it("leaves premiums unchanged when activation verification gates fail", () => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, verificationStatus: "Unverified" as const }],
+      vehicles: [{ ...ownedVehicle, verificationStatus: "Pending" as const }],
+      policies: [draftPolicy],
+    };
+
+    const activated = activatePolicy(state, actor, "p1", {
+      totalPremium: 1000,
+      currency: "ETB",
+      installmentCount: 2,
+      firstDueDate: "2026-11-01",
+      periodLabel: "Installment",
+    });
+    expect(activated.result.ok).toBe(false);
+    expect(activated.state).toBe(state);
+    expect(activated.state.premiums).toEqual([]);
+  });
+
+  it("activates a verified policy and creates invoices totaling the schedule", () => {
+    const state = {
+      ...emptyState(),
+      customers: [owner],
+      vehicles: [ownedVehicle],
+      policies: [draftPolicy],
+    };
+
+    const activated = activatePolicy(state, actor, "p1", {
+      totalPremium: 1000,
+      currency: "ETB",
+      installmentCount: 3,
+      firstDueDate: "2026-11-01",
+      periodLabel: "Monthly",
+    });
+    expect(activated.result.ok).toBe(true);
+    expect(activated.state.policies[0].status).toBe("Active");
+    expect(
+      activated.state.premiums.reduce(
+        (sum, invoice) => sum + invoice.amount,
+        0
+      )
+    ).toBe(1000);
+    expect(activated.state.premiums).toHaveLength(3);
+  });
+
+  it("blocks activation for an overlapping Active policy on the same physical vehicle", () => {
+    const priorOwnership = {
+      ...ownedVehicle,
+      id: "v-old",
+      customerId: "c2",
+      status: "Inactive" as const,
+      ownershipEndDate: "2026-11-01",
+    };
+    const state = {
+      ...emptyState(),
+      customers: [owner, nextOwner],
+      vehicles: [ownedVehicle, priorOwnership],
+      policies: [
+        draftPolicy,
+        {
+          ...policy,
+          id: "p-old",
+          customerId: "c2",
+          vehicleId: "v-old",
+        },
+      ],
+    };
+
+    const activated = activatePolicy(state, actor, "p1", {
+      totalPremium: 1000,
+      currency: "ETB",
+      installmentCount: 1,
+      firstDueDate: "2026-11-01",
+      periodLabel: "Annual",
+    });
+    expect(activated.result.ok).toBe(false);
+    expect(activated.state.premiums).toEqual([]);
+  });
+
+  it("requires policy:cancel rather than policy:edit to cancel", () => {
+    const state = { ...emptyState(), policies: [policy] };
+    const editOnly = { ...actor, permissions: ["policy:edit"] };
+    expect(cancelPolicy(state, editOnly, "p1").result.ok).toBe(false);
+    expect(cancelPolicy(state, actor, "p1").state.policies[0].status).toBe(
+      "Cancelled"
+    );
+  });
+
+  it("rejects manual invoices for non-Active policies", () => {
+    const state = { ...emptyState(), policies: [draftPolicy] };
+    const created = createPremium(state, actor, {
+      policyId: "p1",
+      dueDate: "2026-11-01",
+      amount: 1000,
+      currency: "ETB",
+      periodLabel: "Annual",
+    });
+    expect(created.result.ok).toBe(false);
+    expect(created.state.premiums).toEqual([]);
+  });
+
+  it("records partial and full payments but rejects overpayment", () => {
+    const state = {
+      ...emptyState(),
+      policies: [policy],
+      premiums: [premium],
+    };
+    const partial = recordPremiumPayment(state, actor, "pr1", {
+      amount: 400,
+      paidDate: "2026-01-02",
+      paymentReference: "PAY-1",
+    });
+    expect(partial.result.ok).toBe(true);
+    expect(partial.state.premiums[0].status).toBe("Due");
+
+    const overpay = recordPremiumPayment(partial.state, actor, "pr1", {
+      amount: 601,
+      paidDate: "2026-01-03",
+      paymentReference: "PAY-OVER",
+    });
+    expect(overpay.result.ok).toBe(false);
+    expect(overpay.state).toBe(partial.state);
+
+    const full = recordPremiumPayment(partial.state, actor, "pr1", {
+      amount: 600,
+      paidDate: "2026-01-03",
+      paymentReference: "PAY-2",
+    });
+    expect(full.result.ok).toBe(true);
+    expect(full.state.premiums[0]).toMatchObject({
+      status: "Paid",
+      paidDate: "2026-01-03",
+    });
+    expect(full.state.paymentTransactions).toHaveLength(2);
+  });
+
+  it("waives and cancels open premiums", () => {
+    const state = { ...emptyState(), policies: [policy], premiums: [premium] };
+    expect(waivePremium(state, actor, "pr1").state.premiums[0].status).toBe(
+      "Waived"
+    );
+    expect(cancelPremium(state, actor, "pr1").state.premiums[0].status).toBe(
+      "Cancelled"
+    );
+  });
+
+  it("blocks deleting a customer with relations and deletes an unrelated customer", () => {
+    const related = {
+      ...emptyState(),
+      customers: [owner, nextOwner],
+      vehicles: [ownedVehicle],
+    };
+    const blocked = deleteCustomer(related, actor, "c1");
+    expect(blocked.result.ok).toBe(false);
+    expect(blocked.state).toBe(related);
+
+    const deleted = deleteCustomer(related, actor, "c2");
+    expect(deleted.result.ok).toBe(true);
+    expect(deleted.state.customers.map((customer) => customer.id)).toEqual([
+      "c1",
+    ]);
   });
 });
