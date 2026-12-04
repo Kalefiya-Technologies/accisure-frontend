@@ -1,7 +1,7 @@
 # AcciSure Modules 6–9 Design
 
 **Date:** 2026-12-03  
-**Status:** Ready for user review  
+**Status:** Ready for user review (revision 2)  
 **Scope:** ACC-MOD-06 Customer Management, ACC-MOD-07 Vehicle Management, ACC-MOD-08 Insurance Policy Management, ACC-MOD-09 Premium Management  
 **Stack:** Frontend only (`accisure-frontend`) with client/mock domain store (same pattern as Modules 1–3 auth)  
 **Approach:** Customer-centric Insurance Operations slice — full CRM for customers; working Vehicles/Policies/Premiums list/detail with create/edit primarily started from the customer
@@ -19,6 +19,8 @@ Deliver staff-facing Customer, Vehicle, Policy, and Premium management on top of
 - Auto-creating vehicles or policies from customer registration
 - Premium marketing / visual redesign (neutral operational UI)
 - Full Accident/Claim CRUD (customer tabs show related/placeholder data by `customerId` only)
+- Overpayments (rejected in this slice)
+- Hard deletion of operational customers/vehicles that have related history (status-managed retention)
 
 ## Locked decisions
 
@@ -31,10 +33,17 @@ Deliver staff-facing Customer, Vehicle, Policy, and Premium management on top of
 | Portal vs CRM | Separate. Staff creates CRM only. Portal stays `/register`. Staff may link an existing Vehicle Owner login after verification |
 | Verification (customer) | Staff review of profile + documents → Approve / Reject / Request more info |
 | Data approach | Domain store (not mock API-only) |
-| Calculated fields | Derive policy expiry and list counts from source records; do not persist duplicate aggregates |
-| Ownership model | One active owner per vehicle; no shared-ownership process in this slice |
+| Calculated fields | Derive policy expiry, coverage effectiveness, list counts, premium balances/overdue from source records |
+| Ownership model | One active owner per vehicle; transfer = end prior ownership record + create new ownership record |
+| Premium model | Invoice (`Premium`) ≠ payment (`PaymentTransaction`); multiple transactions per invoice; no overpayment |
+| Schedule generation | Explicit schedule config passed into successful `activatePolicy` only |
+| Deletion | Prefer account/vehicle status; hard delete only when no related records |
+| Activation verification | Customer must be `Verified`; vehicle ownership verification must be `Verified` |
+| Insured rule | Effective coverage uses status **and** date window (`isPolicyEffective`) |
+| Cancellation | Dedicated `policy:cancel` (not `policy:edit`) |
 | UI kit | Reuse Modules 1–3 components; no duplicate kit |
 | Nav targets | `/customers`, `/vehicles`, `/policies`, `/premiums`; other `/operations/*` remain placeholders |
+| Authz reality | Client permission checks are demo-only; production would enforce on a backend |
 
 ---
 
@@ -48,18 +57,20 @@ Providers (Auth, Notifications, Toast, InsuranceOps)
 └── Protected routes → RoleGuard → AppShell → module pages
 ```
 
-`InsuranceOpsProvider` is the **single source of truth** for customers, vehicles, policies, premiums, documents, verification history, and activity events. Portal accounts remain in `AuthContext` / auth store. CRM may store `linkedAccountId` only after a verified link.
+`InsuranceOpsProvider` is the **single source of truth** for customers, vehicles, policies, premiums, payment transactions, documents, verification history, and activity events. Portal accounts remain in `AuthContext` / auth store. CRM may store `linkedAccountId` only after a verified link.
 
 ### Hard business rules (cross-module)
 
-1. Creating a customer does **not** create a vehicle, policy, premium, or portal login.
-2. Creating a vehicle does **not** create a policy or premium.
-3. A customer is **not insured** until an **Active** policy exists for them (portal Active ≠ insured).
-4. A policy must reference an existing customer and an existing vehicle **owned by that customer**.
-5. Failed or incomplete policy activation must **not** create premium records.
-6. Customers, vehicles, and policies associated with historical claims (or disposed/expired/cancelled history) are **preserved** — no hard delete when history exists.
-7. Policy expiration status is **derived** from start/end dates (and cancellation) via store logic, not a manually stale duplicate field alone.
+1. Creating a customer does **not** create a vehicle, policy, premium, payment, or portal login.
+2. Creating a vehicle does **not** create a policy, premium, or payment.
+3. A customer is **insured / covered** only when at least one policy is **effective** for the evaluation date (see `isPolicyEffective`). Portal Active ≠ insured.
+4. A policy must reference an existing customer and an existing vehicle **owned by that customer** for the policy’s effective period (new policies require a current active ownership link).
+5. Failed or incomplete policy activation must **not** create premium invoices or payment transactions.
+6. Customers, vehicles, and policies associated with historical claims, accidents, premiums, or disposed/expired/cancelled history are **preserved** — no hard delete when related records exist.
+7. Policy expiration and overdue premium status are **derived**; invoice paid status is derived from payment transaction totals vs invoice amount.
 8. List counts (# vehicles, # policies, # claims, etc.) are **computed** at read time from related collections.
+9. Dates used for coverage, due dates, and expiry are treated as **date-only** (`YYYY-MM-DD`) compared in local calendar terms to avoid timezone flip errors.
+10. Client-side permission checks gate the demo UI and store; they are not a substitute for server authorization in production.
 
 ### Route map
 
@@ -75,8 +86,10 @@ Providers (Auth, Notifications, Toast, InsuranceOps)
 | Customer Vehicles | `/customers/[id]/vehicles` |
 | New vehicle for customer | `/customers/[id]/vehicles/new` |
 | Edit vehicle for customer | `/customers/[id]/vehicles/[vehicleId]/edit` |
+| Transfer vehicle ownership | `/customers/[id]/vehicles/[vehicleId]/transfer` |
 | Customer Policies | `/customers/[id]/policies` |
 | New policy for customer | `/customers/[id]/policies/new` |
+| Edit policy for customer | `/customers/[id]/policies/[policyId]/edit` |
 | Customer Accidents | `/customers/[id]/accidents` |
 | Customer Claims | `/customers/[id]/claims` |
 | Customer Documents | `/customers/[id]/documents` |
@@ -91,7 +104,7 @@ Customer detail **tabs** (Overview, Personal Information, Verification, Vehicles
 | Vehicle List | `/vehicles` |
 | Vehicle Details | `/vehicles/[id]` |
 
-Create/edit primarily from the customer Vehicles tab routes above. Standalone `/vehicles/new` is optional and, if present, must still require selecting a customer first.
+Create/edit/transfer primarily from the customer Vehicles tab. Standalone `/vehicles/new` is optional and, if present, must still require selecting a customer first.
 
 #### Policies (ACC-MOD-08)
 
@@ -99,21 +112,20 @@ Create/edit primarily from the customer Vehicles tab routes above. Standalone `/
 | --- | --- |
 | Policy List | `/policies` |
 | Policy Details | `/policies/[id]` |
+| Edit Policy | `/policies/[id]/edit` (Draft/Pending only) |
 
-Create/edit primarily from the customer Policies tab (vehicle must belong to that customer).
+Create/edit primarily from the customer Policies tab (vehicle must belong to that customer). Policy detail also links to edit when status is Draft/Pending and the actor has `policy:edit`.
 
 #### Premiums (ACC-MOD-09)
 
 | Page | Route |
 | --- | --- |
 | Premium List | `/premiums` |
-| Premium Details | `/premiums/[id]` |
+| Premium Details | `/premiums/[id]` (invoice + payment transactions) |
 
-Create/schedule primarily from policy detail (and surfaced on customer policy views). Recording payment updates premium status; it does not change vehicle ownership.
+Premium invoices are created only by successful policy activation (schedule) or by explicit `premium:create` on an **Active** policy. Recording a payment adds a `PaymentTransaction`; it does not change vehicle ownership.
 
 ### Navigation
-
-Update dashboard/nav config so Customer Operations / Insurance Operations items point to:
 
 | Navigation item | Route |
 | --- | --- |
@@ -126,7 +138,7 @@ Keep remaining operations modules as `/operations/[section]` placeholders until 
 
 ### Permissions
 
-Extend `Permission` in `auth-types` / `ROLE_PERMISSIONS` as needed. Check at **navigation**, **route (`RoleGuard`)**, **UI actions**, and **store actions**.
+Extend `Permission` in `auth-types` / `ROLE_PERMISSIONS`. Check at **navigation**, **route (`RoleGuard`)**, **UI actions**, and **store actions**.
 
 | Permission | Purpose |
 | --- | --- |
@@ -134,29 +146,33 @@ Extend `Permission` in `auth-types` / `ROLE_PERMISSIONS` as needed. Check at **n
 | `customer:create` | Register customer |
 | `customer:edit` | Update profile, documents metadata, portal link/unlink |
 | `customer:verify` | Approve / Reject / Request more info |
-| `customer:manage-status` | Change account status |
+| `customer:manage-status` | Change account status (Active/Inactive/Suspended) |
 | `vehicle:view` | List/detail |
-| `vehicle:create` | Register vehicle for a customer |
-| `vehicle:edit` | Update vehicle; change vehicle/verification status |
+| `vehicle:create` | Register vehicle / create new ownership record |
+| `vehicle:edit` | Update vehicle attributes; set vehicle status (Active/Inactive/Disposed); transfer ownership (end + create) |
+| `vehicle:verify` | Set vehicle ownership verification status |
 | `policy:view` | List/detail (exists) |
 | `policy:create` | Create draft/pending policy |
-| `policy:edit` | Update draft/pending policy fields |
-| `policy:activate` | Activate policy when conditions satisfied (may create premium schedule) |
-| `premium:view` | List/detail |
-| `premium:create` | Create premium/invoice rows when allowed |
-| `premium:edit` | Update premium; record payment / waive / cancel |
+| `policy:edit` | Update Draft/Pending policy fields only |
+| `policy:activate` | Activate policy + create premium schedule when successful |
+| `policy:cancel` | Cancel Draft, Pending, or Active policies |
+| `premium:view` | List/detail invoices and their transactions |
+| `premium:create` | Create additional invoice rows on an Active policy only |
+| `premium:record-payment` | Record payment transactions against an invoice |
+| `premium:waive` | Waive an invoice |
+| `premium:cancel` | Cancel an invoice |
 
 **Role mapping (this slice):**
 
 | Role | Permissions granted for 6–9 |
 | --- | --- |
 | Insurance Staff | `customer:view/create/edit/verify`, `vehicle:view/create/edit`, `policy:view/create/edit`, `premium:view` |
-| Insurance Officer | All Insurance Staff grants + `customer:manage-status`, `policy:activate`, `premium:create/edit` |
-| Payment Administrator | `customer:view`, `policy:view`, `premium:view/edit` |
-| System Administrator | Union of all customer/vehicle/policy/premium permissions above (demo administration) |
-| Vehicle Owner | No CRM staff routes; portal permissions unchanged; this slice does not build owner-facing CRM |
+| Insurance Officer | All Insurance Staff grants + `customer:manage-status`, `vehicle:verify`, `policy:activate`, `policy:cancel`, `premium:create`, `premium:record-payment`, `premium:waive`, `premium:cancel` |
+| Payment Administrator | `customer:view`, `policy:view`, `premium:view`, `premium:record-payment` |
+| System Administrator | Union of all customer/vehicle/policy/premium permissions in the table above |
+| Vehicle Owner | No CRM staff routes; portal permissions unchanged |
 
-Custom `customPermissions` on an account may add individual grants; store actions still require the specific permission.
+Custom `customPermissions` may add individual grants; store actions still require the specific permission.
 
 Unauthorized direct URL or store invocation → deny (`/403` or `{ ok: false, error }`). No reliance on hiding buttons alone.
 
@@ -194,13 +210,13 @@ Manage vehicle owners and their customer profiles for staff operations.
 | Last name | Yes | |
 | Date of birth | No | May be required later for verification completeness |
 | Gender | No | Shown; not required unless process tightens |
-| Email | Yes | Used for duplicate checks and portal link matching |
+| Email | Yes | Duplicate checks and portal link matching |
 | Phone number | Yes | Duplicate check |
 | Alternative phone | No | |
 | Address | Yes | |
 | Region | Yes | |
 | City | Yes | |
-| Customer identification type | Yes | e.g. National ID, Passport, Driver license |
+| Customer identification type | Yes | National ID, Passport, Driver License, Other |
 | Identification number | Yes when ID type selected | Duplicate check |
 | Customer documents | No on create | Uploadable during register or later |
 
@@ -214,19 +230,21 @@ Customer ID, Customer name, Phone, Email, Verification status, Number of vehicle
 
 ### Details tabs
 
-1. **Overview** — counts (derived), verification/account badges, recent activity  
-2. **Personal Information** — profile read view; Edit; optional portal link/unlink  
-3. **Verification** — profile snapshot + documents; Approve / Reject / Request more info + note; history list  
-4. **Vehicles** — table + register vehicle CTA  
-5. **Policies** — table + create policy CTA  
-6. **Accidents** — related/placeholder by `customerId`; empty state if none  
-7. **Claims** — related/placeholder by `customerId`; empty state if none  
-8. **Documents** — all customer document metadata; demo storage disclaimer  
-9. **Activity** — append-only activity feed for this customer  
+1. **Overview** — derived counts, badges, recent activity  
+2. **Personal Information** — profile; Edit; portal link/unlink  
+3. **Verification** — snapshot + documents; Approve / Reject / Request more info + note; history  
+4. **Vehicles** — table + register / transfer CTAs  
+5. **Policies** — table + create / edit CTAs  
+6. **Accidents** — `accidentRefs` by `customerId`; empty state  
+7. **Claims** — `claimRefs` by `customerId`; empty state  
+8. **Documents** — metadata + demo-storage disclaimer  
+9. **Activity** — append-only feed for this customer **including** related vehicle/policy/premium/payment events that set `customerId`
 
 ### Verification status × Account status
 
-| Verification status | Account status |
+Verification and account status are independent dimensions. Any verification status may coexist with any account status; the matrix below is the **default operational guidance**, not a hard combinatorial lock:
+
+| Verification status | Typical account status |
 | --- | --- |
 | Unverified | Active |
 | Pending review | Active |
@@ -234,15 +252,16 @@ Customer ID, Customer name, Phone, Email, Verification status, Number of vehicle
 | Rejected | Active or Suspended |
 | More info requested | Active |
 
-Account statuses used in CRM: `Active` | `Inactive` | `Suspended`.
+Staff may set `Inactive` or `Suspended` at any verification status via `customer:manage-status` (e.g. Suspended + Verified for compliance holds). UI should not imply Suspended is only valid with Rejected.
 
-Verification workflow statuses: `Unverified` | `Pending review` | `Verified` | `Rejected` | `More info requested`.
+Account statuses: `Active` | `Inactive` | `Suspended`.  
+Verification statuses: `Unverified` | `Pending review` | `Verified` | `Rejected` | `More info requested`.
 
-Submitting for review (staff or after docs uploaded) moves `Unverified` / `More info requested` → `Pending review`. Decisions:
+Submitting for review moves `Unverified` / `More info requested` → `Pending review`. Decisions:
 
-- **Approve** → `Verified`; record history  
-- **Reject** → `Rejected`; optional prompt to Suspend account; record history  
-- **Request more info** → `More info requested`; record history  
+- **Approve** → `Verified`; history entry  
+- **Reject** → `Rejected`; optional prompt to Suspend; history entry  
+- **Request more info** → `More info requested`; history entry  
 
 Every decision stores: staff member id/name, date/time, decision, note.
 
@@ -250,31 +269,39 @@ Every decision stores: staff member id/name, date/time, decision, note.
 
 On create/update, check existing customers by **identification number**, **phone**, and **email** (normalized). If matches exist:
 
-1. Block silent create.  
-2. Show possible-duplicate warning with links to existing records.  
-3. Staff may proceed only via explicit **Create anyway** confirmation (audited in activity).  
+1. Block silent create/update.  
+2. Return `{ ok: false, error, duplicates }` and show warning with links.  
+3. Staff may proceed only with `acknowledgeDuplicates: true`.  
+4. Activity must record acknowledgement and the **duplicate customer IDs reviewed** (not only a boolean).
 
 ### Portal account linking
 
-- Staff looks up an existing Vehicle Owner account (by email or account id).  
-- Before save, verify the account **belongs to this customer** (email match to customer email, or explicit confirmed match of identity fields).  
-- Do **not** expose unrelated portal account listings or PII.  
-- Link stores `linkedAccountId` on the customer.  
-- Unlink clears `linkedAccountId` only; CRM customer and portal account both remain.  
+- Lookup existing Vehicle Owner by email or account id.  
+- Before save, verify belonging (email match to customer email, or explicit confirmed identity match).  
+- Do not expose unrelated portal accounts/PII.  
+- Link stores `linkedAccountId`; unlink clears it only.  
 - CRM register never creates a portal login.
 
 ### Documents
 
-Store metadata separately from demo bytes:
-
-- `id`, `customerId`, optional `vehicleId` / `policyId`, `fileName`, `fileType`, `sizeBytes`, `purpose`, `storageRef`, `uploadedBy`, `uploadedAt`  
-- Browser-local / mock blob storage is **demo only** — UI must indicate not production-secure.
+Metadata: `id`, `customerId`, optional `vehicleId` / `policyId`, `fileName`, `fileType`, `sizeBytes`, `purpose`, `storageRef`, `uploadedBy`, `uploadedAt`.  
+Demo local/blob storage only — UI must state not production-secure.
 
 ### Status management & deletion
 
-- Status changes use `ConfirmDialog`.  
-- If the customer has any historical claims (or claim placeholder records), **hard delete is forbidden**; only status changes allowed.  
-- Prefer soft retention always for seeded historical demos.
+**Primary lifecycle control:** `setCustomerAccountStatus` (`Active` / `Inactive` / `Suspended`) with `ConfirmDialog`.
+
+**Hard delete policy:** Prefer never hard-deleting operational customers. If `deleteCustomer` exists for empty mistakes only, it **must reject** when any of the following exist for that customer:
+
+- `accidentRefs`, `claimRefs`  
+- vehicles (any ownership records)  
+- policies  
+- premiums or payment transactions  
+- documents  
+- verification history  
+- activity events beyond the create event itself (implementation may treat any related collection as blocking)
+
+Otherwise use status changes. Seeded historical demos are always retained via status, never deleted.
 
 ---
 
@@ -286,34 +313,47 @@ Store metadata separately from demo bytes:
 
 | Field | Purpose |
 | --- | --- |
-| Vehicle ID | Auto, immutable |
+| Vehicle ID | Auto, immutable (identifies this **ownership record**) |
 | Registration number | License plate |
-| Make | e.g. Toyota |
-| Model | e.g. Corolla |
-| Year | Manufacturing year |
-| Color | Vehicle color |
-| VIN/chassis number | Unique vehicle identification |
+| Make / Model / Year / Color | Descriptive |
+| VIN/chassis number | Optional unique vehicle identification (`vin?: string`) |
 | Vehicle type | Private, commercial, motorcycle, etc. |
-| Ownership start date | When customer acquired ownership |
-| Ownership end date | When ownership ended, if applicable |
-| Verification status | `Pending` / `Verified` / `Rejected` |
+| Ownership start date | When this customer acquired ownership |
+| Ownership end date | When this ownership ended (transfer/sale/disposal) |
+| Verification status | `Pending` / `Verified` / `Rejected` (ownership verification) |
 | Vehicle status | `Active` / `Inactive` / `Disposed` |
-| Customer ID | Linked customer |
+| Customer ID | Owner for this ownership record |
 
-**Ownership verification** and **vehicle status** are separate. A vehicle may be registered while verification is still `Pending`.
+**Model note:** In this frontend mock, each `Vehicle` row is an **ownership record** for a physical vehicle identity (plate and/or VIN). Transfer creates a **new** ownership record rather than mutating historical `customerId` on the old row.
 
-#### Rules
+Ownership verification ≠ vehicle status. A vehicle may be `Active` while verification is `Pending`.
 
-- A customer may own multiple vehicles.  
-- Registering a vehicle does not create a policy.  
-- Disposed vehicles retain historical policies and claims.  
-- Duplicate VIN or plate conflicts are checked and flagged.  
-- **Never** permit two **Active** ownership records for the same vehicle (same VIN/plate identity) under the one-owner rule. Changing owner requires ending prior ownership (`ownershipEndDate` + status) before a new active link.  
-- Shared ownership is out of scope.
+#### VIN rules
 
-#### List columns (standalone `/vehicles`)
+- `vin` is **optional**.  
+- Duplicate checks: if VIN is present and non-blank (after trim/normalize), it participates in identity conflict checks.  
+- Missing/blank VIN must **not** collide with other blank VINs; plate-based active-ownership rules still apply when plate is present.
 
-Vehicle ID, registration number, make/model, year, owner (customer name), verification status, vehicle status, # policies (derived), actions.
+#### Ownership transfer workflow
+
+Transfer is **not** the same as disposal.
+
+1. End previous ownership: set `ownershipEndDate`, set prior record status to `Inactive` (sold/transferred) — **not** `Disposed` unless the vehicle is actually written off/scrapped.  
+2. Prior record must no longer count as active ownership (`status !== Active` **or** `ownershipEndDate` set — store treats either as non-active ownership).  
+3. Create a **new** ownership record for the new customer with new Vehicle ID, same plate/VIN/make/model/etc., new `ownershipStartDate`, verification reset to `Pending`, status `Active`.  
+4. Same physical identity (normalized plate and/or non-blank VIN) cannot have two active ownership records.  
+5. Historical policies and claims remain on the **previous** ownership/`customerId`; transfer must **not** reassign or delete them.  
+6. New policies after transfer attach only to the new ownership record + new customer.
+
+`Disposed` means the physical vehicle is retired (scrap/total loss), not merely sold. Disposed records retain historical policies/claims.
+
+#### Vehicle deletion
+
+There is **no** `deleteVehicle` in this slice. Vehicles are retained and managed through status (`Active` / `Inactive` / `Disposed`) and ownership end dates only.
+
+#### List columns (`/vehicles`)
+
+Vehicle ID, registration number, make/model, year, owner, verification status, vehicle status, # policies (derived for that ownership id), actions.
 
 ### Module 8 — Policies
 
@@ -322,27 +362,55 @@ Vehicle ID, registration number, make/model, year, owner (customer name), verifi
 | Field | Purpose |
 | --- | --- |
 | Policy ID | Internal automatic ID |
-| Policy number | Unique insurance reference, system-generated and immutable after create |
+| Policy number | Unique insurance reference, system-generated, immutable after create |
 | Customer ID | Insured customer |
-| Vehicle ID | Insured vehicle |
-| Insurance company ID | Issuing insurer (seeded mock insurers) |
-| Product type | Comprehensive or third-party (extensible) |
-| Coverage details | What the policy covers (text/structured mock) |
-| Sum insured | Maximum insured value |
+| Vehicle ID | Insured **ownership record** id |
+| Insurance company ID | Issuing insurer (seeded) |
+| Product type | Comprehensive or third-party |
+| Coverage details | Text/structured mock |
+| Sum insured | Maximum insured value (**not** the premium amount) |
 | Deductible | Customer contribution |
-| Start date | Commencement |
-| End date | Expiration |
+| Start date | Commencement (`YYYY-MM-DD`) |
+| End date | Expiration (`YYYY-MM-DD`) |
 | Status | `Draft` / `Pending` / `Active` / `Expired` / `Cancelled` |
 
-#### Rules
+#### Activation verification requirements (locked)
 
-1. Policy must reference existing customer and vehicle.  
-2. Vehicle must be associated with that customer (active ownership unless viewing historical policy on prior ownership — new policies require current customer–vehicle link).  
-3. Policy must not become `Active` before required approval/activation conditions are satisfied (`policy:activate`). Activation conditions in this mock: customer exists; vehicle exists and belongs to customer; required fields present; start/end valid; activator authorized.  
-4. Expiration: store logic derives `Expired` when `endDate` is before the client’s current local date and stored status is `Active` (normalize on read and on hydrate). Cancelled stays `Cancelled`.  
-5. Preserve expired and cancelled policies for historical claim verification.  
-6. One vehicle may have multiple policies over time; **overlapping Active policies for the same vehicle + same product type** are blocked (insurer control rule for this slice).  
-7. Successful activation may create the initial premium schedule (Module 9); **failed activation creates none**.
+To activate, **all** of the following must hold:
+
+1. Actor has `policy:activate`  
+2. Policy is `Draft` or `Pending`  
+3. Customer exists and `verificationStatus === "Verified"`  
+4. Vehicle ownership record exists, `customerId` matches policy, ownership is active, and `verificationStatus === "Verified"`  
+5. Required policy fields present; `startDate <= endDate`  
+6. No overlapping **Active** policy for same `vehicleId` + `productType` whose date ranges overlap  
+7. Explicit **premium schedule** argument is valid (see Module 9)
+
+If any check fails → activation fails; **no** premium invoices or payment transactions are created.
+
+#### Effective coverage (insured eligibility)
+
+```ts
+isPolicyEffective(policy, today: string): boolean {
+  return (
+    policy.status === "Active" &&
+    policy.startDate <= today &&
+    policy.endDate >= today
+  );
+}
+```
+
+- A customer is covered on `today` iff at least one policy returns true for `isPolicyEffective`.  
+- `Active` with a **future** `startDate` is not yet covering.  
+- Expiry: on hydrate/read, if stored status is `Active` and `endDate < today`, normalize to `Expired` (Cancelled never auto-expires).  
+- New policies require current active ownership. Historical policies may remain linked to ended ownership records; ownership-date check for **new** issuance: ownership must be active at activation time. For display of historical cover, policies stay on the ownership record that was insured.
+
+#### Cancellation
+
+- Requires `policy:cancel` (Insurance Officer / System Administrator by default).  
+- `policy:edit` must **not** cancel.  
+- Allowed on `Draft`, `Pending`, or `Active` → `Cancelled`.  
+- Preserve the record. Do not delete premiums; open Due/Overdue invoices may be cancelled separately via `premium:cancel` if product requires (activation cancellation does not auto-wipe paid history).
 
 #### List columns
 
@@ -350,33 +418,97 @@ Policy number, customer, vehicle (plate), product type, start/end, status, sum i
 
 ### Module 9 — Premiums
 
-#### Fields
+#### Invoice vs payment (locked)
+
+- **`Premium`** = invoice / installment owed.  
+- **`PaymentTransaction`** = one successful receipt against an invoice.  
+- One invoice may have **many** payment transactions.  
+- **No overpayments** in this slice: reject amount > remaining balance.
+
+#### Premium (invoice) fields
 
 | Field | Purpose |
 | --- | --- |
 | Premium ID | Auto |
 | Policy ID | Related policy |
-| Customer ID | Customer responsible for payment |
-| Due date | Payment deadline |
-| Amount | Amount payable |
+| Customer ID | Must match policy.customerId |
+| Due date | `YYYY-MM-DD` |
+| Amount | Amount payable (invoice total) |
 | Currency | e.g. `ETB` |
-| Period label | Annual, monthly, installment |
-| Status | `Due` / `Paid` / `Overdue` / `Waived` / `Cancelled` |
-| Paid date | When payment confirmed |
+| Period label | Annual, monthly, installment label |
+| Status | Stored workflow status; display may derive Overdue/Paid |
+| Invoice number | Unique, system-generated, immutable |
+| Paid date | Optional convenience: set when fully paid (from last completing transaction); source of truth remains transactions |
+
+Do **not** treat `paymentReference` on the invoice as the only payment record — references live on transactions.
+
+#### PaymentTransaction fields
+
+| Field | Purpose |
+| --- | --- |
+| Payment transaction ID | Auto |
+| Premium ID | Invoice |
+| Amount | Amount received in this transaction |
+| Currency | Must match invoice currency |
 | Payment reference | Transaction reference |
-| Invoice number | Unique invoice reference (auto) |
+| Paid date | `YYYY-MM-DD` |
+| Recorded by | Staff account id |
+| Created at | Timestamp |
 
-#### Rules
+#### Schedule generation on activation
 
-- Premiums belong to a policy; customer id is denormalized for query convenience but must match policy.customerId.  
-- Overdue may be derived when `dueDate < today` and status is `Due`.  
-- Recording payment does not alter vehicle ownership or invent policies.  
-- Waive/cancel require confirm dialog and permission.  
-- No premiums auto-created on draft/pending policy create — only on successful activation (or explicit `premium:create` on an Active policy if staff adds installments).
+`activatePolicy` **requires** an explicit schedule (never invent premium from `sumInsured`):
+
+```ts
+activatePolicy(policyId, schedule: {
+  totalPremium: number;      // > 0
+  currency: string;          // e.g. "ETB"
+  installmentCount: number;  // integer >= 1
+  firstDueDate: string;      // YYYY-MM-DD
+  periodLabel: string;       // e.g. "Monthly", "Annual", "Installment"
+})
+```
+
+**Distribution / rounding (locked):**
+
+1. Convert `totalPremium` to integer minor units (e.g. cents) using two-decimal currency.  
+2. `base = floor(minorTotal / installmentCount)`; `remainder = minorTotal % installmentCount`.  
+3. Create `installmentCount` invoices: first `remainder` installments get `base + 1` minor units; the rest get `base`.  
+4. Due dates: installment `i` (0-based) due on `addCalendarMonths(firstDueDate, i)` (date-only).  
+5. Each invoice: status `Due`, unique invoice number, same currency, periodLabel as provided (UI may show “Installment i+1 of n”).  
+6. Schedule is written **only after** all activation checks pass and policy status is set to `Active` in the same successful transaction. On any failure, roll back — premium collection unchanged.
+
+#### Payment recording & reconciliation
+
+```ts
+recordPremiumPayment(premiumId, {
+  amount: number;
+  paidDate: string;
+  paymentReference: string;
+})
+```
+
+Requires `premium:record-payment`.
+
+1. Invoice must exist and not be `Waived` or `Cancelled`.  
+2. `amount > 0`.  
+3. `remaining = invoice.amount - sum(transactions.amount)`.  
+4. If `amount > remaining` → reject (no overpayment).  
+5. Append `PaymentTransaction`.  
+6. If `sum(transactions) < invoice.amount` → invoice remains `Due` (or display `Overdue` if `dueDate < today`).  
+7. If `sum(transactions) === invoice.amount` → mark invoice `Paid` and set convenience `paidDate` to this transaction’s `paidDate`.  
+
+Derived helpers: `getPremiumAmountPaid`, `getPremiumBalanceRemaining`, `derivePremiumStatus(invoice, transactions, today)`.
+
+#### Other premium rules
+
+- `createPremium` only when policy `status === "Active"` (after derivation). **No** undefined admin bypass.  
+- Waive requires `premium:waive`; cancel invoice requires `premium:cancel`; both use confirm dialogs; neither deletes payment history rows already recorded. **Locked:** waive/cancel allowed only when the invoice is not fully `Paid`.  
+- Recording payment does not alter vehicle ownership or invent policies.
 
 #### List columns
 
-Invoice number, policy number, customer, due date, amount + currency, period, status, actions.
+Invoice number, policy number, customer, due date, amount + currency, amount paid (derived), balance (derived), period, status, actions.
 
 ---
 
@@ -384,70 +516,75 @@ Invoice number, policy number, customer, due date, amount + currency, period, st
 
 ### UI patterns
 
-- Reuse Modules 1–3 kit: `AppShell`, `PageHeader`, `DataTable`, `Pagination`, form controls, `FileUpload`, `StatusBadge`, `AlertBanner`, `ConfirmDialog`, `EmptyState`, `LoadingState` / loaders, toasts.  
-- Do not create duplicate design-system components.  
-- Customer tabs consistent across nested routes; shared customer header.  
-- Confirmation dialogs for important status changes (account suspend, verification decisions, policy activate/cancel, premium waive, delete attempts).  
-- Clear empty states when no vehicles, policies, claims, accidents, or documents.  
-- Show loading, success, and error states.
+- Reuse Modules 1–3 kit only.  
+- Shared customer header + consistent tabs.  
+- Confirm dialogs for status, verification, activate, cancel, waive, transfer, delete attempts.  
+- Empty / loading / success / error states.  
+- Premium detail shows invoice header + transactions table + record-payment form when permitted.
 
 ### Data flow
 
-1. Seed demo data on first hydrate.  
-2. Persist store snapshot to `localStorage`.  
-3. Pages subscribe via `useInsuranceOps()`.  
-4. All mutations go through store actions that enforce permissions + business rules.  
-5. Derived reads: counts, expiry, overdue — computed in selectors/helpers.
+1. Seed on first hydrate when storage empty or unreadable.  
+2. Persist versioned snapshot `accisure.insuranceOps.v2` (bump version after this revision).  
+3. **Invalid/outdated snapshots:** if JSON parse fails or `version` is unsupported, do **not** silently wipe without recovery — attempt migrate from known prior version (`v1` → `v2` adding `paymentTransactions: []` and optional `vin`); if migration impossible, keep previous raw value under a backup key and reseed fresh demo, toasting that local data was reset.  
+4. Mutations only via store actions (permissions + rules).  
+5. Derived reads for counts, effectiveness, expiry, balances, overdue.
 
 ### Errors and permissions
 
-- Inline field validation for forms.  
-- Rule violations → `AlertBanner` / toast with actionable message (e.g. duplicate list).  
-- Unauthorized route → `/403`.  
-- Unauthorized store action → `{ ok: false, error: "..." }` without mutating state.
+- Inline validation; rule violations via banner/toast.  
+- Unauthorized route → `/403`; unauthorized store action → `{ ok: false, error }` with no mutation.  
+- Document in UI/README: frontend checks are demo-only.
 
 ### Testing (minimum)
 
 Store/unit:
 
-- Immutable auto IDs for customer/vehicle/policy/premium  
-- Customer duplicate warning + explicit create-anyway path  
-- Verification history records staff, date, decision, note  
-- Portal link requires belonging check; unlink preserves both sides  
-- No cascade create (customer ↛ vehicle/policy; vehicle ↛ policy; failed activation ↛ premiums)  
-- One active owner per vehicle  
-- Overlapping active same-product policies blocked  
-- Policy expiry derivation  
-- Customer with historical claims cannot be hard-deleted  
-- Failed policy activation does not create premium records  
+- Immutable auto IDs; policy/invoice numbers unique  
+- Duplicate customer warning; acknowledge records reviewed duplicate IDs  
+- Verification history fields  
+- Portal link belonging check; unlink preserves both sides  
+- No cascade creates; failed activation leaves premiums/payments unchanged  
+- Premium schedule generation amounts sum to `totalPremium`; due dates month-stepped  
+- Partial payment, full payment, overpayment rejection  
+- One active owner; transfer ends prior + creates new; historical policies stay on prior ownership  
+- VIN optional; blank VINs do not false-conflict; non-blank VIN conflicts detected  
+- Customer hard-delete rejected when any related records exist  
+- `isPolicyEffective` future-start / in-window / expired  
+- Activation requires verified customer + verified vehicle  
+- `cancelPolicy` denied for `policy:edit`-only actors; allowed with `policy:cancel`  
+- `createPremium` rejected for non-Active policies  
 
 UI/light:
 
-- List columns render  
-- Tab routes keep customer header  
-- Permission-gated CTAs and `RoleGuard` on routes  
+- List columns; customer header across tabs; permission-gated CTAs; RoleGuard on routes  
 
 ---
 
 ## §5 Locked business rules checklist
 
-- [ ] Customer registration ≠ vehicle, policy, premium, or portal account  
-- [ ] Customer ≠ insured until Active policy  
-- [ ] Customer ID / Vehicle ID / Policy ID / Premium ID / Invoice number auto + immutable (policy number system-assigned unique)  
-- [ ] Duplicate customer: warn on email/phone/ID number; explicit confirm to proceed  
-- [ ] Verification history for every Approve / Reject / Request more info  
-- [ ] Portal link verified before save; no exposure of other customers’ accounts; unlink independent  
-- [ ] Document metadata ≠ secure production storage  
-- [ ] Vehicle verification status ≠ vehicle status  
-- [ ] Disposed vehicle keeps historical policies/claims  
-- [ ] No two active owners for same vehicle  
-- [ ] Policy requires customer + vehicle ownership match  
-- [ ] Activation gated; failure creates no premiums  
+- [ ] Customer registration ≠ vehicle, policy, premium, payment, or portal account  
+- [ ] Coverage = `isPolicyEffective`, not merely Active status  
+- [ ] IDs and policy/invoice numbers auto + immutable  
+- [ ] Duplicate customer warn + acknowledge with reviewed duplicate IDs  
+- [ ] Verification history for every decision  
+- [ ] Portal link verified; unlink independent  
+- [ ] Document metadata demo-only  
+- [ ] Vehicle verification ≠ vehicle status; `vehicle:verify` separate from edit  
+- [ ] Transfer ≠ dispose; end prior ownership + new record; no dual active owners  
+- [ ] VIN optional; blank VIN excluded from VIN uniqueness  
+- [ ] No vehicle hard delete; status/ownership dates only  
+- [ ] Customer hard delete rejected if any related records; prefer status  
+- [ ] Activation requires verified customer + verified vehicle + schedule  
+- [ ] Failed activation creates no invoices/payments  
+- [ ] Invoice ≠ payment transaction; multi-pay; no overpay; Paid only when balanced  
+- [ ] `policy:cancel` required to cancel; not `policy:edit`  
+- [ ] `createPremium` only on Active policies (no admin exception)  
 - [ ] Expired/cancelled policies preserved  
-- [ ] Overlapping Active policies same vehicle + product blocked  
-- [ ] Counts and expiry/overdue derived, not duplicated as source of truth  
-- [ ] Permissions enforced in nav, routes, UI, and store  
-- [ ] Claims history blocks hard delete of customer  
+- [ ] Overlapping Active same vehicle + product blocked  
+- [ ] Derived counts, expiry, overdue, balances  
+- [ ] Permissions in nav, routes, UI, and store (demo-level)  
+- [ ] Customer activity includes related vehicle/policy/premium/payment events  
 
 ---
 
@@ -458,9 +595,9 @@ UI/light:
 | File | Responsibility |
 | --- | --- |
 | `app/lib/insurance-ops-types.ts` | Types, status unions, action results |
-| `app/lib/insurance-ops-core.ts` | Pure helpers: IDs, duplicates, expiry, ownership checks, permission-gated reducers |
+| `app/lib/insurance-ops-core.ts` | Pure helpers: IDs, duplicates, dates, ownership, activation, schedule, payments, permissions |
 | `app/lib/insurance-ops-seed.ts` | Demo seed data |
-| `app/context/InsuranceOpsContext.tsx` | Provider, hydration, localStorage, hooks |
+| `app/context/InsuranceOpsContext.tsx` | Provider, hydration/migration, localStorage, hooks |
 | `app/lib/insurance-ops-*.test.ts` | Unit tests |
 
 Wire `InsuranceOpsProvider` in `app/components/Providers.tsx` beside Auth.
@@ -497,7 +634,7 @@ export interface CustomerDocument {
   fileType: string;
   sizeBytes: number;
   purpose: string;
-  storageRef: string; // demo ref only
+  storageRef: string;
   uploadedBy: string;
   uploadedAt: string;
 }
@@ -514,7 +651,7 @@ export interface VerificationHistoryEntry {
 
 export interface ActivityEvent {
   id: string;
-  entityType: "customer" | "vehicle" | "policy" | "premium";
+  entityType: "customer" | "vehicle" | "policy" | "premium" | "payment";
   entityId: string;
   customerId?: string;
   action: string;
@@ -526,7 +663,7 @@ export interface ActivityEvent {
 }
 
 export interface Customer {
-  id: string; // immutable
+  id: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -547,6 +684,7 @@ export interface Customer {
   updatedAt: string;
 }
 
+/** Ownership record for a physical vehicle identity (plate and/or VIN). */
 export interface Vehicle {
   id: string;
   customerId: string;
@@ -555,7 +693,7 @@ export interface Vehicle {
   model: string;
   year: number;
   color: string;
-  vin: string;
+  vin?: string;
   vehicleType: VehicleType;
   ownershipStartDate: string;
   ownershipEndDate?: string;
@@ -582,20 +720,39 @@ export interface Policy {
   updatedAt: string;
 }
 
+export interface PremiumScheduleInput {
+  totalPremium: number;
+  currency: string;
+  installmentCount: number;
+  firstDueDate: string;
+  periodLabel: string;
+}
+
+/** Invoice / installment. */
 export interface Premium {
   id: string;
   policyId: string;
   customerId: string;
   dueDate: string;
   amount: number;
-  currency: string; // e.g. "ETB"
+  currency: string;
   periodLabel: string;
   status: PremiumStatus;
   paidDate?: string;
-  paymentReference?: string;
   invoiceNumber: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  premiumId: string;
+  amount: number;
+  currency: string;
+  paymentReference: string;
+  paidDate: string;
+  recordedBy: string;
+  createdAt: string;
 }
 
 export interface InsuranceCompany {
@@ -604,90 +761,97 @@ export interface InsuranceCompany {
 }
 
 export interface InsuranceOpsState {
+  version: 2;
   customers: Customer[];
   vehicles: Vehicle[];
   policies: Policy[];
   premiums: Premium[];
+  paymentTransactions: PaymentTransaction[];
   documents: CustomerDocument[];
   verificationHistory: VerificationHistoryEntry[];
   activityEvents: ActivityEvent[];
   insuranceCompanies: InsuranceCompany[];
-  /** Optional placeholder relations until Modules 10+ */
   accidentRefs: { id: string; customerId: string; summary: string; date: string; status: string }[];
   claimRefs: { id: string; customerId: string; summary: string; date: string; status: string }[];
 }
 
 export type OpsActionResult =
-  | { ok: true; id?: string; warnings?: string[] }
-  | { ok: false; error: string; duplicates?: Customer[] };
+  | { ok: true; id?: string; ids?: string[]; warnings?: string[] }
+  | {
+      ok: false;
+      error: string;
+      duplicates?: Customer[];
+      reviewedDuplicateIds?: string[];
+    };
 ```
 
 ### Selectors (derived)
 
-- `getCustomerVehicleCount(customerId)`  
-- `getCustomerPolicyCount(customerId)`  
-- `getCustomerClaimCount(customerId)`  
-- `listCustomerActivity(customerId)`  
-- `derivePolicyStatus(policy, today)` → may return `Expired` when dates require  
-- `derivePremiumStatus(premium, today)` → may return `Overdue`  
-- `findCustomerDuplicates({ email, phone, identificationNumber, excludeId? })`  
-- `assertVehicleOwner(customerId, vehicleId)`  
-- `hasActiveOwnerConflict(vin | registrationNumber, excludeVehicleId?)`
+- Counts: vehicles/policies/claims for customer  
+- `listCustomerActivity(customerId)` — all events with that `customerId`  
+- `isPolicyEffective(policy, today)`  
+- `derivePolicyStatus(policy, today)`  
+- `getPremiumAmountPaid` / `getPremiumBalanceRemaining` / `derivePremiumStatus`  
+- `findCustomerDuplicates(...)`  
+- `assertActiveVehicleOwner(customerId, vehicleId)`  
+- `hasActiveOwnerConflict({ vin?, registrationNumber }, excludeVehicleId?)`  
+- `isActiveOwnership(vehicle)` → Active status and no `ownershipEndDate`
 
 ### CRUD / domain actions
 
-All actions accept `actor: { accountId, name, permissions }` (from auth) and return `OpsActionResult`.
+All actions accept `actor: { accountId, name, permissions }` and return `OpsActionResult`.
 
 **Customers**
 
 | Action | Permission | Behavior |
 | --- | --- | --- |
-| `listCustomers(filters)` | `customer:view` | Filtered list + derived counts |
-| `getCustomer(id)` | `customer:view` | Detail aggregate |
-| `createCustomer(payload, { acknowledgeDuplicates? })` | `customer:create` | Auto ID; if duplicates and flag false/omitted → `{ ok:false, duplicates }`; if flag true → create + activity noting acknowledgement |
-| `updateCustomer(id, payload, { acknowledgeDuplicates? })` | `customer:edit` | No ID change; same duplicate gate excluding self |
-| `setCustomerAccountStatus(id, status)` | `customer:manage-status` | Confirm at UI; activity |
-| `submitCustomerForReview(id)` | `customer:edit` or `customer:verify` | → Pending review |
-| `decideCustomerVerification(id, decision, note)` | `customer:verify` | History + status; activity |
-| `linkPortalAccount(customerId, accountId)` | `customer:edit` | Belonging check |
-| `unlinkPortalAccount(customerId)` | `customer:edit` | Clears link only |
-| `addCustomerDocument(...)` | `customer:edit` | Metadata + demo ref |
-| `deleteCustomer(id)` | `customer:manage-status` | **Fails** if claimRefs/history exist |
+| `listCustomers` / `getCustomer` | `customer:view` | Derived counts |
+| `createCustomer(payload, { acknowledgeDuplicates?, reviewedDuplicateIds? })` | `customer:create` | Duplicate gate; on acknowledge, activity stores reviewed IDs |
+| `updateCustomer(...)` | `customer:edit` | Same duplicate gate excluding self |
+| `setCustomerAccountStatus` | `customer:manage-status` | Status only |
+| `submitCustomerForReview` | `customer:edit` or `customer:verify` | → Pending review |
+| `decideCustomerVerification` | `customer:verify` | History + status |
+| `linkPortalAccount` / `unlinkPortalAccount` | `customer:edit` | Belonging check / clear link |
+| `addCustomerDocument` | `customer:edit` | Metadata + demo ref |
+| `deleteCustomer` | `customer:manage-status` | Fails if **any** related records exist |
 
 **Vehicles**
 
 | Action | Permission | Behavior |
 | --- | --- | --- |
-| `listVehicles(filters)` | `vehicle:view` | |
-| `getVehicle(id)` | `vehicle:view` | |
-| `createVehicle(payload)` | `vehicle:create` | Requires customer; VIN/plate checks; one active owner |
-| `updateVehicle(id, payload)` | `vehicle:edit` | |
-| `setVehicleStatus` / `setVehicleVerificationStatus` | `vehicle:edit` | Separate fields |
+| `listVehicles` / `getVehicle` | `vehicle:view` | |
+| `createVehicle` | `vehicle:create` | Ownership checks; VIN/plate rules |
+| `updateVehicle` | `vehicle:edit` | Attributes / dates; not verify unless also permitted |
+| `setVehicleStatus` | `vehicle:edit` | Active/Inactive/Disposed |
+| `setVehicleVerificationStatus` | `vehicle:verify` | Pending/Verified/Rejected |
+| `transferVehicle(vehicleId, { toCustomerId, transferDate })` | `vehicle:edit` (+ `vehicle:create` implied) | End prior as Inactive + new ownership record; no policy reassignment |
 
 **Policies**
 
 | Action | Permission | Behavior |
 | --- | --- | --- |
-| `listPolicies` / `getPolicy` | `policy:view` | Derived expiry on read/sync |
-| `createPolicy(payload)` | `policy:create` | Draft/Pending only; ownership checks; no premiums |
-| `updatePolicy(id, payload)` | `policy:edit` | Not for terminal historical edits beyond allowed fields |
-| `activatePolicy(id)` | `policy:activate` | Conditions; on success set Active + create premium schedule; on failure no premiums |
-| `cancelPolicy(id)` | `policy:activate` or `policy:edit` | → Cancelled; preserve record |
+| `listPolicies` / `getPolicy` | `policy:view` | Derive expiry / expose `isPolicyEffective` |
+| `createPolicy` | `policy:create` | Draft/Pending; ownership; **no** premiums |
+| `updatePolicy` | `policy:edit` | Draft/Pending only |
+| `activatePolicy(id, schedule)` | `policy:activate` | Full checks + schedule; success → Active + invoices; failure → no invoices |
+| `cancelPolicy` | `policy:cancel` | → Cancelled; preserve |
 
-**Premiums**
+**Premiums / payments**
 
 | Action | Permission | Behavior |
 | --- | --- | --- |
-| `listPremiums` / `getPremium` | `premium:view` | Derived overdue |
-| `createPremium(payload)` | `premium:create` | Policy must be Active (or allow explicit admin correction) |
-| `recordPremiumPayment(id, { paidDate, paymentReference })` | `premium:edit` | → Paid |
-| `waivePremium` / `cancelPremium` | `premium:edit` | Confirm at UI |
+| `listPremiums` / `getPremium` | `premium:view` | Include derived paid/balance + transactions |
+| `createPremium` | `premium:create` | Active policy only |
+| `recordPremiumPayment` | `premium:record-payment` | Append transaction; reconcile; reject overpay |
+| `waivePremium` | `premium:waive` | Not when fully Paid |
+| `cancelPremium` | `premium:cancel` | Not when fully Paid |
 
 ### localStorage
 
-- Key e.g. `accisure.insuranceOps.v1`  
-- Versioned snapshot; migrate or reset safely if shape changes  
-- Seed once when empty; do not overwrite user mutations on refresh  
+- Key: `accisure.insuranceOps.v2`  
+- Migrate from `v1` when present (add `paymentTransactions`, optional `vin`, bump version)  
+- Corrupt payload → backup raw + reseed + user-visible toast  
+- Seed once when empty; never clobber valid newer mutations on refresh  
 
 ---
 
@@ -695,58 +859,68 @@ All actions accept `actor: { accountId, name, permissions }` (from auth) and ret
 
 ### Sequence
 
-1. **Types + core helpers + seed + tests** — pure logic first (IDs, duplicates, ownership, activation/premium gate, delete guard, expiry).  
-2. **InsuranceOpsProvider** — hydrate/persist; wire into `Providers`.  
-3. **Permissions** — extend `Permission` + `ROLE_PERMISSIONS`; update nav hrefs to `/customers|vehicles|policies|premiums`.  
-4. **Customer list + register + edit** — FR-001–003, 011; duplicate UX.  
-5. **Customer detail shell + tabs** — Overview, Personal, Documents, Activity; empty states.  
-6. **Verification** — decisions + history (FR-004).  
-7. **Portal link/unlink** — belonging checks.  
-8. **Account status management** — FR-009; no hard delete with claims.  
-9. **Vehicles** — customer tab create/edit + `/vehicles` list/detail (FR-005).  
-10. **Policies** — customer tab create + activate + `/policies` list/detail (FR-006).  
-11. **Premiums** — created on activation; list/detail; record payment (Module 9).  
-12. **Accidents/Claims tabs** — read-only refs + empty states (FR-007–008).  
-13. **Smoke acceptance** — permissions, nav, persistence across refresh.
+1. Types + core helpers + seed + tests (IDs, duplicates, ownership/transfer, schedule math, payments, effectiveness, delete guards, permissions).  
+2. `InsuranceOpsProvider` + v1→v2 migration + Providers wiring.  
+3. Extend `Permission` + `ROLE_PERMISSIONS`; update nav hrefs.  
+4. Customer list/register/edit + duplicate UX with reviewed IDs.  
+5. Customer detail shell + tabs (Overview, Personal, Documents, Activity).  
+6. Verification + history.  
+7. Portal link/unlink.  
+8. Account status; hard-delete guard.  
+9. Vehicles + transfer + verify permission; `/vehicles` list/detail.  
+10. Policies + edit routes + activate with schedule + cancel permission; `/policies`.  
+11. Premiums + payment transactions UI; record payment / waive / cancel.  
+12. Accidents/Claims placeholder tabs.  
+13. Smoke: permissions, nav, persistence, migration.
 
 ### Acceptance criteria
 
-- All Module 6 routes in §1 render under AppShell with breadcrumbs and permission gates.  
-- Staff can register a customer with auto Customer ID and required fields; no vehicle/policy/portal created.  
-- Duplicate email/phone/ID number surfaces warning; create requires explicit acknowledgement.  
-- Verification Approve/Reject/Request more info writes history (staff, date, decision, note).  
-- Portal link refuses accounts that fail belonging check; unlink keeps both records.  
-- Documents show metadata and demo-storage disclaimer.  
-- Vehicle create from customer works; verification status independent of vehicle status; disposed vehicles remain listed for history; second active owner for same VIN/plate rejected.  
-- Policy create requires customer+vehicle match; activation success can create premiums; activation failure does not; overlapping Active same product on same vehicle rejected; expired/cancelled preserved.  
-- Premium list shows currency, invoice number, payment fields; payment recording works.  
-- Customer with claim history cannot be hard-deleted.  
-- Counts and expiry/overdue are derived from records.  
-- Nav items Customers/Vehicles/Policies/Premiums hit the new routes; other operations stubs remain.  
-- Unit tests listed in §4 pass; app builds.
+- Module 6–9 routes render under AppShell with breadcrumbs and gates.  
+- Customer register: auto ID; no vehicle/policy/premium/portal side effects.  
+- Duplicates warn; create-anyway records reviewed duplicate IDs in activity.  
+- Verification decisions write full history.  
+- Portal link belonging enforced; unlink independent.  
+- Documents: metadata + demo disclaimer.  
+- Vehicle: optional VIN; transfer workflow; no dual active owners; no deleteVehicle; historical policies stay on prior ownership.  
+- Activation requires verified customer + verified vehicle + schedule; failure creates no invoices/payments; success invoices sum to `totalPremium`.  
+- `isPolicyEffective` drives “insured” displays.  
+- Cancel requires `policy:cancel`.  
+- Partial/full/overpay payment behaviors correct; Paid only when balanced.  
+- `createPremium` only on Active policies.  
+- Customer hard delete blocked when related records exist.  
+- Nav targets new routes; other ops stubs remain.  
+- Tests in §4 pass; app builds.
 
 ### Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Store file grows large | Split `*-core` / seed / context; keep pages thin |
-| Permission gaps on System Administrator | Explicitly grant ops perms in ROLE_PERMISSIONS for admin demo |
-| Confusion with `/operations/customers` | Redirect old ops customer/policy URLs to new routes or leave stub copy pointing to new modules |
-| Module 7–9 product spec arrives later | Field lists locked here; diff carefully when official MOD-07–09 text arrives |
-| localStorage quota with demo files | Store metadata + small refs only; do not persist large raw files |
+| Store complexity | Keep pure core separate; thin pages |
+| Admin missing ops perms | Explicit ROLE_PERMISSIONS union |
+| Old `/operations/*` confusion | Stub copy or redirects to new routes |
+| Official 7–9 specs later | Diff field lists carefully |
+| localStorage corruption | Backup key + toast + reseed |
+| Timezone bugs | Date-only string compares |
 
 ### Follow-on (parked)
 
 - Official Module 7–9 spec reconciliation  
-- Modules 10+ accidents/claims depth replacing placeholder refs  
-- Real document storage and payments  
-- Shared ownership, multi-insurer edge cases beyond mock companies  
+- Modules 10+ accidents/claims depth  
+- Real document storage and payment gateway  
+- Overpayments, shared ownership, multi-currency FX  
 
 ---
 
 ## Success criteria
 
 - ACC-CMP-FR-001–012 satisfied in the frontend mock  
-- Customer-centric Vehicles/Policies/Premiums usable per locked rules in §§1–4 and user adjustments  
-- No agreed business rule silently weakened  
-- Developer can implement from this document without guessing IDs, statuses, permissions, or cascade behavior  
+- Customer-centric Vehicles/Policies/Premiums usable per locked rules including revision-2 payment, schedule, transfer, deletion, eligibility, and permission fixes  
+- No agreed business rule left to developer guesswork for the items raised in the review  
+- Developer can implement from this document without inventing premium amounts, payment models, or cancellation authority  
+
+## Revision history
+
+| Rev | Notes |
+| --- | --- |
+| 1 | Initial design from brainstorming §§1–4 |
+| 2 | Payment transactions; activation schedule; ownership transfer; deletion policy; `isPolicyEffective` + verification gates; `policy:cancel`; remove createPremium admin exception; optional improvements adopted (vehicle:verify, premium permission split, activity feed, date-only, hydration, duplicate reviewed IDs) |
