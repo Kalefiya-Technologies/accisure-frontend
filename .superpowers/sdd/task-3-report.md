@@ -1,50 +1,50 @@
-# Task 3 Report: Rewrite RoleGuard
+# Task 3 Report: Insurance Operations Pure Helpers
 
 ## Status
 
-Complete. `RoleGuard` now delegates account-status and email-verification access decisions to `canAccessProtectedApp` from `@/app/lib/auth-core`.
+Complete. All ten requested pure helpers were added to `insurance-ops-core.ts` with focused coverage in `insurance-ops-core.test.ts`.
 
 ## Changes
 
-- Preserved `RoleGuardProps { requiredPermission?: Permission; children }`.
-- Waits for auth hydration before evaluating the user or shared access rules.
-- Redirects unauthenticated visitors to `/login`.
-- Uses `canAccessProtectedApp(currentUser)` for suspended, unverified, and pending-account redirects.
-- Redirects authenticated users without the requested permission to `/403`.
-- Continues rendering `PageLoader` during hydration and all redirect states.
-- Added focused RoleGuard tests for hydration, unauthenticated access, auth-core delegation, redirect precedence, and missing permissions.
+- Added inclusive policy-effectiveness checks and Active-to-Expired status derivation.
+- Added Active policy overlap detection across ownership records using `samePhysicalIdentity`, matching product type, and inclusive date-range intersection.
+- Added minor-unit premium schedule splitting with deterministic remainder distribution and calendar-month due dates.
+- Added payment totals, terminal-status-aware balances, and premium status derivation.
+- Added customer deletion, source ownership Active-policy, and exact permission guards.
+- No Provider/UI or unrelated Modules 1–3 files were changed.
 
-## Test-First Evidence
+## TDD Evidence
 
-The new focused suite was run before implementation and failed in the two expected places:
+RED was observed before production implementation:
 
-- `delegates account access decisions to auth-core`
-- `uses the auth-core redirect before checking permissions`
+- `npm test -- app/lib/insurance-ops-core.test.ts`
+- Result: 13 expected failures (`is not a function`), 11 existing tests passed.
 
-Result before implementation: 3 passed, 2 failed.
+GREEN after minimal implementation:
 
-After implementation, the focused suite passed: 5 passed, 0 failed.
+- `npm test -- app/lib/insurance-ops-core.test.ts`
+- Result: 1 file passed, 24 tests passed.
 
 ## Final Verification
 
-All required commands were run before commit:
+- `npm test` — PASS: 6 files, 83 tests.
+- `npx tsc --noEmit` — PASS.
+- `npm run lint -- app/lib/insurance-ops-core.ts app/lib/insurance-ops-core.test.ts` — PASS.
+- `git diff --check` — PASS before commit.
 
-- `npm test` — PASS: 3 test files, 39 tests.
-- `npm run lint` — PASS: 0 errors.
-- `npm run build` — PASS: production build compiled, TypeScript completed, and 37 static pages generated.
-- `git diff --check` — PASS.
+## Self-Review
 
-## Files
-
-- Modified: `app/components/auth/RoleGuard.tsx`
-- Added: `app/components/auth/RoleGuard.test.ts`
-- Added: `.superpowers/sdd/task-3-report.md`
+- Confirmed overlap uses `samePhysicalIdentity`, not physical identity key equality.
+- Confirmed overlap boundaries and policy effectiveness boundaries are inclusive.
+- Confirmed Paid/Waived/Cancelled balances remain zero while payment history remains countable.
+- Confirmed transfer blocking uses stored `Active` status, including future-effective policies.
+- No business-rule redesign or unrelated cleanup was introduced.
 
 ## Commit
 
-Included in the task commit named `Rewrite RoleGuard around shared access rules.`
+- `e9bea41 Add policy overlap, schedule split, and payment balance helpers.`
 
 ## Concerns
 
-- Vitest emits an existing forward-compatibility warning about ESM syntax in `vitest.config.ts` under Vite's future native config loader. It does not fail the suite and is outside Task 3 scope.
-- The pre-existing untracked `test-results/` directory was left untouched and excluded from the task commit.
+- Vitest emits the pre-existing Vite native config-loader ESM warning; it does not fail tests and is outside Task 3 scope.
+- The pre-existing untracked `test-results/` directory remains untouched.

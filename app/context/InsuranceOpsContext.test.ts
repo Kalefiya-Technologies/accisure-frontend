@@ -43,6 +43,21 @@ const v2Snapshot = {
   paymentTransactions: [],
 };
 
+const v1ArrayFields = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidentRefs",
+  "claimRefs",
+] as const;
+
+const v2ArrayFields = [...v1ArrayFields, "paymentTransactions"] as const;
+
 function storageWith(raw: string | null) {
   const values = new Map<string, string>();
   if (raw !== null) values.set(STORAGE_KEY, raw);
@@ -88,6 +103,32 @@ describe("hydrateInsuranceOps", () => {
       storageStatus: "ready",
       persistAllowed: true,
     });
+  });
+
+  it.each([
+    ...v1ArrayFields.map((field) => [1, field] as const),
+    ...v2ArrayFields.map((field) => [2, field] as const),
+  ])("rejects a v%i snapshot whose %s field is not an array", (version, field) => {
+    const snapshot = version === 1 ? v1Snapshot : v2Snapshot;
+    const result = hydrateInsuranceOps(
+      JSON.stringify({ ...snapshot, [field]: "invalid" })
+    );
+
+    expect(result.storageStatus).toBe("corrupt_reseeded");
+    expect(result.state.version).toBe(2);
+    expect(result.state.customers.length).toBeGreaterThan(0);
+  });
+
+  it("backs up and reseeds a structurally incomplete v2 snapshot", () => {
+    const raw = JSON.stringify({ version: 2 });
+    const storage = storageWith(raw);
+
+    const result = hydrateInsuranceOpsStorage(storage);
+
+    expect(result.storageStatus).toBe("corrupt_reseeded");
+    expect(storage.values.get(BACKUP_KEY)).toBe(raw);
+    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").customers.length)
+      .toBeGreaterThan(0);
   });
 
   it("blocks persistence for a newer snapshot", () => {
