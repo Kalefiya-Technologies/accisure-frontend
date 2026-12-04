@@ -71,10 +71,11 @@ describe("CustomerDetailShell compatibility state", () => {
 
   it("shows only the compatibility alert and retry action instead of 404", () => {
     const markup = renderToStaticMarkup(
-      createElement(CustomerDetailShell, {
-        customerId: "CUS-404",
-        children: createElement("div", null, "Customer content"),
-      })
+      createElement(
+        CustomerDetailShell,
+        { customerId: "CUS-404" },
+        createElement("div", null, "Customer content")
+      )
     );
 
     expect(markup).toContain("Stored data is from a newer version");
