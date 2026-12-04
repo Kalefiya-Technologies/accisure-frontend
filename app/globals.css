@@ -93,3 +93,29 @@ body {
   animation-timeline: view();
   animation-range: entry 10% cover 30%;
 }
+
+/* Staff AppShell sidebar — force readable light text on Abyssal Midnight */
+.accisure-staff-sidebar {
+  color: #ffffff;
+  background-color: #041322;
+}
+
+.accisure-staff-sidebar nav a,
+.accisure-staff-sidebar nav a span,
+.accisure-staff-sidebar nav svg,
+.accisure-staff-sidebar > div > button {
+  color: #ffffff !important;
+}
+
+.accisure-staff-sidebar .accisure-sidebar-group-label {
+  color: rgba(255, 255, 255, 0.75) !important;
+}
+
+.accisure-staff-sidebar nav a:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.accisure-staff-sidebar nav a[aria-current] {
+  background-color: #00385c !important;
+  border-left-color: #56c8e8 !important;
+}

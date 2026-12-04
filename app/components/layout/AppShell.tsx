@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
-  ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, Globe, KeyRound,
+  ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, KeyRound,
   LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SearchCheck,
   ShieldCheck, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
@@ -39,8 +39,9 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
-const sidebarIconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-card/80 hover:bg-white/10 ${focusRing}`;
+const sidebarIconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/10 ${focusRing}`;
 const navLink = `flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-navy hover:bg-mist ${focusRing}`;
+const sidebarNavLink = `flex min-h-10 items-center gap-3 rounded-md border-l-2 px-3 py-2 text-sm font-medium !text-white hover:bg-white/10 ${focusRing}`;
 const textLink = `rounded-sm font-medium text-navy underline-offset-4 hover:underline ${focusRing}`;
 
 function Sidebar({
@@ -59,7 +60,10 @@ function Sidebar({
     }, undefined);
 
   return (
-    <div className="flex h-full flex-col bg-midnight text-card">
+    <div
+      className="accisure-staff-sidebar flex h-full flex-col bg-midnight"
+      style={{ color: "#ffffff", backgroundColor: "#041322" }}
+    >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
         {!collapsed && <BrandLogo href="/dashboard" variant="light" onNavigate={onNavigate} />}
         {control}
@@ -68,7 +72,9 @@ function Sidebar({
         {groups.map((group) => (
           <section key={group.id} aria-label={group.label}>
             {!collapsed && (
-              <h2 className="mb-1 px-3 text-xs font-semibold tracking-wide text-card/50">{group.label}</h2>
+              <h2 className="accisure-sidebar-group-label mb-1 px-3 text-xs font-semibold tracking-wide">
+                {group.label}
+              </h2>
             )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
@@ -81,14 +87,17 @@ function Sidebar({
                       onNavigate={onNavigate}
                       aria-current={active ? (item.href === pathname ? "page" : "location") : undefined}
                       title={collapsed ? item.label : undefined}
-                      className={`${navLink} border-l-2 ${collapsed ? "justify-center" : ""} ${
+                      style={{ color: "#ffffff" }}
+                      className={`${sidebarNavLink} ${collapsed ? "justify-center" : ""} ${
                         active
-                          ? "border-l-cyan bg-navy pl-[10px] font-semibold text-card hover:bg-navy"
-                          : "border-l-transparent text-card/75 hover:bg-white/5"
+                          ? "border-l-cyan bg-navy pl-[10px] font-semibold hover:bg-navy"
+                          : "border-l-transparent"
                       }`}
                     >
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span className={collapsed ? "sr-only" : ""}>{item.label}</span>
+                      <Icon aria-hidden="true" className="size-4 shrink-0" style={{ color: "#ffffff" }} />
+                      <span className={collapsed ? "sr-only" : ""} style={{ color: "#ffffff" }}>
+                        {item.label}
+                      </span>
                     </Link>
                   </li>
                 );
@@ -97,13 +106,6 @@ function Sidebar({
           </section>
         ))}
       </nav>
-      <div className="shrink-0 border-t border-white/10 p-3">
-        <Link href="/" onNavigate={onNavigate} title={collapsed ? "Public website" : undefined}
-          className={`${navLink} border-l-2 border-l-transparent text-card/50 hover:bg-white/5 hover:text-card/75 ${collapsed ? "justify-center" : ""}`}>
-          <Globe aria-hidden="true" className="size-4 shrink-0" />
-          <span className={collapsed ? "sr-only" : ""}>Public website</span>
-        </Link>
-      </div>
     </div>
   );
 }
