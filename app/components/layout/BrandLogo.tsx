@@ -14,11 +14,11 @@ export function BrandLogo({
   compact?: boolean;
   onNavigate?: () => void;
 }) {
-  const textColor = variant === "light" ? "text-card" : "text-midnight";
+  const textColor = variant === "light" ? "text-white" : "text-midnight";
   const markTone =
     variant === "light"
-      ? "bg-navy text-card ring-1 ring-gold/70"
-      : "bg-navy text-card ring-1 ring-border";
+      ? "bg-navy text-white ring-1 ring-gold/70"
+      : "bg-navy text-white ring-1 ring-border";
 
   return (
     <Link
@@ -32,14 +32,14 @@ export function BrandLogo({
       >
         <ShieldCheck className="h-5 w-5" />
       </span>
-      {!compact && (
+      {compact ? null : (
         <div className="leading-none">
           <span className={`text-2xl font-semibold tracking-tight ${textColor}`}>
             Acci<span className="text-gold">Sure</span>
           </span>
           <span
             className={`mt-1 block text-[10px] font-semibold uppercase tracking-[0.18em] ${
-              variant === "light" ? "text-card/55" : "text-navy/55"
+              variant === "light" ? "text-white/55" : "text-navy/55"
             }`}
           >
             Motor Assurance

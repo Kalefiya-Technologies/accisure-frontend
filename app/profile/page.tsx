@@ -170,22 +170,6 @@ export default function ProfilePage() {
                   </dd>
                 </div>
               </dl>
-
-              <div className="mt-5 border-t border-border pt-4">
-                <p className="text-xs text-navy/65">
-                  End your current Assurance Portal session on this device.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="md"
-                  className="mt-3 w-full text-error hover:bg-error/10"
-                  leftIcon={<LogOut aria-hidden="true" className="size-4" />}
-                  onClick={() => setConfirmLogout(true)}
-                >
-                  Logout
-                </Button>
-              </div>
             </section>
 
             {/* Change Password Card */}

@@ -65,7 +65,12 @@ function Sidebar({
       style={{ color: "#ffffff", backgroundColor: "#041322" }}
     >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        {!collapsed && <BrandLogo href="/dashboard" variant="light" onNavigate={onNavigate} />}
+        <BrandLogo
+          href="/dashboard"
+          variant="light"
+          compact
+          onNavigate={onNavigate}
+        />
         {control}
       </div>
       <nav aria-label="Portal navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
