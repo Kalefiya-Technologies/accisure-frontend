@@ -9,11 +9,11 @@ import { ToastProvider } from "@/app/components/ui";
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <InsuranceOpsProvider>
-        <ToastProvider>
+      <ToastProvider>
+        <InsuranceOpsProvider>
           <NotificationProvider>{children}</NotificationProvider>
-        </ToastProvider>
-      </InsuranceOpsProvider>
+        </InsuranceOpsProvider>
+      </ToastProvider>
     </AuthProvider>
   );
 }

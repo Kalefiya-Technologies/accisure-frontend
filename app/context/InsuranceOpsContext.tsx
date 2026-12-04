@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { useToast } from "@/app/components/ui";
 import {
   activatePolicy,
   addCustomerDocument,
@@ -91,6 +92,28 @@ function isSnapshot(value: unknown): value is Record<string, unknown> & {
   );
 }
 
+const V1_ARRAY_FIELDS = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidentRefs",
+  "claimRefs",
+] as const;
+
+const V2_ARRAY_FIELDS = [...V1_ARRAY_FIELDS, "paymentTransactions"] as const;
+
+function hasRequiredArrays(
+  snapshot: Record<string, unknown>,
+  fields: readonly string[]
+): boolean {
+  return fields.every((field) => Array.isArray(snapshot[field]));
+}
+
 export function hydrateInsuranceOps(raw: string | null): HydrationResult {
   if (raw === null) {
     return {
@@ -113,6 +136,9 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
     }
 
     if (saved.version === 1) {
+      if (!hasRequiredArrays(saved, V1_ARRAY_FIELDS)) {
+        throw new Error("Invalid v1 InsuranceOps snapshot");
+      }
       return {
         state: {
           ...saved,
@@ -125,6 +151,9 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
     }
 
     if (saved.version === 2) {
+      if (!hasRequiredArrays(saved, V2_ARRAY_FIELDS)) {
+        throw new Error("Invalid v2 InsuranceOps snapshot");
+      }
       return {
         state: saved as unknown as InsuranceOpsState,
         storageStatus: "ready",
@@ -234,8 +263,10 @@ const InsuranceOpsContext = createContext<InsuranceOpsContextValue | null>(
 );
 
 export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
+  const { showToast } = useToast();
   const [snapshot, setSnapshot] = useState<StoreSnapshot>(initialSnapshot);
   const didHydrate = useRef(false);
+  const didToastCorruptReset = useRef(false);
 
   const hydrateFromStorage = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -249,6 +280,23 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
     didHydrate.current = true;
     hydrateFromStorage();
   }, [hydrateFromStorage]);
+
+  useEffect(() => {
+    if (
+      snapshot.storageStatus !== "corrupt_reseeded" ||
+      didToastCorruptReset.current
+    ) {
+      return;
+    }
+
+    didToastCorruptReset.current = true;
+    showToast({
+      type: "warning",
+      title: "Local data reset",
+      message:
+        "Stored insurance operations data was invalid. A backup was saved and demo data was restored.",
+    });
+  }, [showToast, snapshot.storageStatus]);
 
   const execute = useCallback(
     (name: keyof typeof mutationReducers, args: unknown[]): OpsActionResult => {
