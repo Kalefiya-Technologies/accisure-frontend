@@ -51,7 +51,7 @@ test("uses a sufficiently dark border for enabled fields", () => {
     id: "reference",
     label: "Claim reference",
   }));
-  expect(markup).toContain("border-slate-500");
+  expect(markup).toContain("border-navy/55");
   expect(markup).not.toContain("border-slate-400");
 });
 
@@ -65,7 +65,7 @@ test("uses a sufficiently dark border for the enabled date range trigger", () =>
     },
     onApply() {},
   }));
-  expect(markup).toContain("border-slate-500");
+  expect(markup).toContain("border-navy/55");
   expect(markup).not.toContain("border-slate-400");
 });
 
@@ -86,10 +86,10 @@ test("gives delete and approve confirmations distinct treatments while retaining
       onCancel() {},
     }));
   }
-  expect(confirmation("delete")).toContain("bg-red-700");
-  expect(confirmation("approve")).toContain("bg-emerald-700");
-  expect(confirmation("danger")).toContain("bg-red-700");
-  expect(confirmation("success")).toContain("bg-emerald-700");
+  expect(confirmation("delete")).toContain("bg-error");
+  expect(confirmation("approve")).toContain("bg-success");
+  expect(confirmation("danger")).toContain("bg-error");
+  expect(confirmation("success")).toContain("bg-success");
 });
 
 test("keeps the data table in a keyboard-reachable horizontal scroll region", () => {

@@ -85,7 +85,7 @@ export function FileUpload({
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-sm font-medium text-slate-900"
+          className="block text-sm font-medium text-midnight"
         >
           {label}
         </label>
@@ -104,10 +104,10 @@ export function FileUpload({
         }}
         className={`rounded-lg border border-dashed transition-colors ${
           dragging
-            ? "border-blue-600 bg-blue-50"
+            ? "border-accent bg-accent/15"
             : displayError
-            ? "border-red-600 bg-red-50"
-            : "border-slate-500 bg-slate-50 hover:bg-slate-100"
+            ? "border-error bg-error/10"
+            : "border-navy/55 bg-page hover:bg-mist"
         }`}
       >
         <input
@@ -129,21 +129,21 @@ export function FileUpload({
           aria-describedby={feedbackId ? `${inputId}-limits ${feedbackId}` : `${inputId}-limits`}
           className={`flex w-full cursor-pointer flex-col items-center rounded-lg px-4 py-6 text-center ${focusRing}`}
         >
-          <UploadCloud className="size-5 text-slate-600" />
-          <span className="mt-2 text-sm font-medium text-slate-900">
+          <UploadCloud className="size-5 text-navy/70" />
+          <span className="mt-2 text-sm font-medium text-midnight">
             Browse files or drag and drop them here
           </span>
-          <span id={`${inputId}-limits`} className="mt-1 text-xs text-slate-600">
+          <span id={`${inputId}-limits`} className="mt-1 text-xs text-navy/70">
             Max {maxSizeMB} MB per file &middot; {accept.replaceAll(",", ", ")}
           </span>
         </button>
       </div>
 
       {helperText && !displayError && (
-        <p id={feedbackId} className="text-xs text-slate-600">{helperText}</p>
+        <p id={feedbackId} className="text-xs text-navy/70">{helperText}</p>
       )}
       {displayError && (
-        <p id={feedbackId} role="alert" className="text-xs font-medium text-red-700">{displayError}</p>
+        <p id={feedbackId} role="alert" className="text-xs font-medium text-error">{displayError}</p>
       )}
 
       {files.length > 0 && (
@@ -156,7 +156,7 @@ export function FileUpload({
                 className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${panel}`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-mist text-navy/70">
                     {isImage ? (
                       <ImageIcon className="h-4 w-4" />
                     ) : (
@@ -164,10 +164,10 @@ export function FileUpload({
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">
+                    <p className="truncate font-semibold text-midnight">
                       {item.name}
                     </p>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-navy/70">
                       {formatBytes(item.size)}
                     </p>
                   </div>
@@ -179,7 +179,7 @@ export function FileUpload({
                     removeFile(item.id);
                   }}
                   aria-label={`Remove ${item.name}`}
-                  className={`rounded-md p-1.5 text-slate-600 hover:bg-red-50 hover:text-red-700 ${focusRing}`}
+                  className={`rounded-md p-1.5 text-navy/70 hover:bg-error/10 hover:text-error ${focusRing}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

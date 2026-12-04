@@ -115,8 +115,8 @@ export function DataTable<T>({
         tabIndex={0}
         className={`overflow-x-auto rounded-lg ${focusRing}`}
       >
-        <table className="min-w-full divide-y divide-slate-300 text-left text-sm">
-          <thead className="bg-slate-50">
+        <table className="min-w-full divide-y divide-border text-left text-sm">
+          <thead className="bg-page">
             <tr>
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;
@@ -132,7 +132,7 @@ export function DataTable<T>({
                     key={col.key}
                     scope="col"
                     aria-sort={isSorted ? (sortDirection === "asc" ? "ascending" : "descending") : undefined}
-                    className={`whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700 ${alignClass} ${
+                    className={`whitespace-nowrap px-3 py-2 text-xs font-semibold text-navy ${alignClass} ${
                       col.className ?? ""
                     }`}
                   >
@@ -140,17 +140,17 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col)}
-                        className={`inline-flex items-center gap-1.5 rounded-sm hover:text-slate-950 ${focusRing}`}
+                        className={`inline-flex items-center gap-1.5 rounded-sm hover:text-midnight ${focusRing}`}
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
                           sortDirection === "asc" ? (
-                            <ArrowUp className="h-3.5 w-3.5 text-blue-700" />
+                            <ArrowUp className="h-3.5 w-3.5 text-accent" />
                           ) : (
-                            <ArrowDown className="h-3.5 w-3.5 text-blue-700" />
+                            <ArrowDown className="h-3.5 w-3.5 text-accent" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />
+                          <ArrowUpDown className="h-3.5 w-3.5 text-navy/45" />
                         )}
                       </button>
                     ) : (
@@ -162,7 +162,7 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-200 bg-white">
+          <tbody className="divide-y divide-border bg-card">
             {sortedData.map((row) => {
               const rowKey = keyExtractor(row);
               const isSelected = selectedKey === rowKey;
@@ -174,8 +174,8 @@ export function DataTable<T>({
                     onRowClick ? "cursor-pointer" : ""
                   } ${
                     isSelected
-                      ? "bg-blue-50"
-                      : "hover:bg-slate-50"
+                      ? "bg-accent/15"
+                      : "hover:bg-page"
                   }`}
                 >
                   {columns.map((col) => {
@@ -189,7 +189,7 @@ export function DataTable<T>({
                     return (
                       <td
                         key={col.key}
-                        className={`px-4 py-3 align-middle text-sm text-slate-900 ${alignClass} ${
+                        className={`px-3 py-2 align-middle text-sm text-midnight ${alignClass} ${
                           col.className ?? ""
                         }`}
                       >

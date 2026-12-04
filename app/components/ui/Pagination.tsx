@@ -14,7 +14,7 @@ export interface PaginationProps {
 
 const pageButton =
   `inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md border px-2.5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
-const inactivePage = "border-slate-300 bg-white text-slate-800 enabled:hover:bg-slate-100";
+const inactivePage = "border-border bg-card text-midnight enabled:hover:bg-mist";
 
 /** Standard pagination bar with item range summary and accessible page buttons. */
 export function Pagination({
@@ -45,10 +45,10 @@ export function Pagination({
     <div
       className={`flex min-w-0 flex-col items-start justify-between gap-2 p-3 text-xs sm:flex-row sm:items-center ${panel} ${className}`}
     >
-      <p className="text-slate-600">
-        Showing <span className="font-semibold text-slate-900">{start}</span> to{" "}
-        <span className="font-semibold text-slate-900">{end}</span> of{" "}
-        <span className="font-semibold text-slate-900">{totalItems}</span> entries
+      <p className="text-navy/70">
+        Showing <span className="font-semibold text-midnight">{start}</span> to{" "}
+        <span className="font-semibold text-midnight">{end}</span> of{" "}
+        <span className="font-semibold text-midnight">{totalItems}</span> entries
       </p>
 
       <nav aria-label="Pagination" className="min-w-0 max-w-full overflow-x-auto p-1">
@@ -70,7 +70,7 @@ export function Pagination({
             return (
               <React.Fragment key={p}>
                 {showEllipsis && (
-                  <span aria-hidden="true" className="px-1 text-slate-600">&hellip;</span>
+                  <span aria-hidden="true" className="px-1 text-navy/70">&hellip;</span>
                 )}
                 <button
                   type="button"
@@ -78,7 +78,7 @@ export function Pagination({
                   aria-current={p === safePage ? "page" : undefined}
                   className={`${pageButton} ${
                     p === safePage
-                      ? "border-slate-900 bg-slate-900 text-white"
+                      ? "border-primary bg-primary text-white"
                       : inactivePage
                   }`}
                 >

@@ -21,9 +21,9 @@ export function LoadingSpinner({
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 text-sm font-medium text-slate-700 ${className}`}
+      className={`inline-flex items-center gap-2 text-sm font-medium text-navy ${className}`}
     >
-      <Loader2 className={`${iconSize} motion-safe:animate-spin text-slate-600`} />
+      <Loader2 className={`${iconSize} motion-safe:animate-spin text-navy/70`} />
       {label ? <span>{label}</span> : <span className="sr-only">Loading</span>}
     </div>
   );
@@ -37,9 +37,9 @@ export function PageLoader({
 }) {
   return (
     <div role="status" className={`flex min-h-[320px] w-full flex-col items-center justify-center p-8 text-center ${panel}`}>
-      <Loader2 className="size-6 text-slate-600 motion-safe:animate-spin" />
-      <p className="mt-3 text-sm font-semibold text-slate-900">{label}</p>
-      <p className="mt-1 text-xs text-slate-600">
+      <Loader2 className="size-6 text-navy/70 motion-safe:animate-spin" />
+      <p className="mt-3 text-sm font-semibold text-midnight">{label}</p>
+      <p className="mt-1 text-xs text-navy/70">
         Verifying session permissions and fetching records.
       </p>
     </div>
@@ -62,7 +62,7 @@ export function TableSkeleton({
           {Array.from({ length: columns }).map((_, cIdx) => (
             <div
               key={cIdx}
-              className="h-4 rounded-sm bg-slate-200 motion-safe:animate-pulse"
+              className="h-4 rounded-sm bg-mist motion-safe:animate-pulse"
             />
           ))}
         </div>

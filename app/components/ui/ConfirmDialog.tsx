@@ -17,32 +17,32 @@ const INTENT_META: Record<
   }
 > = {
   danger: {
-    iconBg: "bg-red-50 text-red-700",
+    iconBg: "bg-error/10 text-error",
     buttonVariant: "danger",
     icon: ShieldAlert,
   },
   warning: {
-    iconBg: "bg-amber-50 text-amber-800",
+    iconBg: "bg-warning/10 text-warning",
     buttonVariant: "warning",
     icon: AlertTriangle,
   },
   primary: {
-    iconBg: "bg-slate-100 text-slate-700",
+    iconBg: "bg-mist text-navy",
     buttonVariant: "primary",
     icon: AlertTriangle,
   },
   success: {
-    iconBg: "bg-emerald-50 text-emerald-700",
+    iconBg: "bg-success/10 text-success",
     buttonVariant: "success",
     icon: CheckCircle2,
   },
   delete: {
-    iconBg: "bg-red-50 text-red-700",
+    iconBg: "bg-error/10 text-error",
     buttonVariant: "danger",
     icon: Trash2,
   },
   approve: {
-    iconBg: "bg-emerald-50 text-emerald-700",
+    iconBg: "bg-success/10 text-success",
     buttonVariant: "success",
     icon: CheckCircle2,
   },
@@ -106,7 +106,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/50 p-4"
       onClick={() => {
         if (!loading) onCancel();
       }}
@@ -144,11 +144,11 @@ export function ConfirmDialog({
             <div>
               <h2
                 id={`${id}-title`}
-                className="text-base font-semibold text-slate-900"
+                className="text-base font-semibold text-midnight"
               >
                 {title}
               </h2>
-              <p id={`${id}-description`} className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              <p id={`${id}-description`} className="mt-1.5 text-sm leading-relaxed text-navy/70">
                 {description}
               </p>
             </div>
@@ -159,7 +159,7 @@ export function ConfirmDialog({
             disabled={loading}
             onClick={onCancel}
             aria-label="Close confirmation dialog"
-            className={`rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 ${focusRing}`}
+            className={`rounded-md p-1.5 text-navy/70 hover:bg-mist disabled:opacity-40 ${focusRing}`}
           >
             <X className="h-4 w-4" />
           </button>

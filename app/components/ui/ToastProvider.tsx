@@ -30,23 +30,23 @@ const TOAST_STYLES: Record<
   { border: string; iconClass: string; icon: React.ComponentType<{ className?: string }> }
 > = {
   success: {
-    border: "border-l-emerald-700",
-    iconClass: "text-emerald-700",
+    border: "border-l-success",
+    iconClass: "text-success",
     icon: CheckCircle2,
   },
   error: {
-    border: "border-l-red-700",
-    iconClass: "text-red-700",
+    border: "border-l-error",
+    iconClass: "text-error",
     icon: AlertCircle,
   },
   warning: {
-    border: "border-l-amber-700",
-    iconClass: "text-amber-700",
+    border: "border-l-warning",
+    iconClass: "text-warning",
     icon: AlertCircle,
   },
   info: {
-    border: "border-l-blue-700",
-    iconClass: "text-blue-700",
+    border: "border-l-accent",
+    iconClass: "text-navy",
     icon: Info,
   },
 };
@@ -88,16 +88,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900">{toast.title}</p>
+                <p className="text-sm font-semibold text-midnight">{toast.title}</p>
                 {toast.message && (
-                  <p className="mt-0.5 text-sm wrap-break-word text-slate-600">{toast.message}</p>
+                  <p className="mt-0.5 text-sm wrap-break-word text-navy/70">{toast.message}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Close notification"
-                className={`rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${focusRing}`}
+                className={`rounded-md p-1 text-navy/70 hover:bg-mist hover:text-midnight ${focusRing}`}
               >
                 <X className="h-3.5 w-3.5" />
               </button>

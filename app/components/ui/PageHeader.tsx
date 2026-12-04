@@ -20,17 +20,17 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`flex flex-col gap-4 border-b border-slate-300 pb-4 sm:flex-row sm:items-end sm:justify-between ${className}`}
+      className={`flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between ${className}`}
     >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold text-slate-900">
+          <h1 className="text-2xl font-semibold text-midnight">
             {title}
           </h1>
           {badge}
         </div>
         {description && (
-          <p className="max-w-2xl text-sm text-slate-600">{description}</p>
+          <p className="max-w-2xl text-sm text-navy/70">{description}</p>
         )}
       </div>
       {actions && (

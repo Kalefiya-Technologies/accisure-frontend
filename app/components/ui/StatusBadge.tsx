@@ -27,12 +27,27 @@ interface StatusConfig {
 const STATUS_MAP: Record<string, StatusConfig> = {
   // Account & verification statuses
   Active: { tone: "success", icon: CheckCircle2 },
+  Inactive: { tone: "neutral", icon: Clock },
   Verified: { tone: "success", icon: CheckCircle2 },
-  Pending: { tone: "warning", icon: Clock },
+  Unverified: { tone: "neutral", icon: Clock },
+  Pending: { tone: "info", icon: Clock },
+  "Pending review": { tone: "warning", icon: Clock },
   "Pending Verification": { tone: "warning", icon: Clock },
+  "More info requested": { tone: "warning", icon: AlertCircle },
   Suspended: { tone: "error", icon: ShieldAlert },
+  Disposed: { tone: "neutral", icon: Clock },
+  // Policy / premium
+  Draft: { tone: "info", icon: Clock },
+  Expired: { tone: "neutral", icon: Clock },
+  Cancelled: { tone: "neutral", icon: XCircle },
+  Due: { tone: "warning", icon: Clock },
+  Overdue: { tone: "warning", icon: AlertCircle },
+  Waived: { tone: "neutral", icon: CheckCircle2 },
+  "Effective today": { tone: "success", icon: CheckCircle2 },
+  "Not effective today": { tone: "warning", icon: Clock },
+  "Currently insured": { tone: "success", icon: CheckCircle2 },
+  "Not currently insured": { tone: "neutral", icon: Clock },
   // Module 13 Claim Lifecycle Statuses
-  Draft: { tone: "neutral", icon: Clock },
   Submitted: { tone: "info", icon: CheckCircle2 },
   "Under Review": { tone: "warning", icon: Clock },
   "Assessment Pending": { tone: "accent", icon: ClipboardCheck },
@@ -69,28 +84,28 @@ const TONE_CLASSES: Record<
   { badge: string; dot: string }
 > = {
   success: {
-    badge: "border-emerald-300 bg-emerald-50 text-emerald-800",
-    dot: "bg-emerald-700",
+    badge: "border-success/35 bg-success/10 text-success",
+    dot: "bg-success",
   },
   warning: {
-    badge: "border-amber-300 bg-amber-50 text-amber-900",
-    dot: "bg-amber-700",
+    badge: "border-warning/35 bg-warning/10 text-warning",
+    dot: "bg-warning",
   },
   error: {
-    badge: "border-red-300 bg-red-50 text-red-800",
-    dot: "bg-red-700",
+    badge: "border-error/35 bg-error/10 text-error",
+    dot: "bg-error",
   },
   info: {
-    badge: "border-blue-300 bg-blue-50 text-blue-800",
-    dot: "bg-blue-700",
+    badge: "border-accent/40 bg-accent/15 text-navy",
+    dot: "bg-accent",
   },
   accent: {
-    badge: "border-teal-300 bg-teal-50 text-teal-800",
-    dot: "bg-teal-700",
+    badge: "border-accent/40 bg-accent/15 text-navy",
+    dot: "bg-accent",
   },
   neutral: {
-    badge: "border-slate-300 bg-slate-100 text-slate-700",
-    dot: "bg-slate-600",
+    badge: "border-border bg-page text-navy/80",
+    dot: "bg-navy/50",
   },
 };
 

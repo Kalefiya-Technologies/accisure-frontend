@@ -13,14 +13,14 @@ interface BaseFieldProps {
 }
 
 const INPUT_BASE =
-  `min-h-10 w-full min-w-0 rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 ${focusRing}`;
+  `min-h-10 w-full min-w-0 rounded-md border bg-card px-3 py-2 text-sm text-midnight placeholder:text-navy/45 disabled:cursor-not-allowed disabled:bg-mist disabled:text-navy/50 ${focusRing}`;
 const ICON_BUTTON =
-  `absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${focusRing}`;
+  `absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-navy/70 hover:bg-mist hover:text-midnight ${focusRing}`;
 
 function fieldBorder(error?: string) {
   return error
-    ? "border-red-600"
-    : "border-slate-500";
+    ? "border-error"
+    : "border-navy/55";
 }
 
 function feedbackProps(id: string, error?: string, helperText?: string, aria?: React.AriaAttributes) {
@@ -45,17 +45,17 @@ function FieldWrapper({
       {label && (
         <label
           htmlFor={id}
-          className="flex items-center gap-1 text-sm font-medium text-slate-900"
+          className="flex items-center gap-1 text-sm font-medium text-midnight"
         >
           <span>{label}</span>
-          {required && <span aria-hidden="true" className="text-red-700">*</span>}
+          {required && <span aria-hidden="true" className="text-error">*</span>}
         </label>
       )}
       {children}
       {error ? (
-        <p id={`${id}-feedback`} className="text-xs font-medium text-red-700">{error}</p>
+        <p id={`${id}-feedback`} className="text-xs font-medium text-error">{error}</p>
       ) : (
-        helperText && <p id={`${id}-feedback`} className="text-xs text-slate-600">{helperText}</p>
+        helperText && <p id={`${id}-feedback`} className="text-xs text-navy/70">{helperText}</p>
       )}
     </div>
   );
@@ -92,7 +92,7 @@ export function TextInput({
     >
       <div className="relative">
         {leftIcon && (
-          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy/45">
             {leftIcon}
           </span>
         )}
@@ -153,12 +153,12 @@ export function PasswordInput({
       : "Strong";
   const strengthBarClass =
     strength <= 1
-      ? "bg-red-700"
+      ? "bg-error"
       : strength === 2
-      ? "bg-amber-600"
+      ? "bg-warning"
       : strength === 3
-      ? "bg-blue-700"
-      : "bg-emerald-700";
+      ? "bg-accent"
+      : "bg-success";
 
   return (
     <FieldWrapper
@@ -201,13 +201,13 @@ export function PasswordInput({
               <div
                 key={step}
                 className={`h-1.5 rounded-full transition ${
-                  strength >= step ? strengthBarClass : "bg-slate-200"
+                  strength >= step ? strengthBarClass : "bg-mist"
                 }`}
               />
             ))}
           </div>
-          <p className="text-xs text-slate-600">
-            Password strength: <span className="font-medium text-slate-900">{strengthLabel}</span>
+          <p className="text-xs text-navy/70">
+            Password strength: <span className="font-medium text-midnight">{strengthLabel}</span>
           </p>
         </div>
       )}
@@ -317,7 +317,7 @@ export function SelectDropdown({
           ))}
         </select>
         {!props.multiple && (props.size ?? 0) <= 1 && (
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/70" />
         )}
       </div>
     </FieldWrapper>
@@ -380,7 +380,7 @@ export function SearchInput({
 }: SearchInputProps) {
   return (
     <div className={`relative ${className}`}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/45" />
       <input
         type="search"
         value={value}
@@ -428,19 +428,19 @@ export function CheckboxField({
     <div className={`space-y-1 ${className}`}>
       <label
         htmlFor={fieldId}
-        className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-slate-800"
+        className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-midnight"
       >
         <input
           id={fieldId}
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          className={`mt-0.5 size-4 shrink-0 accent-slate-900 ${focusRing}`}
+          className={`mt-0.5 size-4 shrink-0 accent-primary ${focusRing}`}
           {...feedbackProps(fieldId, error)}
         />
         <span>{label}</span>
       </label>
-      {error && <p id={`${fieldId}-feedback`} className="text-xs font-medium text-red-700">{error}</p>}
+      {error && <p id={`${fieldId}-feedback`} className="text-xs font-medium text-error">{error}</p>}
     </div>
   );
 }

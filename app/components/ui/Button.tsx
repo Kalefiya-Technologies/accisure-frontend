@@ -38,14 +38,16 @@ export interface ButtonProps
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "border-transparent bg-slate-900 text-white hover:bg-slate-700",
-  secondary: "border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200",
-  outline: "border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
-  ghost: "border-transparent bg-transparent text-slate-700 hover:bg-slate-100",
-  success: "border-transparent bg-emerald-700 text-white hover:bg-emerald-800",
-  warning: "border-amber-300 bg-amber-100 text-amber-950 hover:bg-amber-200",
-  danger: "border-transparent bg-red-700 text-white hover:bg-red-800",
-  accent: "border-transparent bg-teal-700 text-white hover:bg-teal-800",
+  primary:
+    "border-transparent bg-primary text-white hover:bg-midnight disabled:bg-primary/55",
+  secondary:
+    "border-border bg-mist text-midnight hover:bg-border/80",
+  outline: "border-border bg-card text-midnight hover:bg-page",
+  ghost: "border-transparent bg-transparent text-navy hover:bg-mist",
+  success: "border-transparent bg-success text-white hover:brightness-95",
+  warning: "border-warning/40 bg-warning/15 text-warning hover:bg-warning/25",
+  danger: "border-transparent bg-error text-white hover:brightness-95",
+  accent: "border-transparent bg-accent text-midnight hover:brightness-95",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

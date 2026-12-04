@@ -6,21 +6,21 @@ import type { DashboardChartConfig, StatusTone } from "@/app/lib/dashboard-types
 import { panel } from "./styles";
 
 const TONE_HEX: Record<StatusTone, string> = {
-  success: "var(--color-emerald-700)",
-  warning: "var(--color-amber-600)",
-  error: "var(--color-red-700)",
-  info: "var(--color-blue-700)",
-  accent: "var(--color-teal-700)",
-  neutral: "var(--color-slate-600)",
+  success: "var(--color-success)",
+  warning: "var(--color-warning)",
+  error: "var(--color-error)",
+  info: "var(--color-accent)",
+  accent: "var(--color-navy)",
+  neutral: "var(--color-midnight)",
 };
 
 const TONE_BG_CLASS: Record<StatusTone, string> = {
-  success: "bg-emerald-700",
-  warning: "bg-amber-600",
-  error: "bg-red-700",
-  info: "bg-blue-700",
-  accent: "bg-teal-700",
-  neutral: "bg-slate-600",
+  success: "bg-success",
+  warning: "bg-warning",
+  error: "bg-error",
+  info: "bg-accent",
+  accent: "bg-navy",
+  neutral: "bg-midnight",
 };
 
 const CHART_TYPE_LABELS: Record<DashboardChartConfig["type"], string> = {
@@ -50,27 +50,27 @@ export function DashboardChartCard({
     <article className={`flex min-w-0 flex-col justify-between p-4 ${panel}`}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">{chart.title}</h3>
-          <p className="text-xs text-slate-600">{chart.subtitle}</p>
+          <h3 className="text-sm font-semibold text-midnight">{chart.title}</h3>
+          <p className="text-xs text-navy/70">{chart.subtitle}</p>
         </div>
-        <span className="shrink-0 rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-700">
+        <span className="shrink-0 rounded-md border border-border bg-page px-2 py-0.5 text-xs text-navy">
           {CHART_TYPE_LABELS[chart.type]}
         </span>
       </div>
 
       {!hasData ? (
-        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-md border border-slate-300 bg-slate-50 px-4 py-6 text-center">
-          <BarChart3 className="size-5 text-slate-600" />
-          <p className="mt-2 text-sm font-medium text-slate-900">
+        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-md border border-border bg-page px-4 py-6 text-center">
+          <BarChart3 className="size-5 text-navy/70" />
+          <p className="mt-2 text-sm font-medium text-midnight">
             No data available
           </p>
-          <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-600">
+          <p className="mt-1 max-w-xs text-xs leading-relaxed text-navy/70">
             {emptyMessage}
           </p>
         </div>
       ) : chart.type === "bar" ? (
         <div className="space-y-2">
-          <div className="flex h-44 items-end gap-3 border-b border-l border-slate-300 px-3 pb-2 pt-4">
+          <div className="flex h-44 items-end gap-3 border-b border-l border-border px-3 pb-2 pt-4">
             {points.map((pt) => {
               const heightPct = Math.max(6, Math.round((pt.value / maxVal) * 100));
               return (
@@ -78,7 +78,7 @@ export function DashboardChartCard({
                   key={pt.label}
                   className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
                 >
-                  <span className="font-mono text-[10px] font-semibold text-slate-900">
+                  <span className="font-mono text-[10px] font-semibold text-midnight">
                     {pt.formattedValue ?? pt.value.toLocaleString()}
                   </span>
                   <div
@@ -90,7 +90,7 @@ export function DashboardChartCard({
               );
             })}
           </div>
-          <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-slate-700">
+          <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-navy">
             {points.map((pt) => (
               <span key={pt.label} className="flex-1 truncate text-center">
                 {pt.label}
@@ -98,7 +98,7 @@ export function DashboardChartCard({
             ))}
           </div>
           {chart.xAxisLabel && (
-            <p className="text-center text-xs text-slate-600">
+            <p className="text-center text-xs text-navy/70">
               {chart.xAxisLabel}
             </p>
           )}
@@ -152,7 +152,7 @@ export function DashboardChartCard({
                           y1={y}
                           x2={padLeft + width}
                           y2={y}
-                          className="stroke-slate-300"
+                          className="stroke-border"
                           strokeDasharray={ratio === 0 ? undefined : "3 3"}
                         />
                         <text
@@ -160,7 +160,7 @@ export function DashboardChartCard({
                           y={y + 3}
                           textAnchor="end"
                           fontSize="9"
-                          className="fill-slate-600"
+                          className="fill-navy/70"
                         >
                           {tickVal}
                         </text>
@@ -171,14 +171,14 @@ export function DashboardChartCard({
                   {chart.type === "area" && areaPath && (
                     <path
                       d={areaPath}
-                      className="fill-blue-100"
+                      className="fill-accent/15"
                     />
                   )}
 
                   <path
                     d={linePath}
                     fill="none"
-                    className="stroke-blue-700"
+                    className="stroke-accent"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -190,7 +190,7 @@ export function DashboardChartCard({
                         cx={c.x}
                         cy={c.y}
                         r="4"
-                        className="fill-white stroke-blue-700"
+                        className="fill-card stroke-accent"
                         strokeWidth="2.5"
                       />
                       <text
@@ -198,7 +198,7 @@ export function DashboardChartCard({
                         y={baselineY + 13}
                         textAnchor="middle"
                         fontSize="9"
-                        className="fill-slate-700"
+                        className="fill-navy"
                       >
                         {c.pt.label}
                       </text>
@@ -209,11 +209,11 @@ export function DashboardChartCard({
             })()}
           </svg>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-page px-3 py-2 text-xs">
             {points.map((pt) => (
-              <span key={pt.label} className="text-slate-700">
+              <span key={pt.label} className="text-navy">
                 {pt.label}:{" "}
-                <strong className="font-mono text-slate-900">
+                <strong className="font-mono text-midnight">
                   {pt.formattedValue ?? pt.value.toLocaleString()}
                 </strong>
               </span>
@@ -251,10 +251,10 @@ export function DashboardChartCard({
               })()}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-lg font-semibold text-slate-900">
+              <span className="text-lg font-semibold text-midnight">
                 {total.toLocaleString()}
               </span>
-              <span className="text-xs text-slate-600">
+              <span className="text-xs text-navy/70">
                 Total
               </span>
             </div>
@@ -266,15 +266,15 @@ export function DashboardChartCard({
               return (
                 <li
                   key={pt.label}
-                  className="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-1.5"
+                  className="flex items-center justify-between gap-2 rounded-md bg-page px-3 py-1.5"
                 >
-                  <span className="flex items-center gap-2 font-medium text-slate-700">
+                  <span className="flex items-center gap-2 font-medium text-navy">
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${TONE_BG_CLASS[pt.tone]}`}
                     />
                     {pt.label}
                   </span>
-                  <span className="font-mono font-semibold text-slate-900">
+                  <span className="font-mono font-semibold text-midnight">
                     {pt.formattedValue ?? pt.value.toLocaleString()} ({pct}%)
                   </span>
                 </li>

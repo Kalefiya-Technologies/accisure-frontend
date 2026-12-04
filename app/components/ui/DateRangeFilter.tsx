@@ -156,11 +156,11 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
           onClick={openPopover}
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
-          className={`inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-500 bg-white px-3 py-1.5 text-left text-xs font-semibold text-slate-900 hover:bg-slate-50 ${focusRing}`}
+          className={`inline-flex min-h-9 items-center gap-2 rounded-md border border-navy/55 bg-card px-3 py-1.5 text-left text-xs font-semibold text-midnight hover:bg-page ${focusRing}`}
         >
-          <Calendar className="size-4 shrink-0 text-slate-600" />
+          <Calendar className="size-4 shrink-0 text-navy/70" />
           <span>{triggerLabel}</span>
-          <ChevronDown className="size-3.5 shrink-0 text-slate-600" />
+          <ChevronDown className="size-3.5 shrink-0 text-navy/70" />
         </button>
 
         {(value.from || value.to) && (
@@ -175,14 +175,14 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
               )
             }
             aria-label="Reset date filter"
-            className={`inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${focusRing}`}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist ${focusRing}`}
           >
             <X className="h-3.5 w-3.5" />
             Reset
           </button>
         )}
 
-        <span className="text-xs text-slate-600">
+        <span className="text-xs text-navy/70">
           Timezone: {value.timezone}
         </span>
       </div>
@@ -191,8 +191,8 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
         <div id={popoverId} className={`relative z-40 mt-2 w-full p-4 shadow-sm md:absolute md:left-0 md:w-[min(80vw,660px)] ${panel}`}>
           <div className="grid gap-4 md:grid-cols-12">
             {/* Left Sidebar: Predefined Ranges */}
-            <div className="space-y-1 border-b border-slate-300 pb-3 md:col-span-4 md:border-b-0 md:border-r md:pb-0 md:pr-3">
-              <p className="px-2 pb-1 text-xs font-semibold text-slate-700">
+            <div className="space-y-1 border-b border-border pb-3 md:col-span-4 md:border-b-0 md:border-r md:pb-0 md:pr-3">
+              <p className="px-2 pb-1 text-xs font-semibold text-navy">
                 Predefined Ranges
               </p>
               {DATE_PRESETS.map((preset) => {
@@ -205,8 +205,8 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
                     aria-pressed={active}
                     className={`w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${focusRing} ${
                       active
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-700 hover:bg-slate-100"
+                        ? "bg-primary text-white"
+                        : "text-navy hover:bg-mist"
                     }`}
                   >
                     {preset.label}
@@ -239,7 +239,7 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
               </div>
 
               {/* Calendar Grid */}
-              <div className="rounded-md border border-slate-300 bg-slate-50 p-3">
+              <div className="rounded-md border border-border bg-page p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <button
                     type="button"
@@ -252,11 +252,11 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
                         setCalMonth((m) => m - 1);
                       }
                     }}
-                    className={`rounded-md p-1.5 text-slate-700 hover:bg-slate-200 ${focusRing}`}
+                    className={`rounded-md p-1.5 text-navy hover:bg-mist ${focusRing}`}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="text-xs font-semibold text-slate-900">
+                  <span className="text-xs font-semibold text-midnight">
                     {monthLabel}
                   </span>
                   <button
@@ -270,13 +270,13 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
                         setCalMonth((m) => m + 1);
                       }
                     }}
-                    className={`rounded-md p-1.5 text-slate-700 hover:bg-slate-200 ${focusRing}`}
+                    className={`rounded-md p-1.5 text-navy hover:bg-mist ${focusRing}`}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-600">
+                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-navy/70">
                   {WEEKDAYS.map((wd) => (
                     <span key={wd} className="py-1">
                       {wd}
@@ -305,10 +305,10 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
                         onClick={() => handleDayClick(cell.iso)}
                         className={`h-7 rounded-md font-medium ${focusRing} ${
                           isEdge
-                            ? "bg-slate-900 text-white"
+                            ? "bg-primary text-white"
                             : inRange
-                            ? "bg-blue-100 text-blue-900"
-                            : "text-slate-900 hover:bg-slate-200"
+                            ? "bg-accent/15 text-navy"
+                            : "text-midnight hover:bg-mist"
                         }`}
                       >
                         {cell.day}
@@ -319,7 +319,7 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
               </div>
 
               {validationError && (
-                <p role="alert" className="text-xs font-medium text-red-700">
+                <p role="alert" className="text-xs font-medium text-error">
                   {validationError}
                 </p>
               )}
