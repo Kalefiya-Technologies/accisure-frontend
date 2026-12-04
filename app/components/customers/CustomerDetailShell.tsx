@@ -17,7 +17,7 @@ import {
 } from "@/app/components/ui";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { buildCustomerDetail } from "@/app/customers/customer-detail-core";
-import { todayDateOnly } from "@/app/lib/insurance-ops-core";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import type { CustomerVerificationStatus } from "@/app/lib/insurance-ops-types";
 
 function verificationTone(status: CustomerVerificationStatus): StatusTone {
@@ -46,7 +46,8 @@ export function CustomerDetailShell({
 }) {
   const router = useRouter();
   const { state, storageStatus, isHydrated, retryHydrate } = useInsuranceOps();
-  const detail = buildCustomerDetail(state, customerId, todayDateOnly());
+  const today = useTodayDateOnly();
+  const detail = buildCustomerDetail(state, customerId, today);
   const customer = detail?.customer;
   const name = customer
     ? customerName(

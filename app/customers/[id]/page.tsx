@@ -27,7 +27,7 @@ import {
   listCustomerActivity,
 } from "@/app/customers/customer-detail-core";
 import { formatDisplayDate } from "@/app/lib/date-utils";
-import { todayDateOnly } from "@/app/lib/insurance-ops-core";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 
 const COUNT_ITEMS = [
   { key: "vehicles", label: "Vehicles", route: "vehicles", icon: CarFront },
@@ -66,7 +66,8 @@ function CustomerOverviewContent() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const { state } = useInsuranceOps();
-  const detail = buildCustomerDetail(state, customerId, todayDateOnly());
+  const today = useTodayDateOnly();
+  const detail = buildCustomerDetail(state, customerId, today);
 
   if (!detail) {
     return (

@@ -26,9 +26,9 @@ import { formatDisplayDate } from "@/app/lib/date-utils";
 import {
   derivePolicyStatus,
   isPolicyEffective,
-  todayDateOnly,
 } from "@/app/lib/insurance-ops-core";
 import type { PremiumScheduleInput } from "@/app/lib/insurance-ops-types";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { premiumDetailHref } from "@/app/premiums/premium-list-core";
 import {
   canActivatePolicyStatus,
@@ -80,7 +80,7 @@ export function PolicyDetailContent() {
   } = useInsuranceOps();
   const { showToast } = useToast();
 
-  const today = todayDateOnly();
+  const today = useTodayDateOnly();
   const policy = state.policies.find((entry) => entry.id === policyId);
   const customer = state.customers.find(
     (entry) => entry.id === policy?.customerId
@@ -108,9 +108,10 @@ export function PolicyDetailContent() {
     totalPremium: "",
     currency: "USD",
     installmentCount: "1",
-    firstDueDate: today,
+    firstDueDate: "",
     periodLabel: "",
   });
+  const firstDueDate = schedule.firstDueDate || today;
   const [activateError, setActivateError] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
@@ -148,7 +149,7 @@ export function PolicyDetailContent() {
       setActivateError("Installment count must be a whole number of 1 or more.");
       return;
     }
-    if (!schedule.firstDueDate) {
+    if (!firstDueDate) {
       setActivateError("First due date is required.");
       return;
     }
@@ -161,7 +162,7 @@ export function PolicyDetailContent() {
       totalPremium,
       currency: schedule.currency,
       installmentCount,
-      firstDueDate: schedule.firstDueDate,
+      firstDueDate,
       periodLabel: schedule.periodLabel.trim(),
     };
 
@@ -481,7 +482,7 @@ export function PolicyDetailContent() {
                   <DatePicker
                     label="First due date"
                     required
-                    value={schedule.firstDueDate}
+                    value={firstDueDate}
                     onChange={(event) => {
                       setSchedule((current) => ({
                         ...current,

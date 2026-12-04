@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -10,6 +10,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -17,6 +18,7 @@ import {
 } from "@/app/components/ui";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   buildPremiumListRows,
   filterPremiumListRows,
@@ -38,9 +40,10 @@ const STATUS_OPTIONS = [
 
 const PAGE_SIZE = 8;
 
-export default function PremiumsPage() {
+function PremiumsPageContent() {
   const router = useRouter();
   const { state, isHydrated } = useInsuranceOps();
+  const today = useTodayDateOnly();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const [page, setPage] = useState(1);
@@ -48,7 +51,7 @@ export default function PremiumsPage() {
   const [sortDirection, setSortDirection] =
     useState<PremiumListSortDirection>("asc");
 
-  const rows = useMemo(() => buildPremiumListRows(state), [state]);
+  const rows = useMemo(() => buildPremiumListRows(state, today), [state, today]);
   const filteredRows = useMemo(
     () =>
       filterPremiumListRows(rows, {
@@ -280,5 +283,13 @@ export default function PremiumsPage() {
         </div>
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function PremiumsPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading premiums..." />}>
+      <PremiumsPageContent />
+    </Suspense>
   );
 }

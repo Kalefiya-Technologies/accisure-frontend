@@ -19,10 +19,8 @@ import {
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
-import {
-  sourceHasActivePolicies,
-  todayDateOnly,
-} from "@/app/lib/insurance-ops-core";
+import { sourceHasActivePolicies } from "@/app/lib/insurance-ops-core";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   customerDisplayName,
   isActivePolicyTransferError,
@@ -50,10 +48,12 @@ export function TransferVehicleContent() {
     ? sourceHasActivePolicies(state.policies, vehicle.id)
     : false;
 
+  const today = useTodayDateOnly();
   const [toCustomerId, setToCustomerId] = useState("");
-  const [transferDate, setTransferDate] = useState(todayDateOnly());
+  const [transferDate, setTransferDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const effectiveTransferDate = transferDate ?? today;
 
   const canTransfer =
     hasPermission("vehicle:edit") && hasPermission("vehicle:create");
@@ -81,7 +81,7 @@ export function TransferVehicleContent() {
       setError("Select a destination customer.");
       return;
     }
-    if (!transferDate) {
+    if (!effectiveTransferDate) {
       setError("Transfer date is required.");
       return;
     }
@@ -102,7 +102,7 @@ export function TransferVehicleContent() {
         permissions: effectivePermissions,
       },
       vehicle.id,
-      { toCustomerId, transferDate }
+      { toCustomerId, transferDate: effectiveTransferDate }
     );
 
     if (!result.ok) {
@@ -230,7 +230,7 @@ export function TransferVehicleContent() {
               <DatePicker
                 label="Transfer date"
                 required
-                value={transferDate}
+                value={effectiveTransferDate}
                 helperText="Prior ownership ends on this date; the new ownership starts the same day."
                 onChange={(event) => {
                   setTransferDate(event.target.value);
@@ -262,7 +262,7 @@ export function TransferVehicleContent() {
                 destinationCustomer
                   ? customerDisplayName(destinationCustomer)
                   : "the selected customer"
-              } on ${transferDate}. Historical policies stay with the prior ownership. Coverage does not transfer.`}
+              } on ${effectiveTransferDate}. Historical policies stay with the prior ownership. Coverage does not transfer.`}
               confirmLabel="Transfer ownership"
               intent="warning"
               onConfirm={handleConfirmTransfer}

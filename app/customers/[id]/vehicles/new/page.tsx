@@ -13,7 +13,7 @@ import {
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
-import { todayDateOnly } from "@/app/lib/insurance-ops-core";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   emptyVehicleFormValues,
   VehicleForm,
@@ -26,6 +26,7 @@ function NewCustomerVehicleContent() {
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
   const { state, isHydrated, createVehicle } = useInsuranceOps();
   const { showToast } = useToast();
+  const today = useTodayDateOnly();
   const customer = state.customers.find((entry) => entry.id === customerId);
   const cancelHref = `/customers/${customerId}/vehicles`;
 
@@ -65,7 +66,7 @@ function NewCustomerVehicleContent() {
             <VehicleForm
               mode="create"
               customerId={customer.id}
-              initialValues={emptyVehicleFormValues(todayDateOnly())}
+              initialValues={emptyVehicleFormValues(today)}
               cancelHref={cancelHref}
               canVerify={hasPermission("vehicle:verify")}
               submit={(payload: VehicleFormPayload) => {

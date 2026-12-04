@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -10,6 +10,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -18,6 +19,7 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   buildPolicyListRows,
   canEditPolicyStatus,
@@ -48,10 +50,11 @@ const PRODUCT_OPTIONS = [
 
 const PAGE_SIZE = 8;
 
-export default function PoliciesPage() {
+function PoliciesPageContent() {
   const router = useRouter();
   const { hasPermission } = useAuth();
   const { state, isHydrated } = useInsuranceOps();
+  const today = useTodayDateOnly();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const [productType, setProductType] = useState("All");
@@ -60,7 +63,7 @@ export default function PoliciesPage() {
   const [sortDirection, setSortDirection] =
     useState<PolicyListSortDirection>("asc");
 
-  const rows = useMemo(() => buildPolicyListRows(state), [state]);
+  const rows = useMemo(() => buildPolicyListRows(state, today), [state, today]);
   const filteredRows = useMemo(
     () =>
       filterPolicyListRows(rows, {
@@ -294,5 +297,13 @@ export default function PoliciesPage() {
         </div>
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function PoliciesPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading policies..." />}>
+      <PoliciesPageContent />
+    </Suspense>
   );
 }

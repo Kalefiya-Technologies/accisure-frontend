@@ -27,9 +27,9 @@ import {
   derivePremiumStatus,
   getPremiumAmountPaid,
   getPremiumBalanceRemaining,
-  todayDateOnly,
 } from "@/app/lib/insurance-ops-core";
 import type { PaymentTransaction } from "@/app/lib/insurance-ops-types";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   canCloseOpenPremium,
   canRecordPaymentAgainstStatus,
@@ -70,7 +70,7 @@ export function PremiumDetailContent() {
   } = useInsuranceOps();
   const { showToast } = useToast();
 
-  const today = todayDateOnly();
+  const today = useTodayDateOnly();
   const premium = state.premiums.find((entry) => entry.id === premiumId);
   const customer = state.customers.find(
     (entry) => entry.id === premium?.customerId

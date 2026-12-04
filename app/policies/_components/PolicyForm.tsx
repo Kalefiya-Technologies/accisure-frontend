@@ -11,10 +11,8 @@ import {
   TextArea,
   TextInput,
 } from "@/app/components/ui";
-import {
-  isActiveOwnership,
-  todayDateOnly,
-} from "@/app/lib/insurance-ops-core";
+import { isActiveOwnership } from "@/app/lib/insurance-ops-core";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import type {
   InsuranceCompany,
   InsuranceOpsState,
@@ -75,7 +73,7 @@ export function emptyPolicyFormValues(
     coverageDetails: "",
     sumInsured: "",
     deductible: "",
-    startDate: todayDateOnly(),
+    startDate: "",
     endDate: "",
     ...defaults,
   };
@@ -136,7 +134,6 @@ function toPayload(values: PolicyFormValues): PolicyFormPayload | string {
   if (!Number.isFinite(deductible) || deductible < 0) {
     return "Enter a valid deductible of zero or more.";
   }
-  if (!values.startDate) return "Start date is required.";
   if (!values.endDate) return "End date is required.";
   if (values.endDate < values.startDate) {
     return "End date must be on or after the start date.";
@@ -154,6 +151,16 @@ function toPayload(values: PolicyFormValues): PolicyFormPayload | string {
   };
 }
 
+function resolvePolicyFormValues(
+  values: PolicyFormValues,
+  today: string
+): PolicyFormValues {
+  return {
+    ...values,
+    startDate: values.startDate || today,
+  };
+}
+
 export function PolicyForm({
   mode,
   customerId,
@@ -166,10 +173,13 @@ export function PolicyForm({
   submit,
   onSuccess,
 }: PolicyFormProps) {
+  const today = useTodayDateOnly();
   const [values, setValues] = useState<PolicyFormValues>(
     initialValues ?? emptyPolicyFormValues()
   );
   const [error, setError] = useState<string | null>(null);
+  const startDate = values.startDate || today;
+  const asOfDate = startDate;
 
   const lockedVehicle = state.vehicles.find(
     (vehicle) => vehicle.id === values.vehicleId
@@ -180,7 +190,7 @@ export function PolicyForm({
       return activeVehicleOptions(
         state.vehicles,
         customerId,
-        values.startDate || todayDateOnly(),
+        asOfDate,
         lockedVehicle
       );
     }
@@ -188,12 +198,12 @@ export function PolicyForm({
     return listActiveOwnershipVehiclesForCustomer(
       state,
       customerId,
-      values.startDate || todayDateOnly()
+      asOfDate
     ).map((vehicle) => ({
       value: vehicle.id,
       label: `${vehicle.registrationNumber} · ${vehicle.make} ${vehicle.model} (${vehicle.id})`,
     }));
-  }, [mode, state, customerId, values.startDate, lockedVehicle]);
+  }, [mode, state, customerId, asOfDate, lockedVehicle]);
 
   const companyOptions = insuranceCompanies.map((company) => ({
     value: company.id,
@@ -210,7 +220,7 @@ export function PolicyForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const payload = toPayload(values);
+    const payload = toPayload(resolvePolicyFormValues(values, today));
     if (typeof payload === "string") {
       setError(payload);
       return;
@@ -358,7 +368,7 @@ export function PolicyForm({
           <DatePicker
             label="Start date"
             required
-            value={values.startDate}
+            value={startDate}
             onChange={(event) => setField("startDate", event.target.value)}
           />
           <DatePicker
