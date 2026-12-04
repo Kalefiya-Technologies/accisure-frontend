@@ -1,3 +1,4 @@
+import { samePhysicalIdentity } from "@/app/lib/insurance-ops-core";
 import type {
   Customer,
   InsuranceOpsState,
@@ -134,6 +135,23 @@ export function customerVehicleTransferHref(
 
 export function vehicleDetailHref(vehicleId: string): string {
   return `/vehicles/${vehicleId}`;
+}
+
+/** Other ownership records for the same physical vehicle (plate/VIN), newest first. */
+export function listRelatedOwnershipRecords(
+  state: InsuranceOpsState,
+  vehicle: Vehicle
+): Vehicle[] {
+  return state.vehicles
+    .filter(
+      (entry) =>
+        entry.id !== vehicle.id && samePhysicalIdentity(entry, vehicle)
+    )
+    .sort((a, b) =>
+      b.ownershipStartDate.localeCompare(a.ownershipStartDate, undefined, {
+        numeric: true,
+      })
+    );
 }
 
 export const ACTIVE_POLICY_TRANSFER_ERROR =

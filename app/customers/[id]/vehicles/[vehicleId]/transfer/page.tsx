@@ -179,31 +179,31 @@ export function TransferVehicleContent() {
             )}
 
             <section className={`${panel} space-y-3 p-5`}>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-midnight">
                 Current ownership
               </h2>
               <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
                     Vehicle ID
                   </dt>
-                  <dd className="mt-1 font-mono text-sm text-slate-900">
+                  <dd className="mt-1 font-mono text-xs font-semibold text-midnight">
                     {vehicle.id}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
                     Make / Model
                   </dt>
-                  <dd className="mt-1 text-sm text-slate-900">
+                  <dd className="mt-1 text-sm text-midnight">
                     {vehicleMakeModel(vehicle)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
                     Current owner
                   </dt>
-                  <dd className="mt-1 text-sm text-slate-900">
+                  <dd className="mt-1 text-sm text-midnight">
                     {customerDisplayName(sourceCustomer)}
                   </dd>
                 </div>
@@ -212,7 +212,7 @@ export function TransferVehicleContent() {
 
             <form
               onSubmit={handleSubmit}
-              className="space-y-5 rounded-lg border border-slate-300 bg-white p-5 shadow-sm sm:p-6"
+              className="space-y-5 rounded-lg border border-border bg-card p-5 sm:p-6"
             >
               <SelectDropdown
                 label="Destination customer"
@@ -238,7 +238,7 @@ export function TransferVehicleContent() {
                 }}
               />
 
-              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-5">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
                 <ActionButton
                   intent="cancel"
                   onClick={() => router.push(cancelHref)}

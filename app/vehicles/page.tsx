@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -15,6 +16,7 @@ import {
   SelectDropdown,
   StatusBadge,
 } from "@/app/components/ui";
+import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
@@ -43,6 +45,9 @@ const STATUS_OPTIONS = [
 ];
 
 const PAGE_SIZE = 8;
+
+/** Hide on tablet; identifier + actions stay visible. */
+const TABLET_HIDE = "hidden lg:table-cell";
 
 export default function VehiclesPage() {
   const router = useRouter();
@@ -80,7 +85,7 @@ export default function VehiclesPage() {
       sortable: true,
       sortValue: ({ vehicle }) => vehicle.id,
       render: ({ vehicle }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {vehicle.id}
         </span>
       ),
@@ -91,7 +96,7 @@ export default function VehiclesPage() {
       sortable: true,
       sortValue: ({ vehicle }) => vehicle.registrationNumber,
       render: ({ vehicle }) => (
-        <span className="font-semibold text-slate-900">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {vehicle.registrationNumber}
         </span>
       ),
@@ -100,29 +105,27 @@ export default function VehiclesPage() {
       key: "makeModel",
       header: "Make / Model",
       sortable: true,
+      className: TABLET_HIDE,
       sortValue: ({ vehicle }) => vehicleMakeModel(vehicle),
       render: ({ vehicle }) => (
-        <span className="text-sm">{vehicleMakeModel(vehicle)}</span>
-      ),
-    },
-    {
-      key: "year",
-      header: "Year",
-      sortable: true,
-      sortValue: ({ vehicle }) => vehicle.year,
-      render: ({ vehicle }) => (
-        <span className="font-mono text-sm">{vehicle.year}</span>
+        <span className="text-sm text-navy">{vehicleMakeModel(vehicle)}</span>
       ),
     },
     {
       key: "owner",
       header: "Owner",
       sortable: true,
+      className: TABLET_HIDE,
       sortValue: ({ ownerName }) => ownerName,
       render: ({ ownerName, vehicle }) => (
-        <div>
-          <p className="font-semibold text-slate-900">{ownerName}</p>
-          <p className="font-mono text-xs text-slate-600">{vehicle.customerId}</p>
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={`/customers/${vehicle.customerId}`}
+            className="font-semibold text-navy hover:text-primary"
+          >
+            {ownerName}
+          </Link>
+          <p className="font-mono text-xs text-navy/60">{vehicle.customerId}</p>
         </div>
       ),
     },
@@ -130,6 +133,7 @@ export default function VehiclesPage() {
       key: "verification",
       header: "Verification",
       sortable: true,
+      className: TABLET_HIDE,
       sortValue: ({ vehicle }) => vehicle.verificationStatus,
       render: ({ vehicle }) => (
         <StatusBadge status={vehicle.verificationStatus} />
@@ -139,6 +143,7 @@ export default function VehiclesPage() {
       key: "status",
       header: "Status",
       sortable: true,
+      className: TABLET_HIDE,
       sortValue: ({ vehicle }) => vehicle.status,
       render: ({ vehicle }) => (
         <StatusBadge status={vehicle.status} showDot />
@@ -149,9 +154,10 @@ export default function VehiclesPage() {
       header: "Policies",
       align: "right",
       sortable: true,
+      className: TABLET_HIDE,
       sortValue: ({ policyCount }) => policyCount,
       render: ({ policyCount }) => (
-        <span className="font-mono text-sm">{policyCount}</span>
+        <span className="font-mono text-xs text-navy">{policyCount}</span>
       ),
     },
     {
@@ -213,10 +219,10 @@ export default function VehiclesPage() {
 
           <section
             aria-label="Vehicle filters"
-            className="grid gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm md:grid-cols-12 md:items-end"
+            className={`grid gap-3 ${panel} p-4 md:grid-cols-12 md:items-end`}
           >
             <div className="md:col-span-6">
-              <label className="mb-1.5 block text-sm font-medium text-slate-900">
+              <label className="mb-1.5 block text-xs font-semibold text-navy">
                 Search vehicles
               </label>
               <SearchInput

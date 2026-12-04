@@ -6,6 +6,7 @@ import {
   filterVehicleListRows,
   isActivePolicyTransferError,
   listCustomerVehicles,
+  listRelatedOwnershipRecords,
   sortVehicleListRows,
 } from "./vehicle-list-core";
 
@@ -86,5 +87,30 @@ describe("vehicle list helpers", () => {
       true
     );
     expect(isActivePolicyTransferError("other")).toBe(false);
+  });
+
+  it("lists related ownership records for the same physical vehicle", () => {
+    const seed = createInsuranceOpsSeed();
+    const current = seed.vehicles[0];
+    const prior = {
+      ...current,
+      id: "vehicle-prior-001",
+      customerId: "customer-demo-002",
+      ownershipStartDate: "2024-01-01",
+      ownershipEndDate: "2025-06-01",
+      status: "Inactive" as const,
+    };
+    const unrelated = {
+      ...seed.vehicles[1],
+      id: "vehicle-other-001",
+    };
+    const state = {
+      ...seed,
+      vehicles: [current, prior, unrelated],
+    };
+
+    expect(
+      listRelatedOwnershipRecords(state, current).map((entry) => entry.id)
+    ).toEqual(["vehicle-prior-001"]);
   });
 });

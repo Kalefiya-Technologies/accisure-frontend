@@ -24,6 +24,8 @@ import {
   type VehicleListRow,
 } from "@/app/vehicles/vehicle-list-core";
 
+const TABLET_HIDE = "hidden lg:table-cell";
+
 export function CustomerVehiclesContent() {
   const { id: customerId } = useParams<{ id: string }>();
   const router = useRouter();
@@ -43,7 +45,7 @@ export function CustomerVehiclesContent() {
       key: "id",
       header: "Vehicle ID",
       render: ({ vehicle }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {vehicle.id}
         </span>
       ),
@@ -52,7 +54,7 @@ export function CustomerVehiclesContent() {
       key: "registration",
       header: "Registration",
       render: ({ vehicle }) => (
-        <span className="font-semibold text-slate-900">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {vehicle.registrationNumber}
         </span>
       ),
@@ -60,20 +62,23 @@ export function CustomerVehiclesContent() {
     {
       key: "makeModel",
       header: "Make / Model",
+      className: TABLET_HIDE,
       render: ({ vehicle }) => (
-        <span className="text-sm">{vehicleMakeModel(vehicle)}</span>
+        <span className="text-sm text-navy">{vehicleMakeModel(vehicle)}</span>
       ),
     },
     {
       key: "year",
       header: "Year",
+      className: TABLET_HIDE,
       render: ({ vehicle }) => (
-        <span className="font-mono text-sm">{vehicle.year}</span>
+        <span className="font-mono text-xs text-navy">{vehicle.year}</span>
       ),
     },
     {
       key: "verification",
       header: "Verification",
+      className: TABLET_HIDE,
       render: ({ vehicle }) => (
         <StatusBadge status={vehicle.verificationStatus} />
       ),
@@ -81,6 +86,7 @@ export function CustomerVehiclesContent() {
     {
       key: "status",
       header: "Status",
+      className: TABLET_HIDE,
       render: ({ vehicle }) => (
         <StatusBadge status={vehicle.status} showDot />
       ),
@@ -89,8 +95,9 @@ export function CustomerVehiclesContent() {
       key: "policies",
       header: "Policies",
       align: "right",
+      className: TABLET_HIDE,
       render: ({ policyCount }) => (
-        <span className="font-mono text-sm">{policyCount}</span>
+        <span className="font-mono text-xs text-navy">{policyCount}</span>
       ),
     },
     {
@@ -143,11 +150,11 @@ export function CustomerVehiclesContent() {
           <div>
             <h2
               id="vehicles-heading"
-              className="text-lg font-semibold text-slate-900"
+              className="text-base font-semibold text-midnight"
             >
               Vehicles
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-navy/65">
               Ownership records linked to this customer. Transfer ends the
               current ownership and creates a new record for the destination
               customer.

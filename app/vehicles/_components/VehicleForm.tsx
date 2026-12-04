@@ -182,7 +182,7 @@ export function VehicleForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-lg border border-slate-300 bg-white p-5 shadow-sm sm:p-6"
+      className="space-y-6 rounded-lg border border-border bg-card p-5 sm:p-6"
     >
       {error && (
         <AlertBanner
@@ -212,10 +212,10 @@ export function VehicleForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-midnight">
             Vehicle identity
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-navy/65">
             Registration number is required. VIN is optional; blank VIN values
             are excluded from uniqueness checks.
           </p>
@@ -255,9 +255,9 @@ export function VehicleForm({
         </div>
       </section>
 
-      <section className="space-y-4 border-t border-slate-200 pt-5">
+      <section className="space-y-4 border-t border-border pt-5">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-midnight">
             Make and model
           </h2>
         </div>
@@ -291,12 +291,12 @@ export function VehicleForm({
       </section>
 
       {mode === "edit" && (
-        <section className="space-y-4 border-t border-slate-200 pt-5">
+        <section className="space-y-4 border-t border-border pt-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-midnight">
               Status controls
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-navy/65">
               Vehicle status and ownership verification are independent.
               Verification changes require the vehicle verify permission.
             </p>
@@ -337,7 +337,7 @@ export function VehicleForm({
         </section>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-5">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
         <Link href={cancelHref}>
           <ActionButton intent="cancel" />
         </Link>
