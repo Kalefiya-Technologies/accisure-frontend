@@ -149,6 +149,7 @@ export function CustomerForm({
     setError(null);
     setDuplicates([]);
     setConfirmOpen(false);
+    setPendingPayload(null);
   }
 
   function handleResult(
@@ -164,7 +165,6 @@ export function CustomerForm({
     if (result.duplicates?.length) {
       setDuplicates(result.duplicates);
       setPendingPayload(payload);
-      setConfirmOpen(true);
     }
   }
 
@@ -207,7 +207,7 @@ export function CustomerForm({
               }
               message={
                 duplicates.length > 0
-                  ? "Review every matching customer before choosing Create anyway or Save anyway."
+                  ? "Open each matching customer below before deciding whether to continue."
                   : error
               }
             />
@@ -229,6 +229,16 @@ export function CustomerForm({
                     </li>
                   ))}
                 </ul>
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="warning"
+                    size="sm"
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    Continue to confirmation
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -390,9 +400,11 @@ export function CustomerForm({
             ? "Create this customer anyway?"
             : "Save this customer anyway?"
         }
-        description={`You reviewed ${duplicates.length} potential duplicate ${
+        description={`${duplicates.length} potential duplicate ${
           duplicates.length === 1 ? "record" : "records"
-        }. Continuing will record the reviewed customer IDs in the activity history.`}
+        } ${
+          duplicates.length === 1 ? "is" : "are"
+        } listed above. Confirm that you want to continue and record those customer IDs in the activity history.`}
         confirmLabel={mode === "create" ? "Create anyway" : "Save anyway"}
         intent="warning"
         onConfirm={handleDuplicateConfirmation}

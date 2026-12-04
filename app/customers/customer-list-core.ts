@@ -20,6 +20,8 @@ export interface CustomerListFilters {
   city: string;
 }
 
+export type CustomerListSortDirection = "asc" | "desc";
+
 export function buildCustomerListRows(
   state: InsuranceOpsState
 ): CustomerListRow[] {
@@ -69,4 +71,24 @@ export function filterCustomerListRows(
       (filters.city === "All" || customer.city === filters.city)
     );
   });
+}
+
+export function sortCustomerListRows(
+  rows: CustomerListRow[],
+  sortValue?: (row: CustomerListRow) => string | number,
+  direction: CustomerListSortDirection = "asc"
+): CustomerListRow[] {
+  if (!sortValue) return rows;
+
+  return [...rows].sort((a, b) => {
+    const aValue = sortValue(a);
+    const bValue = sortValue(b);
+    if (aValue < bValue) return direction === "asc" ? -1 : 1;
+    if (aValue > bValue) return direction === "asc" ? 1 : -1;
+    return 0;
+  });
+}
+
+export function customerVerificationHref(customerId: string): string {
+  return `/customers/${customerId}/verification`;
 }

@@ -20,6 +20,10 @@ export interface DataTableProps<T> {
   data: T[];
   columns: DataTableColumn<T>[];
   keyExtractor: (row: T) => string;
+  sortKey?: string | null;
+  sortDirection?: "asc" | "desc";
+  manualSorting?: boolean;
+  onSortChange?: (key: string, direction: "asc" | "desc") => void;
   loading?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -34,6 +38,10 @@ export function DataTable<T>({
   data,
   columns,
   keyExtractor,
+  sortKey: controlledSortKey,
+  sortDirection: controlledSortDirection,
+  manualSorting = false,
+  onSortChange,
   loading = false,
   emptyTitle = "No records found",
   emptyDescription = "Try adjusting your search or filter criteria.",
@@ -42,32 +50,39 @@ export function DataTable<T>({
   selectedKey,
   className = "",
 }: DataTableProps<T>) {
-  const [sortKey, setSortKey] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [internalSortKey, setInternalSortKey] = useState<string | null>(null);
+  const [internalSortDirection, setInternalSortDirection] =
+    useState<"asc" | "desc">("asc");
+  const sortKey =
+    controlledSortKey !== undefined ? controlledSortKey : internalSortKey;
+  const sortDirection =
+    controlledSortDirection ?? internalSortDirection;
 
   function handleSort(col: DataTableColumn<T>) {
     if (!col.sortable) return;
-    if (sortKey === col.key) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(col.key);
-      setSortDir("asc");
+    const nextDirection =
+      sortKey === col.key && sortDirection === "asc" ? "desc" : "asc";
+
+    if (controlledSortKey === undefined) {
+      setInternalSortKey(col.key);
+      setInternalSortDirection(nextDirection);
     }
+    onSortChange?.(col.key, nextDirection);
   }
 
   const sortedData = useMemo(() => {
-    if (!sortKey) return data;
+    if (manualSorting || !sortKey) return data;
     const col = columns.find((c) => c.key === sortKey);
     if (!col?.sortValue) return data;
     const getter = col.sortValue;
     return [...data].sort((a, b) => {
       const av = getter(a);
       const bv = getter(b);
-      if (av < bv) return sortDir === "asc" ? -1 : 1;
-      if (av > bv) return sortDir === "asc" ? 1 : -1;
+      if (av < bv) return sortDirection === "asc" ? -1 : 1;
+      if (av > bv) return sortDirection === "asc" ? 1 : -1;
       return 0;
     });
-  }, [data, columns, sortKey, sortDir]);
+  }, [data, columns, manualSorting, sortKey, sortDirection]);
 
   if (loading) {
     return (
@@ -116,7 +131,7 @@ export function DataTable<T>({
                   <th
                     key={col.key}
                     scope="col"
-                    aria-sort={isSorted ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
+                    aria-sort={isSorted ? (sortDirection === "asc" ? "ascending" : "descending") : undefined}
                     className={`whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700 ${alignClass} ${
                       col.className ?? ""
                     }`}
@@ -129,7 +144,7 @@ export function DataTable<T>({
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
-                          sortDir === "asc" ? (
+                          sortDirection === "asc" ? (
                             <ArrowUp className="h-3.5 w-3.5 text-blue-700" />
                           ) : (
                             <ArrowDown className="h-3.5 w-3.5 text-blue-700" />

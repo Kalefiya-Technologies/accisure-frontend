@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
 import {
   buildCustomerListRows,
+  customerVerificationHref,
   filterCustomerListRows,
+  sortCustomerListRows,
 } from "./customer-list-core";
 
 describe("customer list helpers", () => {
@@ -39,5 +41,39 @@ describe("customer list helpers", () => {
         city: "All",
       })
     ).toEqual([]);
+  });
+
+  it("builds the dedicated customer verification route", () => {
+    expect(customerVerificationHref("customer-demo-002")).toBe(
+      "/customers/customer-demo-002/verification"
+    );
+  });
+
+  it("sorts the complete filtered result before a page is sliced", () => {
+    const rows = buildCustomerListRows(createInsuranceOpsSeed());
+    const expandedRows = Array.from({ length: 10 }, (_, index) => ({
+      ...rows[index % rows.length],
+      customer: {
+        ...rows[index % rows.length].customer,
+        id: `customer-${String(10 - index).padStart(2, "0")}`,
+      },
+    }));
+
+    const firstPage = sortCustomerListRows(
+      expandedRows,
+      (row) => row.customer.id,
+      "asc"
+    ).slice(0, 8);
+
+    expect(firstPage.map((row) => row.customer.id)).toEqual([
+      "customer-01",
+      "customer-02",
+      "customer-03",
+      "customer-04",
+      "customer-05",
+      "customer-06",
+      "customer-07",
+      "customer-08",
+    ]);
   });
 });

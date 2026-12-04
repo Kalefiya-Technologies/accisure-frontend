@@ -20,8 +20,11 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   buildCustomerListRows,
+  customerVerificationHref,
   CustomerListRow,
+  CustomerListSortDirection,
   filterCustomerListRows,
+  sortCustomerListRows,
 } from "./customer-list-core";
 
 const ALL_OPTION = [{ value: "All", label: "All" }];
@@ -51,6 +54,9 @@ export default function CustomersPage() {
   const [region, setRegion] = useState("All");
   const [city, setCity] = useState("All");
   const [page, setPage] = useState(1);
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDirection, setSortDirection] =
+    useState<CustomerListSortDirection>("asc");
 
   const rows = useMemo(() => buildCustomerListRows(state), [state]);
   const filteredRows = useMemo(
@@ -64,11 +70,6 @@ export default function CustomersPage() {
       }),
     [rows, query, verificationStatus, accountStatus, region, city]
   );
-  const pagedRows = filteredRows.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE
-  );
-
   const regionOptions = useMemo(
     () => [
       ...ALL_OPTION.map((option) => ({
@@ -217,7 +218,7 @@ export default function CustomersPage() {
               intent="approve"
               size="xs"
               onClick={() =>
-                router.push(`/customers/${customer.id}?tab=verification`)
+                router.push(customerVerificationHref(customer.id))
               }
             >
               Verify
@@ -227,6 +228,16 @@ export default function CustomersPage() {
       ),
     },
   ];
+  const selectedSortColumn = columns.find((column) => column.key === sortKey);
+  const sortedRows = sortCustomerListRows(
+    filteredRows,
+    selectedSortColumn?.sortValue,
+    sortDirection
+  );
+  const pagedRows = sortedRows.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE
+  );
 
   return (
     <RoleGuard requiredPermission="customer:view">
@@ -334,6 +345,14 @@ export default function CustomersPage() {
             data={pagedRows}
             columns={columns}
             keyExtractor={({ customer }) => customer.id}
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            manualSorting
+            onSortChange={(key, direction) => {
+              setSortKey(key);
+              setSortDirection(direction);
+              resetPage();
+            }}
             loading={!isHydrated}
             onRowClick={({ customer }) =>
               router.push(`/customers/${customer.id}`)
