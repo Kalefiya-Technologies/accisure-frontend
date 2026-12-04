@@ -1,51 +1,36 @@
-# Task 4 Report: Neutral UI Kit
+# Task 4 Report: Domain Mutations
+Status: Complete — all requested pure, permission-gated reducers and read normalization implemented.
+Commit: `2d7e246 Add permission-gated InsuranceOps mutation reducers.`
+RED: focused suite produced 13 expected missing-reducer failures; 24 existing tests passed.
+GREEN: focused suite passed 37/37; full suite passed 96/96 across 6 files.
+Checks: targeted ESLint, `npx tsc --noEmit`, and `git diff --check` passed.
+Coverage: customer, vehicle transfer, policy activation/cancellation, premiums/payments, deletion, and portal-link gates.
+Self-review: all 23 requested exports present; failed operations preserve prior state and premiums.
+Concerns: Vitest retains the pre-existing Vite native config-loader warning.
+Workspace: unrelated modified task-3 report and untracked `test-results/` were left untouched.
+Report: `.superpowers/sdd/task-4-report.md`
 
-## Changes
+## Important Review Findings Fix
 
-- Restyled the shared components with solid neutral surfaces, visible borders, consistent spacing, and keyboard focus outlines. Semantic colors distinguish feedback and critical actions.
-- Preserved the `app/components/ui/index.ts` exports and existing prop contracts, including all eight `ActionButton` presets and `ToastProvider`/`useToast`. No AppShell, auth-page, or dashboard-page source files changed.
-- Kept password visibility switching and attached field help and validation messages to the corresponding controls.
-- Added `delete` and `approve` confirmation intents while supporting all existing intents; the dialog gives initial focus to Cancel and restores focus on close.
-- Kept tables and pagination scrollable at narrow widths without changing sorting, selection, or paging callbacks.
+- Restricted policy cancellation to Draft, Pending, or Active; Expired and all other statuses are rejected.
+- Required duplicate acknowledgements to contain the exact non-empty set of detected customer ids for both create and update.
+- Restricted review submission to Unverified or More info requested customers.
+- Rejected schedules that round below one minor unit or create zero-value installments, and payments that round below one minor unit.
+- Added focused regression tests for all four fixes; retained the existing `vehicle:edit` plus `vehicle:create` transfer gate unchanged.
+- RED: 9 focused failures reproduced the findings. GREEN: 52/52 focused tests passed.
+- Additional checks: changed-file ESLint, `npx tsc --noEmit`, and `git diff --check` passed.
 
-## Verification
+### Required command output
 
-- Focused UI suite: 4 expected failures before implementation, then 13 passing cases.
-- `npm test`: 52 tests passed across 4 files.
-- `npm run lint`: passed with no diagnostics.
-- `npm run build`: passed; TypeScript checked and 37 static pages generated.
-- `git diff --cached --check`: passed.
+```text
+> accisure-frontend@0.1.0 test
+> vitest run app/lib/insurance-ops-core.test.ts
 
-## Commit
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`.
 
-`Rewrite shared UI kit for neutral operational foundation.`
+ RUN  v4.1.12 D:/AcciSure/accisure-frontend
 
-## Notes
-
-- The tests verify rendered markup and accessible names. Browser interaction and viewport checks were not run.
-- Vitest still emits the pre-existing Vite config loader compatibility notice.
-- The pre-existing untracked `test-results/` directory was left untouched.
-
-## Review Findings Resolution
-
-- Changed enabled form-control borders from `border-slate-400` to `border-slate-500` for at least 3:1 contrast against white.
-- Restored the exported `ConfirmIntent` union to `danger | warning | primary | success`; only `ConfirmDialogProps.intent` additionally accepts `delete | approve`.
-- Added regression coverage for the enabled border and the exhaustive legacy `Record<ConfirmIntent, string>` consumer contract.
-- `npm test`: 54 tests passed across 4 files.
-- `npm run lint`: passed with no diagnostics.
-- `npm run build`: passed; TypeScript checked and 37 static pages generated.
-
-## Remaining Important Finding Resolution
-
-- Changed the enabled `FileUpload` drop-zone border from `border-slate-400` to `border-slate-500` for at least 3:1 contrast on its light background.
-- `npm test`: 54 tests passed across 4 files.
-- `npm run lint`: passed with no diagnostics.
-- `npm run build`: passed; TypeScript checked and 37 static pages generated.
-
-## Date Range Filter Finding Resolution
-
-- Changed the enabled `DateRangeFilter` trigger border from `border-slate-400` to `border-slate-500` for at least 3:1 contrast against white.
-- Added UI-kit regression coverage for the date range trigger border.
-- `npm test`: 55 tests passed across 4 files.
-- `npm run lint`: passed with no diagnostics.
-- `npm run build`: passed; TypeScript checked and 37 static pages generated.
+ Test Files  1 passed (1)
+      Tests  52 passed (52)
+   Duration  1.39s (transform 339ms, setup 0ms, import 467ms, tests 108ms, environment 1ms)
+```

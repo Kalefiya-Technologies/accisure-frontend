@@ -633,8 +633,76 @@ describe("permission-gated domain mutations", () => {
     );
   });
 
+  it("requires acknowledged duplicate ids to exactly match detected customers", () => {
+    const samePhone = {
+      ...nextOwner,
+      phone: "0911000001",
+    };
+    const state = { ...emptyState(), customers: [owner, samePhone] };
+    const payload = {
+      firstName: "Duplicate",
+      lastName: "Customer",
+      email: "ada@example.com",
+      phone: "0911000001",
+      address: "Two Street",
+      region: "Addis Ababa",
+      city: "Addis Ababa",
+      identificationType: "National ID" as const,
+      identificationNumber: "ID-NEW",
+    };
+
+    for (const reviewedDuplicateIds of [
+      undefined,
+      [],
+      ["c1"],
+      ["unrelated"],
+      ["c1", "c2", "unrelated"],
+    ]) {
+      const result = createCustomer(state, actor, payload, {
+        acknowledgeDuplicates: true,
+        reviewedDuplicateIds,
+      });
+      expect(result.result.ok).toBe(false);
+      expect(result.state).toBe(state);
+    }
+
+    const accepted = createCustomer(state, actor, payload, {
+      acknowledgeDuplicates: true,
+      reviewedDuplicateIds: ["c2", "c1"],
+    });
+    expect(accepted.result.ok).toBe(true);
+    expect(
+      accepted.state.activityEvents.at(-1)?.meta?.reviewedDuplicateIds
+    ).toBe("c2,c1");
+  });
+
+  it("applies duplicate acknowledgement validation to customer updates", () => {
+    const state = { ...emptyState(), customers: [owner, nextOwner] };
+    const rejected = updateCustomer(
+      state,
+      actor,
+      "c2",
+      { email: owner.email },
+      { acknowledgeDuplicates: true, reviewedDuplicateIds: ["unrelated"] }
+    );
+    expect(rejected.result.ok).toBe(false);
+    expect(rejected.state).toBe(state);
+
+    const accepted = updateCustomer(
+      state,
+      actor,
+      "c2",
+      { email: owner.email },
+      { acknowledgeDuplicates: true, reviewedDuplicateIds: ["c1"] }
+    );
+    expect(accepted.result.ok).toBe(true);
+  });
+
   it("supports customer edit, status, verification, portal, and document flows", () => {
-    let state = { ...emptyState(), customers: [owner] };
+    let state: InsuranceOpsState = {
+      ...emptyState(),
+      customers: [{ ...owner, verificationStatus: "Unverified" as const }],
+    };
 
     state = updateCustomer(state, actor, "c1", {
       city: "Bahir Dar",
@@ -680,6 +748,34 @@ describe("permission-gated domain mutations", () => {
       }).result.ok
     ).toBe(false);
   });
+
+  it.each(["Unverified", "More info requested"] as const)(
+    "submits a customer for review from %s",
+    (verificationStatus) => {
+      const state = {
+        ...emptyState(),
+        customers: [{ ...owner, verificationStatus }],
+      };
+      const submitted = submitCustomerForReview(state, actor, "c1");
+      expect(submitted.result.ok).toBe(true);
+      expect(submitted.state.customers[0].verificationStatus).toBe(
+        "Pending review"
+      );
+    }
+  );
+
+  it.each(["Verified", "Rejected", "Pending review"] as const)(
+    "rejects review submission from %s",
+    (verificationStatus) => {
+      const state = {
+        ...emptyState(),
+        customers: [{ ...owner, verificationStatus }],
+      };
+      const submitted = submitCustomerForReview(state, actor, "c1");
+      expect(submitted.result.ok).toBe(false);
+      expect(submitted.state).toBe(state);
+    }
+  );
 
   it("supports vehicle creation, edits, and gated statuses", () => {
     let state = { ...emptyState(), customers: [owner] };
@@ -828,6 +924,31 @@ describe("permission-gated domain mutations", () => {
     expect(activated.state.premiums).toHaveLength(3);
   });
 
+  it.each([
+    { totalPremium: 0.004, installmentCount: 1 },
+    { totalPremium: 0.02, installmentCount: 3 },
+  ])(
+    "rejects a schedule that rounds below one minor unit per installment: %o",
+    ({ totalPremium, installmentCount }) => {
+      const state = {
+        ...emptyState(),
+        customers: [owner],
+        vehicles: [ownedVehicle],
+        policies: [draftPolicy],
+      };
+      const activated = activatePolicy(state, actor, "p1", {
+        totalPremium,
+        currency: "ETB",
+        installmentCount,
+        firstDueDate: "2026-11-01",
+        periodLabel: "Installment",
+      });
+      expect(activated.result.ok).toBe(false);
+      expect(activated.state).toBe(state);
+      expect(activated.state.premiums).toEqual([]);
+    }
+  );
+
   it("blocks activation for an overlapping Active policy on the same physical vehicle", () => {
     const priorOwnership = {
       ...ownedVehicle,
@@ -870,6 +991,32 @@ describe("permission-gated domain mutations", () => {
       "Cancelled"
     );
   });
+
+  it.each(["Draft", "Pending", "Active"] as const)(
+    "allows cancellation from %s",
+    (status) => {
+      const state = {
+        ...emptyState(),
+        policies: [{ ...policy, status }],
+      };
+      const cancelled = cancelPolicy(state, actor, "p1");
+      expect(cancelled.result.ok).toBe(true);
+      expect(cancelled.state.policies[0].status).toBe("Cancelled");
+    }
+  );
+
+  it.each(["Expired", "Cancelled"] as const)(
+    "rejects cancellation from %s",
+    (status) => {
+      const state = {
+        ...emptyState(),
+        policies: [{ ...policy, status }],
+      };
+      const cancelled = cancelPolicy(state, actor, "p1");
+      expect(cancelled.result.ok).toBe(false);
+      expect(cancelled.state).toBe(state);
+    }
+  );
 
   it("rejects manual invoices for non-Active policies", () => {
     const state = { ...emptyState(), policies: [draftPolicy] };
@@ -917,6 +1064,22 @@ describe("permission-gated domain mutations", () => {
       paidDate: "2026-01-03",
     });
     expect(full.state.paymentTransactions).toHaveLength(2);
+  });
+
+  it("rejects payments that round below one minor unit", () => {
+    const state = {
+      ...emptyState(),
+      policies: [policy],
+      premiums: [premium],
+    };
+    const payment = recordPremiumPayment(state, actor, "pr1", {
+      amount: 0.004,
+      paidDate: "2026-01-02",
+      paymentReference: "PAY-TINY",
+    });
+    expect(payment.result.ok).toBe(false);
+    expect(payment.state).toBe(state);
+    expect(payment.state.paymentTransactions).toEqual([]);
   });
 
   it("waives and cancels open premiums", () => {

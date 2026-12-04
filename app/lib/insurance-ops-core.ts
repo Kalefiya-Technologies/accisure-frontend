@@ -323,6 +323,22 @@ type DuplicateReview = {
   reviewedDuplicateIds?: string[];
 };
 
+function reviewedDuplicateIdsMatch(
+  duplicates: Customer[],
+  reviewedDuplicateIds: string[] | undefined
+): boolean {
+  if (!reviewedDuplicateIds || reviewedDuplicateIds.length === 0) {
+    return false;
+  }
+  const detectedIds = new Set(duplicates.map((duplicate) => duplicate.id));
+  const reviewedIds = new Set(reviewedDuplicateIds);
+  return (
+    detectedIds.size > 0 &&
+    detectedIds.size === reviewedIds.size &&
+    [...detectedIds].every((id) => reviewedIds.has(id))
+  );
+}
+
 type VehicleCreateInput = Omit<
   Vehicle,
   | "id"
@@ -450,6 +466,19 @@ export function createCustomer(
       },
     };
   }
+  if (
+    review.acknowledgeDuplicates &&
+    !reviewedDuplicateIdsMatch(duplicates, review.reviewedDuplicateIds)
+  ) {
+    return {
+      state,
+      result: {
+        ok: false,
+        error: "Reviewed duplicate ids must exactly match detected duplicates",
+        duplicates,
+      },
+    };
+  }
 
   const timestamp = nowIso();
   const customer: Customer = {
@@ -460,8 +489,7 @@ export function createCustomer(
     createdAt: timestamp,
     updatedAt: timestamp,
   };
-  const reviewedIds =
-    review.reviewedDuplicateIds ?? duplicates.map((duplicate) => duplicate.id);
+  const reviewedIds = review.reviewedDuplicateIds ?? [];
   const meta =
     duplicates.length > 0
       ? { reviewedDuplicateIds: reviewedIds.join(",") }
@@ -509,6 +537,19 @@ export function updateCustomer(
       },
     };
   }
+  if (
+    review.acknowledgeDuplicates &&
+    !reviewedDuplicateIdsMatch(duplicates, review.reviewedDuplicateIds)
+  ) {
+    return {
+      state,
+      result: {
+        ok: false,
+        error: "Reviewed duplicate ids must exactly match detected duplicates",
+        duplicates,
+      },
+    };
+  }
 
   const updated: Customer = {
     ...customer,
@@ -518,8 +559,7 @@ export function updateCustomer(
     identificationNumber: candidate.identificationNumber,
     updatedAt: nowIso(),
   };
-  const reviewedIds =
-    review.reviewedDuplicateIds ?? duplicates.map((duplicate) => duplicate.id);
+  const reviewedIds = review.reviewedDuplicateIds ?? [];
   const next = withActivity(
     {
       ...state,
@@ -587,6 +627,15 @@ export function submitCustomerForReview(
   }
   const customer = state.customers.find((entry) => entry.id === customerId);
   if (!customer) return failed(state, "Customer not found");
+  if (
+    customer.verificationStatus !== "Unverified" &&
+    customer.verificationStatus !== "More info requested"
+  ) {
+    return failed(
+      state,
+      "Only Unverified or More info requested customers can be submitted"
+    );
+  }
 
   const next = withActivity(
     {
@@ -1190,11 +1239,13 @@ export function updatePolicy(
 }
 
 function validSchedule(schedule: PremiumScheduleInput): boolean {
+  const totalMinor = Math.round(schedule.totalPremium * 100);
   return (
     Number.isFinite(schedule.totalPremium) &&
     schedule.totalPremium > 0 &&
     Number.isInteger(schedule.installmentCount) &&
     schedule.installmentCount >= 1 &&
+    totalMinor >= schedule.installmentCount &&
     schedule.currency.trim().length > 0 &&
     schedule.firstDueDate.length > 0 &&
     schedule.periodLabel.trim().length > 0
@@ -1297,8 +1348,15 @@ export function cancelPolicy(
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
   if (!current) return failed(state, "Policy not found");
-  if (current.status === "Cancelled") {
-    return failed(state, "Policy is already Cancelled");
+  if (
+    current.status !== "Draft" &&
+    current.status !== "Pending" &&
+    current.status !== "Active"
+  ) {
+    return failed(
+      state,
+      "Only Draft, Pending, or Active policies can be cancelled"
+    );
   }
 
   const next = withActivity(
@@ -1379,14 +1437,17 @@ export function recordPremiumPayment(
   ) {
     return failed(state, `Cannot pay a ${premium.status} premium`);
   }
-  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+  if (!Number.isFinite(input.amount)) {
     return failed(state, "Payment amount must be greater than zero");
+  }
+  const amountMinor = Math.round(input.amount * 100);
+  if (amountMinor < 1) {
+    return failed(state, "Payment amount must be at least one minor unit");
   }
   const remaining = getPremiumBalanceRemaining(
     premium,
     state.paymentTransactions
   );
-  const amountMinor = Math.round(input.amount * 100);
   const remainingMinor = Math.round(remaining * 100);
   if (amountMinor > remainingMinor) {
     return failed(state, "Payment exceeds remaining balance");
