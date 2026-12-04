@@ -86,9 +86,6 @@ export function hasActiveOwnerConflict(
   excludeVehicleId?: string,
   asOfDate: string = todayDateOnly()
 ): boolean {
-  const registrationNumber = normalizePlate(identity.registrationNumber);
-  const vin = normalizeVin(identity.vin);
-
   return vehicles.some((vehicle) => {
     if (
       vehicle.id === excludeVehicleId ||
@@ -97,15 +94,25 @@ export function hasActiveOwnerConflict(
       return false;
     }
 
-    const plateMatches =
-      registrationNumber !== "" &&
-      normalizePlate(vehicle.registrationNumber) === registrationNumber;
-    const vinMatches = vin !== undefined && normalizeVin(vehicle.vin) === vin;
-
-    return plateMatches || vinMatches;
+    return samePhysicalIdentity(vehicle, identity);
   });
 }
 
+export function samePhysicalIdentity(
+  a: VehicleIdentity,
+  b: VehicleIdentity
+): boolean {
+  const aVin = normalizeVin(a.vin);
+  const bVin = normalizeVin(b.vin);
+
+  return (
+    normalizePlate(a.registrationNumber) ===
+      normalizePlate(b.registrationNumber) ||
+    (aVin !== undefined && bVin !== undefined && aVin === bVin)
+  );
+}
+
+// Use samePhysicalIdentity for equality; this key is display/listing metadata only.
 export function physicalIdentityKey(vehicle: VehicleIdentity): string {
   const plate = normalizePlate(vehicle.registrationNumber);
   const vin = normalizeVin(vehicle.vin);

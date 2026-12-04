@@ -5,6 +5,7 @@ import {
   hasActiveOwnerConflict,
   isActiveOwnership,
   normalizeVin,
+  samePhysicalIdentity,
 } from "./insurance-ops-core";
 import type { Customer, Vehicle } from "./insurance-ops-types";
 
@@ -111,6 +112,91 @@ describe("hasActiveOwnerConflict", () => {
     ).toBe(true);
     expect(normalizeVin(undefined)).toBeUndefined();
     expect(normalizeVin("  ")).toBeUndefined();
+  });
+
+  it("does not conflict on blank VINs when plates differ", () => {
+    const vehicles: Vehicle[] = [
+      {
+        id: "v1",
+        customerId: "c1",
+        registrationNumber: "AA-1",
+        vin: "  ",
+        make: "T",
+        model: "C",
+        year: 2020,
+        color: "W",
+        vehicleType: "Private",
+        ownershipStartDate: "2026-01-01",
+        verificationStatus: "Verified",
+        status: "Active",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ];
+
+    expect(
+      hasActiveOwnerConflict(vehicles, {
+        registrationNumber: "BB-2",
+        vin: "",
+      })
+    ).toBe(false);
+  });
+
+  it("conflicts on a nonblank VIN when plates differ", () => {
+    const vehicles: Vehicle[] = [
+      {
+        id: "v1",
+        customerId: "c1",
+        registrationNumber: "AA-1",
+        vin: "vin-123",
+        make: "T",
+        model: "C",
+        year: 2020,
+        color: "W",
+        vehicleType: "Private",
+        ownershipStartDate: "2026-01-01",
+        verificationStatus: "Verified",
+        status: "Active",
+        createdAt: "",
+        updatedAt: "",
+      },
+    ];
+
+    expect(
+      hasActiveOwnerConflict(vehicles, {
+        registrationNumber: "BB-2",
+        vin: " VIN-123 ",
+      })
+    ).toBe(true);
+  });
+});
+
+describe("samePhysicalIdentity", () => {
+  it("matches normalized plates even when VINs differ", () => {
+    expect(
+      samePhysicalIdentity(
+        { registrationNumber: " aa-1 ", vin: "VIN-1" },
+        { registrationNumber: "AA-1", vin: "VIN-2" }
+      )
+    ).toBe(true);
+  });
+
+  it("matches nonblank normalized VINs even when plates differ", () => {
+    expect(
+      samePhysicalIdentity(
+        { registrationNumber: "AA-1", vin: " vin-1 " },
+        { registrationNumber: "BB-2", vin: "VIN-1" }
+      )
+    ).toBe(true);
+  });
+
+  it("does not match blank VINs when plates differ", () => {
+    expect(
+      samePhysicalIdentity(
+        { registrationNumber: "AA-1", vin: " " },
+        { registrationNumber: "BB-2" }
+      )
+    ).toBe(false);
   });
 });
 
