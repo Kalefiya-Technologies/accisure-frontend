@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -20,6 +21,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
+import { vehicleDetailHref } from "@/app/vehicles/vehicle-list-core";
 import {
   buildPolicyListRows,
   canEditPolicyStatus,
@@ -87,7 +89,7 @@ function PoliciesPageContent() {
       sortable: true,
       sortValue: ({ policy }) => policy.policyNumber,
       render: ({ policy }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
+        <span className="font-mono text-xs font-semibold text-primary">
           {policy.policyNumber}
         </span>
       ),
@@ -98,9 +100,14 @@ function PoliciesPageContent() {
       sortable: true,
       sortValue: ({ customerName }) => customerName,
       render: ({ customerName, policy }) => (
-        <div>
-          <p className="font-semibold text-slate-900">{customerName}</p>
-          <p className="font-mono text-xs text-slate-600">{policy.customerId}</p>
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={`/customers/${policy.customerId}`}
+            className="font-semibold text-midnight hover:text-primary"
+          >
+            {customerName}
+          </Link>
+          <p className="font-mono text-xs text-navy/65">{policy.customerId}</p>
         </div>
       ),
     },
@@ -109,8 +116,15 @@ function PoliciesPageContent() {
       header: "Vehicle",
       sortable: true,
       sortValue: ({ registrationNumber }) => registrationNumber,
-      render: ({ registrationNumber }) => (
-        <span className="font-semibold text-slate-900">{registrationNumber}</span>
+      render: ({ registrationNumber, policy }) => (
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={vehicleDetailHref(policy.vehicleId)}
+            className="font-mono text-sm font-semibold text-midnight hover:text-primary"
+          >
+            {registrationNumber}
+          </Link>
+        </div>
       ),
     },
     {
@@ -119,7 +133,7 @@ function PoliciesPageContent() {
       sortable: true,
       sortValue: ({ policy }) => policy.productType,
       render: ({ policy }) => (
-        <span className="text-sm">{policy.productType}</span>
+        <span className="text-sm text-midnight">{policy.productType}</span>
       ),
     },
     {
@@ -128,7 +142,7 @@ function PoliciesPageContent() {
       sortable: true,
       sortValue: ({ policy }) => policy.startDate,
       render: ({ policy }) => (
-        <span className="text-sm">
+        <span className="text-sm text-navy/80">
           {formatDisplayDate(policy.startDate)} –{" "}
           {formatDisplayDate(policy.endDate)}
         </span>
@@ -139,15 +153,21 @@ function PoliciesPageContent() {
       header: "Status",
       sortable: true,
       sortValue: ({ displayStatus }) => displayStatus,
-      render: ({ displayStatus, isEffective }) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={displayStatus} showDot />
-          <StatusBadge
-            status={coverageBadgeLabel(isEffective)}
-            tone={isEffective ? "success" : "neutral"}
-            showIcon={false}
-          />
-        </div>
+      render: ({ displayStatus }) => (
+        <StatusBadge status={displayStatus} showDot />
+      ),
+    },
+    {
+      key: "coverage",
+      header: "Coverage (effective)",
+      sortable: true,
+      sortValue: ({ isEffective }) => (isEffective ? 1 : 0),
+      render: ({ isEffective }) => (
+        <StatusBadge
+          status={coverageBadgeLabel(isEffective)}
+          tone={isEffective ? "success" : "neutral"}
+          showIcon={false}
+        />
       ),
     },
     {
@@ -157,7 +177,7 @@ function PoliciesPageContent() {
       sortable: true,
       sortValue: ({ policy }) => policy.sumInsured,
       render: ({ policy }) => (
-        <span className="font-mono text-sm">
+        <span className="font-mono text-sm text-midnight">
           {formatMoney(policy.sumInsured)}
         </span>
       ),
@@ -217,10 +237,10 @@ function PoliciesPageContent() {
 
           <section
             aria-label="Policy filters"
-            className="grid gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm md:grid-cols-12 md:items-end"
+            className="grid gap-3 rounded-lg border border-border bg-card p-4 md:grid-cols-12 md:items-end"
           >
             <div className="md:col-span-6">
-              <label className="mb-1.5 block text-sm font-medium text-slate-900">
+              <label className="mb-1.5 block text-sm font-medium text-midnight">
                 Search policies
               </label>
               <SearchInput

@@ -40,6 +40,7 @@ import {
 } from "@/app/policies/policy-list-core";
 import {
   customerDisplayName,
+  vehicleDetailHref,
   vehicleMakeModel,
 } from "@/app/vehicles/vehicle-list-core";
 
@@ -52,10 +53,10 @@ function DetailField({
 }) {
   return (
     <div>
-      <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+      <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
         {label}
       </dt>
-      <dd className="mt-1 wrap-anywhere text-sm text-slate-900">
+      <dd className="mt-1 wrap-anywhere text-sm text-midnight">
         {value || "Not provided"}
       </dd>
     </div>
@@ -67,6 +68,9 @@ const CURRENCY_OPTIONS = [
   { value: "ETB", label: "ETB" },
   { value: "EUR", label: "EUR" },
 ];
+
+const linkClass =
+  "font-semibold text-primary underline decoration-cyan/40 underline-offset-2 hover:text-navy";
 
 export function PolicyDetailContent() {
   const { id: policyId } = useParams<{ id: string }>();
@@ -230,9 +234,12 @@ export function PolicyDetailContent() {
           <div className="space-y-5">
             <PageHeader
               title={policy.policyNumber}
-              description={`${policy.productType} · ${formatDisplayDate(policy.startDate)} – ${formatDisplayDate(policy.endDate)}`}
+              description={`${policy.productType} · ${formatDisplayDate(policy.startDate)} – ${formatDisplayDate(policy.endDate)} · ${policy.id}`}
               badge={
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  aria-label="Policy status and coverage"
+                >
                   <StatusBadge status={displayStatus} showDot />
                   <StatusBadge
                     status={coverageBadgeLabel(isEffective)}
@@ -266,6 +273,14 @@ export function PolicyDetailContent() {
               }
             />
 
+            {displayStatus === "Active" && !isEffective && (
+              <AlertBanner
+                type="info"
+                title="Active but not effective today"
+                message="Policy status is Active while coverage is outside the effective date window. Status and coverage remain separate."
+              />
+            )}
+
             {cancelError && (
               <AlertBanner
                 type="error"
@@ -275,8 +290,8 @@ export function PolicyDetailContent() {
             )}
 
             <section className={`${panel} p-5`}>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">
+              <div className="border-b border-border pb-4">
+                <h2 className="text-lg font-semibold text-midnight">
                   Policy details
                 </h2>
               </div>
@@ -307,6 +322,10 @@ export function PolicyDetailContent() {
                 <DetailField label="Stored status" value={policy.status} />
                 <DetailField label="Derived status" value={displayStatus} />
                 <DetailField
+                  label="Coverage (effective)"
+                  value={coverageBadgeLabel(isEffective)}
+                />
+                <DetailField
                   label="Coverage details"
                   value={policy.coverageDetails}
                 />
@@ -314,8 +333,8 @@ export function PolicyDetailContent() {
             </section>
 
             <section className={`${panel} p-5`}>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">
+              <div className="border-b border-border pb-4">
+                <h2 className="text-lg font-semibold text-midnight">
                   Customer and vehicle
                 </h2>
               </div>
@@ -326,22 +345,31 @@ export function PolicyDetailContent() {
                 />
                 <DetailField label="Customer ID" value={policy.customerId} />
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Customer profile
                   </dt>
                   <dd className="mt-1 text-sm">
                     <Link
                       href={`/customers/${policy.customerId}/policies`}
-                      className="font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                      className={linkClass}
                     >
                       Open customer policies
                     </Link>
                   </dd>
                 </div>
-                <DetailField
-                  label="Vehicle plate"
-                  value={vehicle?.registrationNumber}
-                />
+                <div>
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+                    Vehicle plate
+                  </dt>
+                  <dd className="mt-1 text-sm">
+                    <Link
+                      href={vehicleDetailHref(policy.vehicleId)}
+                      className={`font-mono ${linkClass}`}
+                    >
+                      {vehicle?.registrationNumber || "Not provided"}
+                    </Link>
+                  </dd>
+                </div>
                 <DetailField
                   label="Make / model"
                   value={vehicle ? vehicleMakeModel(vehicle) : undefined}
@@ -359,49 +387,49 @@ export function PolicyDetailContent() {
             </section>
 
             <section className={`${panel} p-5`}>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">
+              <div className="border-b border-border pb-4">
+                <h2 className="text-lg font-semibold text-midnight">
                   Premium invoices
                 </h2>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-navy/70">
                   {premiums.length} linked{" "}
                   {premiums.length === 1 ? "invoice" : "invoices"}. Invoices are
                   created only by successful activation.
                 </p>
               </div>
               {premiums.length === 0 ? (
-                <p className="pt-5 text-sm text-slate-600">
+                <p className="pt-5 text-sm text-navy/70">
                   No premium invoices yet.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-200 pt-2">
+                <ul className="divide-y divide-border pt-2">
                   {premiums.map((premium) => (
                     <li
                       key={premium.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3"
                     >
                       <div>
-                        <p className="font-semibold text-slate-900">
+                        <p className="font-semibold text-midnight">
                           <Link
                             href={premiumDetailHref(premium.id)}
-                            className="text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                            className={`font-mono ${linkClass}`}
                           >
                             {premium.invoiceNumber}
                           </Link>
                         </p>
-                        <p className="text-sm text-slate-600">
+                        <p className="text-sm text-navy/70">
                           {premium.periodLabel} · due{" "}
                           {formatDisplayDate(premium.dueDate)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm">
+                        <span className="font-mono text-sm text-midnight">
                           {formatMoney(premium.amount, premium.currency)}
                         </span>
                         <StatusBadge status={premium.status} showDot />
                         <Link
                           href={premiumDetailHref(premium.id)}
-                          className="text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                          className={`text-sm ${linkClass}`}
                         >
                           Open invoice
                         </Link>
@@ -414,11 +442,11 @@ export function PolicyDetailContent() {
 
             {canActivate && canActivatePolicyStatus(policy.status) && (
               <section className={`${panel} p-5`}>
-                <div className="border-b border-slate-200 pb-4">
-                  <h2 className="text-lg font-semibold text-slate-900">
+                <div className="border-b border-border pb-4">
+                  <h2 className="text-lg font-semibold text-midnight">
                     Activate with premium schedule
                   </h2>
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-navy/70">
                     Requires a verified customer, verified vehicle, active
                     ownership, and no overlapping Active policy for the same
                     physical vehicle identity and product. Failure creates no
