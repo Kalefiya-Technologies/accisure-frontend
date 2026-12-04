@@ -51,10 +51,10 @@ function DetailField({
 }) {
   return (
     <div>
-      <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+      <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
         {label}
       </dt>
-      <dd className="mt-1 wrap-anywhere text-sm text-slate-900">
+      <dd className="mt-1 wrap-anywhere text-sm text-midnight">
         {value || "Not provided"}
       </dd>
     </div>
@@ -89,11 +89,11 @@ function CustomerOverviewContent() {
         <div>
           <h2
             id="overview-heading"
-            className="text-lg font-semibold text-slate-900"
+            className="text-lg font-semibold text-midnight"
           >
             Overview
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-navy/70">
             Related records and the customer&apos;s latest activity.
           </p>
         </div>
@@ -102,15 +102,15 @@ function CustomerOverviewContent() {
             <Link
               key={key}
               href={`/customers/${customerId}/${route}`}
-              className={`${panel} ${focusRing} p-4 transition-colors hover:bg-slate-50`}
+              className={`${panel} ${focusRing} p-4 transition-colors hover:bg-mist`}
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium text-slate-600">
+                <span className="text-sm font-medium text-navy/70">
                   {label}
                 </span>
-                <Icon className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                <Icon className="h-4 w-4 text-navy/50" aria-hidden="true" />
               </div>
-              <p className="mt-3 text-2xl font-semibold text-slate-950">
+              <p className="mt-3 font-mono text-2xl font-semibold text-midnight">
                 {counts[key]}
               </p>
             </Link>
@@ -122,15 +122,15 @@ function CustomerOverviewContent() {
         aria-labelledby="personal-information-heading"
         className={`${panel} p-5`}
       >
-        <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2
               id="personal-information-heading"
-              className="text-lg font-semibold text-slate-900"
+              className="text-lg font-semibold text-midnight"
             >
               Personal Information
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-navy/70">
               Read-only customer profile and identification details.
             </p>
           </div>
@@ -185,18 +185,18 @@ function CustomerOverviewContent() {
           <div>
             <h2
               id="recent-activity-heading"
-              className="text-lg font-semibold text-slate-900"
+              className="text-lg font-semibold text-midnight"
             >
               Recent Activity
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-navy/70">
               Latest customer and related-record events.
             </p>
           </div>
           {recentActivity.length > 0 && (
             <Link
               href={`/customers/${customerId}/activity`}
-              className={`text-sm font-semibold text-blue-700 underline-offset-4 hover:underline ${focusRing}`}
+              className={`text-sm font-semibold text-primary underline-offset-4 hover:underline ${focusRing}`}
             >
               View all activity
             </Link>
@@ -210,16 +210,16 @@ function CustomerOverviewContent() {
             description="Customer and related-record events will appear here."
           />
         ) : (
-          <ul className={`${panel} divide-y divide-slate-200`}>
+          <ul className={`${panel} divide-y divide-border`}>
             {recentActivity.map((event) => (
               <li key={event.id} className="flex gap-3 p-4">
                 <Activity
-                  className="mt-0.5 h-4 w-4 shrink-0 text-slate-500"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-navy/50"
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-midnight">
                       {event.summary}
                     </p>
                     <StatusBadge
@@ -228,7 +228,7 @@ function CustomerOverviewContent() {
                       showIcon={false}
                     />
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-xs text-navy/65">
                     {event.actorName} ·{" "}
                     <time dateTime={event.createdAt}>
                       {new Date(event.createdAt).toLocaleString("en-US", {

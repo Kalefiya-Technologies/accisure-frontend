@@ -16,7 +16,7 @@ export function CustomerTabs({ customerId }: { customerId: string }) {
   return (
     <nav
       aria-label="Customer details"
-      className="overflow-x-auto border-b border-slate-300"
+      className="overflow-x-auto border-b border-border"
     >
       <ul className="flex min-w-max gap-1">
         {tabs.map((tab) => {
@@ -32,8 +32,8 @@ export function CustomerTabs({ customerId }: { customerId: string }) {
                 aria-current={active ? "page" : undefined}
                 className={`inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium ${focusRing} ${
                   active
-                    ? "border-slate-900 text-slate-950"
-                    : "border-transparent text-slate-600 hover:border-slate-400 hover:text-slate-900"
+                    ? "border-primary text-midnight"
+                    : "border-transparent text-navy/70 hover:border-border hover:text-midnight"
                 }`}
               >
                 {tab.label}

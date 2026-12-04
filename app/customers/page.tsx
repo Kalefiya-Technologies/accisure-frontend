@@ -107,7 +107,7 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ customer }) => customer.id,
       render: ({ customer }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
+        <span className="font-mono text-xs font-semibold text-primary">
           {customer.id}
         </span>
       ),
@@ -119,7 +119,7 @@ export default function CustomersPage() {
       sortValue: ({ customer }) =>
         `${customer.firstName} ${customer.middleName ?? ""} ${customer.lastName}`,
       render: ({ customer }) => (
-        <span className="font-semibold text-slate-900">
+        <span className="font-semibold text-midnight">
           {customer.firstName}{" "}
           {customer.middleName ? `${customer.middleName} ` : ""}
           {customer.lastName}
@@ -132,7 +132,9 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ customer }) => customer.phone,
       render: ({ customer }) => (
-        <span className="whitespace-nowrap text-sm">{customer.phone}</span>
+        <span className="whitespace-nowrap text-sm text-navy/80">
+          {customer.phone}
+        </span>
       ),
     },
     {
@@ -141,7 +143,7 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ customer }) => customer.email,
       render: ({ customer }) => (
-        <span className="text-sm">{customer.email}</span>
+        <span className="text-sm text-navy/80">{customer.email}</span>
       ),
     },
     {
@@ -160,7 +162,9 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ counts }) => counts.vehicles,
       render: ({ counts }) => (
-        <span className="font-mono text-sm">{counts.vehicles}</span>
+        <span className="font-mono text-xs font-semibold text-navy">
+          {counts.vehicles}
+        </span>
       ),
     },
     {
@@ -170,7 +174,9 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ counts }) => counts.policies,
       render: ({ counts }) => (
-        <span className="font-mono text-sm">{counts.policies}</span>
+        <span className="font-mono text-xs font-semibold text-navy">
+          {counts.policies}
+        </span>
       ),
     },
     {
@@ -180,7 +186,9 @@ export default function CustomersPage() {
       sortable: true,
       sortValue: ({ counts }) => counts.claims,
       render: ({ counts }) => (
-        <span className="font-mono text-sm">{counts.claims}</span>
+        <span className="font-mono text-xs font-semibold text-navy">
+          {counts.claims}
+        </span>
       ),
     },
     {
@@ -268,10 +276,10 @@ export default function CustomersPage() {
 
           <section
             aria-label="Customer filters"
-            className="grid gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm md:grid-cols-12 md:items-end"
+            className="grid gap-3 rounded-lg border border-border bg-card p-3 md:grid-cols-12 md:items-end"
           >
             <div className="md:col-span-4">
-              <label className="mb-1.5 block text-sm font-medium text-slate-900">
+              <label className="mb-1.5 block text-xs font-semibold text-navy">
                 Search customers
               </label>
               <SearchInput
@@ -358,7 +366,19 @@ export default function CustomersPage() {
               router.push(`/customers/${customer.id}`)
             }
             emptyTitle="No customers match your filters"
-            emptyDescription="Adjust the search text or filter selections."
+            emptyDescription="Adjust the search text or filter selections, or register a new customer."
+            emptyAction={
+              canCreate ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon={<UserPlus className="h-4 w-4" />}
+                  onClick={() => router.push("/customers/new")}
+                >
+                  Register Customer
+                </Button>
+              ) : undefined
+            }
           />
 
           <Pagination

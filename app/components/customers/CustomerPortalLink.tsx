@@ -108,26 +108,26 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
 
   return (
     <div
-      className="mt-5 border-t border-slate-200 pt-5"
+      className="mt-5 border-t border-border pt-5"
       aria-labelledby="portal-account-heading"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h3
             id="portal-account-heading"
-            className="text-sm font-semibold text-slate-900"
+            className="text-sm font-semibold text-midnight"
           >
             Portal account
           </h3>
           {customer.linkedAccountId ? (
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-navy/70">
               Linked to account{" "}
-              <span className="font-medium text-slate-900">
+              <span className="font-mono text-sm font-semibold text-primary">
                 {customer.linkedAccountId}
               </span>
             </p>
           ) : (
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="mt-1 text-sm text-navy/70">
               No portal account is linked to this customer.
             </p>
           )}
@@ -184,12 +184,12 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
       )}
 
       {canEdit && !customer.linkedAccountId && match && (
-        <div className="mt-4 flex flex-col gap-3 rounded-md border border-emerald-300 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 rounded-md border border-success/30 bg-success/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-emerald-950">
+            <p className="text-sm font-semibold text-midnight">
               Vehicle Owner account found
             </p>
-            <p className="mt-0.5 text-sm text-emerald-900">{match.email}</p>
+            <p className="mt-0.5 text-sm text-navy/75">{match.email}</p>
           </div>
           <Button
             variant="success"

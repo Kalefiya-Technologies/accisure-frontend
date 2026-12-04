@@ -44,6 +44,12 @@ vi.mock("@/app/components/ui", () => ({
   StatusBadge: () => createElement("span"),
 }));
 
+vi.mock("@/app/context/AuthContext", () => ({
+  useAuth: () => ({
+    hasPermission: () => false,
+  }),
+}));
+
 vi.mock("@/app/context/InsuranceOpsContext", () => ({
   useInsuranceOps: () => ({
     state: {},

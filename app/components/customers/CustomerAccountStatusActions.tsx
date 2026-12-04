@@ -95,7 +95,7 @@ export function CustomerAccountStatusActions({
   return (
     <div className="flex flex-col items-stretch gap-2 sm:items-end">
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-1.5"
         role="group"
         aria-label="Change customer account status"
       >
@@ -107,7 +107,7 @@ export function CustomerAccountStatusActions({
                 ? "danger"
                 : status === "Inactive"
                   ? "outline"
-                  : "success"
+                  : "secondary"
             }
             size="sm"
             onClick={() => {
