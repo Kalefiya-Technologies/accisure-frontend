@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
+import { CustomerAccountStatusActions } from "@/app/components/customers/CustomerAccountStatusActions";
 import { CustomerTabs } from "@/app/components/customers/CustomerTabs";
 import {
   AlertBanner,
@@ -115,6 +116,12 @@ export function CustomerDetailShell({
                       showIcon={false}
                     />
                   </div>
+                }
+                actions={
+                  <CustomerAccountStatusActions
+                    customerId={customer.id}
+                    accountStatus={customer.accountStatus}
+                  />
                 }
               />
               <CustomerTabs customerId={customer.id} />
