@@ -38,9 +38,10 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   notifications: Bell, reports: BarChart3, users: Users, security: KeyRound, alert: AlertTriangle,
 };
 
-const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 ${focusRing}`;
-const navLink = `flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-slate-100 ${focusRing}`;
-const textLink = `rounded-sm font-medium text-slate-700 underline-offset-4 hover:underline ${focusRing}`;
+const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
+const sidebarIconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-card/80 hover:bg-white/10 ${focusRing}`;
+const navLink = `flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-navy hover:bg-mist ${focusRing}`;
+const textLink = `rounded-sm font-medium text-navy underline-offset-4 hover:underline ${focusRing}`;
 
 function Sidebar({
   groups, pathname, collapsed = false, onNavigate, control,
@@ -58,16 +59,16 @@ function Sidebar({
     }, undefined);
 
   return (
-    <div className="flex h-full flex-col bg-white text-slate-900">
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 px-4">
-        {!collapsed && <BrandLogo href="/dashboard" onNavigate={onNavigate} />}
+    <div className="flex h-full flex-col bg-midnight text-card">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+        {!collapsed && <BrandLogo href="/dashboard" variant="light" onNavigate={onNavigate} />}
         {control}
       </div>
       <nav aria-label="Portal navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
         {groups.map((group) => (
           <section key={group.id} aria-label={group.label}>
             {!collapsed && (
-              <h2 className="mb-1 px-3 text-xs font-semibold tracking-wide text-slate-600">{group.label}</h2>
+              <h2 className="mb-1 px-3 text-xs font-semibold tracking-wide text-card/50">{group.label}</h2>
             )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
@@ -80,7 +81,11 @@ function Sidebar({
                       onNavigate={onNavigate}
                       aria-current={active ? (item.href === pathname ? "page" : "location") : undefined}
                       title={collapsed ? item.label : undefined}
-                      className={`${navLink} ${collapsed ? "justify-center" : ""} ${active ? "bg-slate-200 font-semibold text-slate-950" : "text-slate-700"}`}
+                      className={`${navLink} border-l-2 ${collapsed ? "justify-center" : ""} ${
+                        active
+                          ? "border-l-cyan bg-navy pl-[10px] font-semibold text-card hover:bg-navy"
+                          : "border-l-transparent text-card/75 hover:bg-white/5"
+                      }`}
                     >
                       <Icon aria-hidden="true" className="size-4 shrink-0" />
                       <span className={collapsed ? "sr-only" : ""}>{item.label}</span>
@@ -92,9 +97,9 @@ function Sidebar({
           </section>
         ))}
       </nav>
-      <div className="shrink-0 border-t border-slate-200 p-3">
+      <div className="shrink-0 border-t border-white/10 p-3">
         <Link href="/" onNavigate={onNavigate} title={collapsed ? "Public website" : undefined}
-          className={`${navLink} text-slate-700 ${collapsed ? "justify-center" : ""}`}>
+          className={`${navLink} border-l-2 border-l-transparent text-card/50 hover:bg-white/5 hover:text-card/75 ${collapsed ? "justify-center" : ""}`}>
           <Globe aria-hidden="true" className="size-4 shrink-0" />
           <span className={collapsed ? "sr-only" : ""}>Public website</span>
         </Link>
@@ -107,17 +112,17 @@ function Breadcrumbs({ trail }: { trail: BreadcrumbItem[] }) {
   if (!trail.length) return null;
 
   return (
-    <nav aria-label="Breadcrumb" className="border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 lg:px-8">
+    <nav aria-label="Breadcrumb" className="border-b border-border bg-card px-4 py-2.5 sm:px-6 lg:px-8">
       <ol className="flex flex-wrap items-center gap-2 text-sm">
         {trail.map(({ label, href }, index) => {
           const current = index === trail.length - 1;
           return (
             <li key={index} className="flex min-w-0 items-center gap-2" aria-current={current ? "page" : undefined}>
-              {index > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-slate-500" />}
+              {index > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-navy/40" />}
               {href ? (
                 <Link href={href} className={`${textLink} wrap-anywhere`}>{label}</Link>
               ) : (
-                <span className={`wrap-anywhere ${current ? "font-semibold text-slate-900" : "text-slate-600"}`}>{label}</span>
+                <span className={`wrap-anywhere ${current ? "font-semibold text-midnight" : "text-navy/70"}`}>{label}</span>
               )}
             </li>
           );
@@ -264,14 +269,14 @@ function AppWorkspace({
   ];
 
   return (
-    <div className="flex min-h-dvh bg-slate-50 text-slate-900">
-      <a href={`#${id}-main`} className={`sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:p-3 ${focusRing}`}>
+    <div className="flex min-h-dvh bg-page text-midnight">
+      <a href={`#${id}-main`} className={`sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:p-3 ${focusRing}`}>
         Skip to content
       </a>
-      <aside className={`hidden shrink-0 border-r border-slate-200 lg:block ${sidebarCollapsed ? "w-[4.5rem]" : "w-64"}`}>
+      <aside className={`hidden shrink-0 border-r border-border lg:block ${sidebarCollapsed ? "w-[4.5rem]" : "w-64"}`}>
         <div className="sticky top-0 h-dvh">
           <Sidebar groups={groups} pathname={pathname} collapsed={sidebarCollapsed} control={
-            <button type="button" ref={desktopToggle} className={iconButton}
+            <button type="button" ref={desktopToggle} className={sidebarIconButton}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed}
               onClick={() => setSidebarCollapsed((value) => !value)}>
               {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" className="size-5" /> : <PanelLeftClose aria-hidden="true" className="size-5" />}
@@ -281,7 +286,7 @@ function AppWorkspace({
       </aside>
 
       <dialog ref={drawer} id={`${id}-drawer`} aria-label="Portal navigation"
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-visible bg-transparent backdrop:bg-slate-950/50"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-visible bg-transparent backdrop:bg-midnight/50"
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
@@ -291,14 +296,14 @@ function AppWorkspace({
           else mobileTrigger.current?.focus();
         }}>
         <Sidebar groups={groups} pathname={pathname} onNavigate={() => drawer.current?.close()} control={
-          <button type="button" className={iconButton} aria-label="Close navigation" onClick={() => drawer.current?.close()}>
+          <button type="button" className={sidebarIconButton} aria-label="Close navigation" onClick={() => drawer.current?.close()}>
             <X aria-hidden="true" className="size-5" />
           </button>
         } />
       </dialog>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+        <header className="sticky top-0 z-30 border-b border-border bg-card">
           <div className="relative flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2">
               <button type="button" ref={mobileTrigger} className={`${iconButton} lg:hidden`}
@@ -311,7 +316,7 @@ function AppWorkspace({
                 }}>
                 <Menu aria-hidden="true" className="size-5" />
               </button>
-              <span className="truncate text-sm font-semibold">Assurance Portal</span>
+              <span className="truncate text-sm font-semibold text-navy">Assurance Portal</span>
             </div>
 
             <div ref={topControls} className="flex shrink-0 items-center gap-2">
@@ -321,7 +326,7 @@ function AppWorkspace({
                 onClick={() => setPopover(popover === "notifications" ? null : "notifications")}>
                 <Bell aria-hidden="true" className="size-5" />
                 {unread.length > 0 && (
-                  <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 rounded-full bg-error px-1.5 py-0.5 text-[10px] font-semibold text-card">
                     {unread.length > 99 ? "99+" : unread.length}
                   </span>
                 )}
@@ -330,8 +335,8 @@ function AppWorkspace({
               {popover === "notifications" && (
                 <section id={`${id}-notifications`} aria-labelledby={`${id}-notifications-title`}
                   className={`absolute inset-x-4 top-full mt-2 max-h-[min(70dvh,32rem)] overflow-y-auto p-3 shadow-lg sm:right-6 sm:left-auto sm:w-96 lg:right-8 ${panel}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                    <h2 id={`${id}-notifications-title`} className="text-sm font-semibold">Notifications</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                    <h2 id={`${id}-notifications-title`} className="text-sm font-semibold text-midnight">Notifications</h2>
                     {unread.length > 0 && (
                       <Button variant="ghost" size="xs" onClick={readAll} leftIcon={<CheckCheck aria-hidden="true" className="size-4" />}>
                         Mark all as read
@@ -339,9 +344,9 @@ function AppWorkspace({
                     )}
                   </div>
                   {notifications.length === 0 ? (
-                    <p className="py-5 text-center text-sm text-slate-600">No notifications.</p>
+                    <p className="py-5 text-center text-sm text-navy/70">No notifications.</p>
                   ) : (
-                    <ul className="divide-y divide-slate-200">
+                    <ul className="divide-y divide-border">
                       {notifications.map((notification) => {
                         const {
                           id: notificationId, type, title, createdAt, message, href,
@@ -353,12 +358,12 @@ function AppWorkspace({
                             <div className="flex flex-wrap items-center gap-2">
                               <StatusBadge status={type} showIcon={false} />
                               <StatusBadge status={read ? "Read" : "Unread"} showIcon={false} />
-                              <span className="text-xs text-slate-600">{createdAt}</span>
+                              <span className="text-xs text-navy/70">{createdAt}</span>
                             </div>
-                            <h3 className="text-sm font-semibold">{title}</h3>
-                            <p className="wrap-anywhere text-sm text-slate-700">{message}</p>
+                            <h3 className="text-sm font-semibold text-midnight">{title}</h3>
+                            <p className="wrap-anywhere text-sm text-navy">{message}</p>
                             {(relatedModule || relatedRecord) && (
-                              <p className="wrap-anywhere text-xs text-slate-600">
+                              <p className="wrap-anywhere text-xs text-navy/70">
                                 {[relatedModule, relatedRecord].filter(Boolean).join(" · ")}
                               </p>
                             )}
@@ -382,7 +387,7 @@ function AppWorkspace({
                     </ul>
                   )}
                   {can("notification:view") && (
-                    <div className="border-t border-slate-200 pt-2">
+                    <div className="border-t border-border pt-2">
                       <Link href="/operations/communication" onNavigate={() => setPopover(null)} className={`${textLink} text-sm`}>
                         View notification history
                       </Link>
@@ -395,20 +400,20 @@ function AppWorkspace({
                 <button type="button" ref={profile}
                   aria-label={`Profile menu for ${fullName}`} aria-expanded={popover === "profile"}
                   aria-controls={popover === "profile" ? `${id}-profile` : undefined}
-                  className={`flex h-10 items-center gap-2 rounded-md px-1.5 text-sm font-medium hover:bg-slate-100 ${focusRing}`}
+                  className={`flex h-10 items-center gap-2 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
                   onClick={() => setPopover(popover === "profile" ? null : "profile")}>
-                  <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full bg-slate-200 text-xs font-bold">{initials}</span>
+                  <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full bg-navy text-xs font-bold text-card">{initials}</span>
                   <span className="hidden max-w-40 truncate sm:block">{fullName}</span>
-                  <ChevronDown aria-hidden="true" className="size-4 text-slate-600" />
+                  <ChevronDown aria-hidden="true" className="size-4 text-navy/70" />
                 </button>
               )}
 
               {popover === "profile" && currentUser && (
                 <div id={`${id}-profile`} className={`absolute top-full right-4 mt-2 w-64 max-w-[calc(100vw-2rem)] p-2 shadow-lg sm:right-6 lg:right-8 ${panel}`}>
-                  <div className="border-b border-slate-200 px-3 py-2">
-                    <p className="wrap-anywhere text-sm font-semibold">{fullName}</p>
-                    <p className="wrap-anywhere text-xs text-slate-600">{currentUser.email}</p>
-                    <p className="mt-1 text-xs text-slate-600">{currentUser.roles.join(" · ")}</p>
+                  <div className="border-b border-border px-3 py-2">
+                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{fullName}</p>
+                    <p className="wrap-anywhere text-xs text-navy/70">{currentUser.email}</p>
+                    <p className="mt-1 text-xs text-navy/70">{currentUser.roles.join(" · ")}</p>
                   </div>
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
                     <UserRound aria-hidden="true" className="size-4" /> Profile
@@ -416,7 +421,7 @@ function AppWorkspace({
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
                     <KeyRound aria-hidden="true" className="size-4" /> Change password
                   </Link>
-                  <button type="button" className={`${navLink} w-full text-red-700`}
+                  <button type="button" className={`${navLink} w-full text-error hover:bg-mist`}
                     onClick={() => { profile.current?.focus(); setPopover(null); setConfirmLogout(true); }}>
                     <LogOut aria-hidden="true" className="size-4" /> Logout
                   </button>
@@ -430,7 +435,7 @@ function AppWorkspace({
         <main id={`${id}-main`} tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
-        <footer className="border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-600 sm:px-6 lg:px-8">
+        <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
             <span>AcciSure Assurance Portal</span>
             <div className="flex flex-wrap gap-4">
