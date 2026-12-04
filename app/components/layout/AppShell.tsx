@@ -420,7 +420,7 @@ function AppWorkspace({
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
                     <UserRound aria-hidden="true" className="size-4" /> Profile
                   </Link>
-                  <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
+                  <Link href="/profile#password" onNavigate={() => setPopover(null)} className={navLink}>
                     <KeyRound aria-hidden="true" className="size-4" /> Change password
                   </Link>
                   <button type="button" className={`${navLink} w-full text-error hover:bg-mist`}
