@@ -275,6 +275,7 @@ const initialSnapshot = (): StoreSnapshot => ({
   storageStatus: "ready",
   persistAllowed: true,
   isHydrated: false,
+  didNormalizePolicies: false,
 });
 
 const InsuranceOpsContext = createContext<InsuranceOpsContextValue | null>(
