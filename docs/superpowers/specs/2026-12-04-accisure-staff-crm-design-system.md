@@ -296,6 +296,8 @@ Interactive mockups accompanying this review must demonstrate:
 
 ## Implementation authorization
 
-**Not granted.** This specification is approved and frozen for design reference only.
+**Phase 1 authorized and landed** (tokens, UI kit, AppShell).
 
-When the product owner authorizes work, begin with: design tokens, reusable UI kit, and staff AppShell; then dashboard and CRM modules in the approved sequence. Until that authorization, make no source-code, component, route, storage, mutation, or workflow changes.
+**Phase 2 authorized** (dashboard InsuranceOps KPIs/queues/activity → Customers → Vehicles → Policies → Premiums layout passes). Spec remains frozen for design rules; implementation must not invent domains, change Rev3b rules, or hardcode metrics.
+
+Until further authorization beyond Phase 2, make no out-of-sequence or out-of-scope source changes.

@@ -1,0 +1,239 @@
+import { customerVerificationHref } from "@/app/customers/customer-list-core";
+import {
+  derivePremiumStatus,
+  isActiveOwnership,
+  isPolicyEffective,
+} from "@/app/lib/insurance-ops-core";
+import type {
+  ActivityEvent,
+  InsuranceOpsState,
+} from "@/app/lib/insurance-ops-types";
+
+export type StaffDashboardKpiId =
+  | "customers"
+  | "pending-verification"
+  | "more-info-requested"
+  | "active-ownerships"
+  | "effective-policies"
+  | "premiums-due"
+  | "premiums-overdue"
+  | "open-claim-refs";
+
+export interface StaffDashboardKpis {
+  customers: number;
+  pendingVerification: number;
+  moreInfoRequested: number;
+  activeOwnerships: number;
+  effectivePolicies: number;
+  premiumsDue: number;
+  premiumsOverdue: number;
+  openClaimRefs: number;
+}
+
+export interface StaffDashboardKpiCard {
+  id: StaffDashboardKpiId;
+  label: string;
+  value: number;
+  tone: "neutral" | "info" | "warning" | "success" | "error";
+}
+
+export type StaffDashboardQueueKind =
+  | "customer-verification"
+  | "premium-collection";
+
+export interface StaffDashboardWorkQueueItem {
+  id: string;
+  kind: StaffDashboardQueueKind;
+  label: string;
+  href: string;
+  status?: string;
+  detail?: string;
+}
+
+export interface StaffDashboardClaimReferenceItem {
+  id: string;
+  summary: string;
+  date: string;
+  status: string;
+  customerId: string;
+}
+
+export interface DeriveStaffDashboardOptions {
+  today: string;
+  activityFrom?: string;
+  activityTo?: string;
+}
+
+export interface StaffDashboardModel {
+  kpis: StaffDashboardKpis;
+  kpiCards: StaffDashboardKpiCard[];
+  workQueues: StaffDashboardWorkQueueItem[];
+  claimReferenceItems: StaffDashboardClaimReferenceItem[];
+  activity: ActivityEvent[];
+}
+
+function activityDateOnly(createdAt: string): string {
+  return createdAt.slice(0, 10);
+}
+
+function customerDisplayName(
+  customer: InsuranceOpsState["customers"][number]
+): string {
+  return `${customer.firstName} ${customer.lastName}`.trim();
+}
+
+function buildKpiCards(kpis: StaffDashboardKpis): StaffDashboardKpiCard[] {
+  const cards: StaffDashboardKpiCard[] = [
+    {
+      id: "customers",
+      label: "Customers",
+      value: kpis.customers,
+      tone: "neutral",
+    },
+    {
+      id: "pending-verification",
+      label: "Pending verification",
+      value: kpis.pendingVerification,
+      tone: "warning",
+    },
+  ];
+
+  if (kpis.moreInfoRequested > 0) {
+    cards.push({
+      id: "more-info-requested",
+      label: "More info requested",
+      value: kpis.moreInfoRequested,
+      tone: "warning",
+    });
+  }
+
+  cards.push(
+    {
+      id: "active-ownerships",
+      label: "Active ownerships",
+      value: kpis.activeOwnerships,
+      tone: "info",
+    },
+    {
+      id: "effective-policies",
+      label: "Effective policies",
+      value: kpis.effectivePolicies,
+      tone: "success",
+    },
+    {
+      id: "premiums-due",
+      label: "Premiums due",
+      value: kpis.premiumsDue,
+      tone: "warning",
+    },
+    {
+      id: "premiums-overdue",
+      label: "Premiums overdue",
+      value: kpis.premiumsOverdue,
+      tone: "error",
+    }
+  );
+
+  if (kpis.openClaimRefs > 0) {
+    cards.push({
+      id: "open-claim-refs",
+      label: "Open claim references",
+      value: kpis.openClaimRefs,
+      tone: "info",
+    });
+  }
+
+  return cards;
+}
+
+/** Pure InsuranceOps-derived staff dashboard model. Snapshot KPIs ignore activity range. */
+export function deriveStaffDashboard(
+  state: InsuranceOpsState,
+  options: DeriveStaffDashboardOptions
+): StaffDashboardModel {
+  const { today, activityFrom, activityTo } = options;
+
+  const pendingCustomers = state.customers.filter(
+    (customer) => customer.verificationStatus === "Pending review"
+  );
+  const moreInfoCustomers = state.customers.filter(
+    (customer) => customer.verificationStatus === "More info requested"
+  );
+
+  let premiumsDue = 0;
+  let premiumsOverdue = 0;
+  const collectionQueue: StaffDashboardWorkQueueItem[] = [];
+
+  for (const premium of state.premiums) {
+    const status = derivePremiumStatus(
+      premium,
+      state.paymentTransactions,
+      today
+    );
+    if (status === "Due") premiumsDue += 1;
+    if (status === "Overdue") premiumsOverdue += 1;
+    if (status === "Due" || status === "Overdue") {
+      collectionQueue.push({
+        id: `collect-${premium.id}`,
+        kind: "premium-collection",
+        label: premium.invoiceNumber,
+        href: `/premiums/${premium.id}`,
+        status,
+        detail: `Due ${premium.dueDate}`,
+      });
+    }
+  }
+
+  const kpis: StaffDashboardKpis = {
+    customers: state.customers.length,
+    pendingVerification: pendingCustomers.length,
+    moreInfoRequested: moreInfoCustomers.length,
+    activeOwnerships: state.vehicles.filter((vehicle) =>
+      isActiveOwnership(vehicle, today)
+    ).length,
+    effectivePolicies: state.policies.filter((policy) =>
+      isPolicyEffective(policy, today)
+    ).length,
+    premiumsDue,
+    premiumsOverdue,
+    openClaimRefs: state.claimRefs.length,
+  };
+
+  const workQueues: StaffDashboardWorkQueueItem[] = [
+    ...pendingCustomers.map((customer) => ({
+      id: `verify-${customer.id}`,
+      kind: "customer-verification" as const,
+      label: customerDisplayName(customer),
+      href: customerVerificationHref(customer.id),
+      status: customer.verificationStatus,
+      detail: customer.id,
+    })),
+    ...collectionQueue,
+  ];
+
+  const claimReferenceItems: StaffDashboardClaimReferenceItem[] =
+    state.claimRefs.map((claim) => ({
+      id: claim.id,
+      summary: claim.summary,
+      date: claim.date,
+      status: claim.status,
+      customerId: claim.customerId,
+    }));
+
+  const activity = [...state.activityEvents]
+    .filter((event) => {
+      const day = activityDateOnly(event.createdAt);
+      if (activityFrom && day < activityFrom) return false;
+      if (activityTo && day > activityTo) return false;
+      return true;
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  return {
+    kpis,
+    kpiCards: buildKpiCards(kpis),
+    workQueues,
+    claimReferenceItems,
+    activity,
+  };
+}
