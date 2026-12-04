@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, LogOut, Mail, Phone, ShieldCheck, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
@@ -17,51 +17,9 @@ import {
   useToast,
 } from "@/app/components/ui";
 
-const PERMISSION_GROUP_LABELS: Record<string, string> = {
-  dashboard: "Dashboard",
-  customer: "Customers",
-  vehicle: "Vehicles",
-  policy: "Policies",
-  premium: "Premiums",
-  accident: "Accidents",
-  claim: "Claims",
-  assessment: "Assessments",
-  investigation: "Investigations",
-  garage: "Garages",
-  repair: "Repairs",
-  quotation: "Quotations",
-  payment: "Payments",
-  notification: "Notifications",
-  report: "Reports",
-  user: "Users",
-  role: "Roles",
-  audit: "Audit",
-  profile: "Profile",
-  view: "Legacy view",
-  create: "Legacy create",
-  review: "Legacy review",
-  manage: "Legacy manage",
-  change: "Legacy change",
-};
-
-function groupEffectivePermissions(permissions: string[]) {
-  const groups = new Map<string, string[]>();
-
-  for (const permission of [...permissions].sort()) {
-    const domain = permission.split(":")[0] || "other";
-    const label = PERMISSION_GROUP_LABELS[domain] ?? domain;
-    const existing = groups.get(label) ?? [];
-    existing.push(permission);
-    groups.set(label, existing);
-  }
-
-  return [...groups.entries()];
-}
-
 export default function ProfilePage() {
   const router = useRouter();
-  const { currentUser, effectivePermissions, changePassword, logout } =
-    useAuth();
+  const { currentUser, changePassword, logout } = useAuth();
   const { showToast } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -73,11 +31,6 @@ export default function ProfilePage() {
     message: string;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const permissionGroups = useMemo(
-    () => groupEffectivePermissions(effectivePermissions),
-    [effectivePermissions]
-  );
 
   function finishLogout() {
     setConfirmLogout(false);
@@ -214,41 +167,6 @@ export default function ProfilePage() {
                       }
                       showDot
                     />
-                  </dd>
-                </div>
-                <div className="space-y-3 rounded-lg border border-border bg-page p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-sm font-semibold text-midnight">
-                      Effective permissions
-                    </dt>
-                    <span className="rounded-md bg-card px-2 py-0.5 text-xs font-semibold text-navy">
-                      {effectivePermissions.length}
-                    </span>
-                  </div>
-                  <dd className="max-h-64 space-y-3 overflow-y-auto pr-1">
-                    {permissionGroups.length === 0 ? (
-                      <p className="text-xs text-navy/65">
-                        No permissions assigned to this account.
-                      </p>
-                    ) : (
-                      permissionGroups.map(([group, permissions]) => (
-                        <div key={group} className="space-y-1.5">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">
-                            {group}
-                          </p>
-                          <ul className="space-y-1">
-                            {permissions.map((permission) => (
-                              <li
-                                key={permission}
-                                className="rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-xs text-midnight"
-                              >
-                                {permission}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))
-                    )}
                   </dd>
                 </div>
               </dl>
