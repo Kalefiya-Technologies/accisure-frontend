@@ -1,7 +1,7 @@
 # AcciSure Modules 6–9 Design
 
 **Date:** 2026-12-03  
-**Status:** Ready for user review (revision 2)  
+**Status:** Ready for user review (revision 3)  
 **Scope:** ACC-MOD-06 Customer Management, ACC-MOD-07 Vehicle Management, ACC-MOD-08 Insurance Policy Management, ACC-MOD-09 Premium Management  
 **Stack:** Frontend only (`accisure-frontend`) with client/mock domain store (same pattern as Modules 1–3 auth)  
 **Approach:** Customer-centric Insurance Operations slice — full CRM for customers; working Vehicles/Policies/Premiums list/detail with create/edit primarily started from the customer
@@ -34,7 +34,11 @@ Deliver staff-facing Customer, Vehicle, Policy, and Premium management on top of
 | Verification (customer) | Staff review of profile + documents → Approve / Reject / Request more info |
 | Data approach | Domain store (not mock API-only) |
 | Calculated fields | Derive policy expiry, coverage effectiveness, list counts, premium balances/overdue from source records |
-| Ownership model | One active owner per vehicle; transfer = end prior ownership record + create new ownership record |
+| Ownership model | One active owner per vehicle; transfer = end prior ownership record + create new ownership record; **block transfer while prior ownership has any `Active` policy** (coverage does not transfer) |
+| Policy overlap identity | Overlap uses **physical vehicle identity** (normalized plate and/or non-blank VIN) across ownership records, not only `vehicleId` |
+| Active ownership | Date-aware: Active status, no end date, `ownershipStartDate <= asOfDate`; on `ownershipEndDate` ownership is no longer active |
+| Invoice balance | Due/Overdue = amount − payments; Paid/Waived/Cancelled = 0 (payments history retained) |
+| Storage newer version | Valid future schema versions are preserved; v2 app must not overwrite them with seed data |
 | Premium model | Invoice (`Premium`) ≠ payment (`PaymentTransaction`); multiple transactions per invoice; no overpayment |
 | Schedule generation | Explicit schedule config passed into successful `activatePolicy` only |
 | Deletion | Prefer account/vehicle status; hard delete only when no related records |
@@ -336,16 +340,35 @@ Ownership verification ≠ vehicle status. A vehicle may be `Active` while verif
 
 #### Ownership transfer workflow
 
-Transfer is **not** the same as disposal.
+Transfer is **not** the same as disposal. **Changing ownership does not transfer insurance coverage.**
 
-1. End previous ownership: set `ownershipEndDate`, set prior record status to `Inactive` (sold/transferred) — **not** `Disposed` unless the vehicle is actually written off/scrapped.  
-2. Prior record must no longer count as active ownership (`status !== Active` **or** `ownershipEndDate` set — store treats either as non-active ownership).  
-3. Create a **new** ownership record for the new customer with new Vehicle ID, same plate/VIN/make/model/etc., new `ownershipStartDate`, verification reset to `Pending`, status `Active`.  
+**Active-policy gate (locked — Rev3 item 1):**  
+`transferVehicle` is **blocked** while the source ownership record has any policy with stored status `Active` (including Active policies with a future `startDate`). Staff must resolve those policies first — typically `cancelPolicy` (requires `policy:cancel`) or wait until the store has normalized them to `Expired`. Transfer must **not** auto-cancel policies, auto-end coverage dates, or move policies to the new owner.
+
+After a successful transfer:
+
+1. End previous ownership: set `ownershipEndDate` to the transfer date, set prior record status to `Inactive` (sold/transferred) — **not** `Disposed` unless the vehicle is actually written off/scrapped.  
+2. Prior record must no longer count as active ownership (see date-aware rule below).  
+3. Create a **new** ownership record for the new customer with new Vehicle ID, same plate/VIN/make/model/etc., `ownershipStartDate` = transfer date, verification reset to `Pending`, status `Active`.  
 4. Same physical identity (normalized plate and/or non-blank VIN) cannot have two active ownership records.  
 5. Historical policies and claims remain on the **previous** ownership/`customerId`; transfer must **not** reassign or delete them.  
-6. New policies after transfer attach only to the new ownership record + new customer.
+6. New policies after transfer attach only to the new ownership record + new customer, and remain subject to physical-identity overlap checks (below).
 
 `Disposed` means the physical vehicle is retired (scrap/total loss), not merely sold. Disposed records retain historical policies/claims.
+
+#### Date-aware ownership (locked — Rev3 item 3)
+
+```ts
+isActiveOwnership(vehicle, asOfDate: string): boolean {
+  return (
+    vehicle.status === "Active" &&
+    !vehicle.ownershipEndDate &&
+    vehicle.ownershipStartDate <= asOfDate
+  );
+}
+```
+
+**Transfer-date convention:** `ownershipEndDate` is the **first day the prior owner no longer owns** the vehicle (not an inclusive final owned day). On the transfer date `T`: prior ownership is inactive (`ownershipEndDate === T`); new ownership is active from `T` inclusive (`ownershipStartDate === T`). Policy activation and new-policy issuance must call `isActiveOwnership(vehicle, activationDate)` (or today), not a start-date-blind helper.
 
 #### Vehicle deletion
 
@@ -383,10 +406,21 @@ To activate, **all** of the following must hold:
 3. Customer exists and `verificationStatus === "Verified"`  
 4. Vehicle ownership record exists, `customerId` matches policy, ownership is active, and `verificationStatus === "Verified"`  
 5. Required policy fields present; `startDate <= endDate`  
-6. No overlapping **Active** policy for same `vehicleId` + `productType` whose date ranges overlap  
-7. Explicit **premium schedule** argument is valid (see Module 9)
+6. No overlapping **Active** policy for the same **physical vehicle identity** + `productType` whose date ranges overlap (Rev3 item 2 — see below)  
+7. Explicit **premium schedule** argument is valid (see Module 9)  
+8. Linked ownership passes `isActiveOwnership(vehicle, activationDate)` (Rev3 item 3)
 
 If any check fails → activation fails; **no** premium invoices or payment transactions are created.
+
+#### Policy overlap across ownership records (locked — Rev3 item 2)
+
+Overlap detection must **not** rely only on `vehicleId` (ownership-record id), because transfer assigns a new id to the same physical vehicle.
+
+**Identity key:** normalized registration number, and/or normalized non-blank VIN, matching the ownership-conflict rules. Blank VINs do not match other blank VINs; plate match still applies when plates are present.
+
+**Rule:** Reject creating/activating an `Active` policy when another policy already has status `Active`, shares the same physical identity + `productType`, and date ranges overlap (`startDate`/`endDate`), regardless of which ownership `vehicleId` each policy points at.
+
+Together with the transfer active-policy gate, a completed transfer should leave no `Active` policy on the prior ownership; the new owner may then obtain coverage without silent double insurance. The physical-identity check remains mandatory so activation cannot bypass that intent.
 
 #### Effective coverage (insured eligibility)
 
@@ -492,18 +526,34 @@ Requires `premium:record-payment`.
 
 1. Invoice must exist and not be `Waived` or `Cancelled`.  
 2. `amount > 0`.  
-3. `remaining = invoice.amount - sum(transactions.amount)`.  
+3. Compute remaining via `getPremiumBalanceRemaining` (below).  
 4. If `amount > remaining` → reject (no overpayment).  
 5. Append `PaymentTransaction`.  
-6. If `sum(transactions) < invoice.amount` → invoice remains `Due` (or display `Overdue` if `dueDate < today`).  
-7. If `sum(transactions) === invoice.amount` → mark invoice `Paid` and set convenience `paidDate` to this transaction’s `paidDate`.  
+6. If still not fully paid → invoice remains `Due` (or display `Overdue` if `dueDate < today`).  
+7. If payments equal invoice amount → mark invoice `Paid` and set convenience `paidDate` to this transaction’s `paidDate`.  
 
-Derived helpers: `getPremiumAmountPaid`, `getPremiumBalanceRemaining`, `derivePremiumStatus(invoice, transactions, today)`.
+#### Invoice balance by status (locked — Rev3 item 4)
+
+`getPremiumAmountPaid(invoice, transactions)` = sum of payment transaction amounts for that invoice (always retained historically).
+
+`getPremiumBalanceRemaining(invoice, transactions)`:
+
+| Invoice status | Balance remaining |
+| --- | --- |
+| Due | `amount − amountPaid` |
+| Overdue | `amount − amountPaid` (Overdue is a derived display of Due) |
+| Paid | `0` |
+| Waived | `0` |
+| Cancelled | `0` |
+
+Partial payments **are allowed** before waive or cancel. Example: invoice 1000, paid 400, then waive → status `Waived`, `amountPaid` stays 400, **balance remaining = 0**. Payment history rows are never deleted by waive/cancel.
+
+`derivePremiumStatus` still derives Overdue for unpaid Due invoices past `dueDate`; once Waived/Cancelled/Paid, those terminal statuses win.
 
 #### Other premium rules
 
 - `createPremium` only when policy `status === "Active"` (after derivation). **No** undefined admin bypass.  
-- Waive requires `premium:waive`; cancel invoice requires `premium:cancel`; both use confirm dialogs; neither deletes payment history rows already recorded. **Locked:** waive/cancel allowed only when the invoice is not fully `Paid`.  
+- Waive requires `premium:waive`; cancel invoice requires `premium:cancel`; both use confirm dialogs; neither deletes payment history. **Locked:** waive/cancel allowed only when the invoice is not fully `Paid`.  
 - Recording payment does not alter vehicle ownership or invent policies.
 
 #### List columns
@@ -524,11 +574,19 @@ Invoice number, policy number, customer, due date, amount + currency, amount pai
 
 ### Data flow
 
-1. Seed on first hydrate when storage empty or unreadable.  
-2. Persist versioned snapshot `accisure.insuranceOps.v2` (bump version after this revision).  
-3. **Invalid/outdated snapshots:** if JSON parse fails or `version` is unsupported, do **not** silently wipe without recovery — attempt migrate from known prior version (`v1` → `v2` adding `paymentTransactions: []` and optional `vin`); if migration impossible, keep previous raw value under a backup key and reseed fresh demo, toasting that local data was reset.  
-4. Mutations only via store actions (permissions + rules).  
-5. Derived reads for counts, effectiveness, expiry, balances, overdue.
+1. Persist versioned snapshot under `accisure.insuranceOps.v2` (state `version: 2`).  
+2. **Hydration matrix (locked — Rev3 item 5):**
+
+| Storage situation | Required behavior |
+| --- | --- |
+| Empty storage | Seed demo data |
+| Corrupt or unreadable JSON | Back up raw value under a backup key, reseed demo, toast that local data was reset |
+| Supported older snapshot (`version: 1`) | Migrate to v2 (`paymentTransactions: []`, optional `vin`, etc.), then use migrated data |
+| Current supported snapshot (`version: 2`) | Load as-is; never clobber valid mutations on refresh |
+| Valid **newer** snapshot (e.g. `version: 3`) | **Preserve** data; do **not** overwrite with seed or v2 migrations; surface an error/toast that stored data requires a newer app version; run read-only/unavailable ops UI until resolved |
+
+3. Mutations only via store actions (permissions + rules).  
+4. Derived reads for counts, effectiveness, expiry, balances, overdue.
 
 ### Errors and permissions
 
@@ -548,12 +606,17 @@ Store/unit:
 - Premium schedule generation amounts sum to `totalPremium`; due dates month-stepped  
 - Partial payment, full payment, overpayment rejection  
 - One active owner; transfer ends prior + creates new; historical policies stay on prior ownership  
+- Transfer blocked while source ownership has any `Active` policy  
+- Policy overlap uses physical identity across ownership records  
+- `isActiveOwnership` requires start date ≤ asOfDate; end date means not owned that day  
 - VIN optional; blank VINs do not false-conflict; non-blank VIN conflicts detected  
 - Customer hard-delete rejected when any related records exist  
 - `isPolicyEffective` future-start / in-window / expired  
 - Activation requires verified customer + verified vehicle  
 - `cancelPolicy` denied for `policy:edit`-only actors; allowed with `policy:cancel`  
 - `createPremium` rejected for non-Active policies  
+- Balance remaining is 0 for Paid/Waived/Cancelled even with partial prior payments  
+- Newer storage version is preserved and not overwritten by seed  
 
 UI/light:
 
@@ -572,12 +635,16 @@ UI/light:
 - [ ] Document metadata demo-only  
 - [ ] Vehicle verification ≠ vehicle status; `vehicle:verify` separate from edit  
 - [ ] Transfer ≠ dispose; end prior ownership + new record; no dual active owners  
+- [ ] Transfer blocked while prior ownership has Active policies; coverage does not transfer  
+- [ ] Active policy overlap checked by physical identity across ownership records  
+- [ ] Ownership active only when status Active, no end date, start ≤ asOfDate; end date = first non-owned day  
 - [ ] VIN optional; blank VIN excluded from VIN uniqueness  
 - [ ] No vehicle hard delete; status/ownership dates only  
 - [ ] Customer hard delete rejected if any related records; prefer status  
 - [ ] Activation requires verified customer + verified vehicle + schedule  
 - [ ] Failed activation creates no invoices/payments  
 - [ ] Invoice ≠ payment transaction; multi-pay; no overpay; Paid only when balanced  
+- [ ] Balance remaining 0 for Paid/Waived/Cancelled; amount paid retained separately  
 - [ ] `policy:cancel` required to cancel; not `policy:edit`  
 - [ ] `createPremium` only on Active policies (no admin exception)  
 - [ ] Expired/cancelled policies preserved  
@@ -585,6 +652,7 @@ UI/light:
 - [ ] Derived counts, expiry, overdue, balances  
 - [ ] Permissions in nav, routes, UI, and store (demo-level)  
 - [ ] Customer activity includes related vehicle/policy/premium/payment events  
+- [ ] Empty→seed; corrupt→backup+reseed; v1→migrate; v2→load; newer→preserve + newer-app message  
 
 ---
 
@@ -793,9 +861,11 @@ export type OpsActionResult =
 - `derivePolicyStatus(policy, today)`  
 - `getPremiumAmountPaid` / `getPremiumBalanceRemaining` / `derivePremiumStatus`  
 - `findCustomerDuplicates(...)`  
-- `assertActiveVehicleOwner(customerId, vehicleId)`  
+- `assertActiveVehicleOwner(customerId, vehicleId, asOfDate)`  
 - `hasActiveOwnerConflict({ vin?, registrationNumber }, excludeVehicleId?)`  
-- `isActiveOwnership(vehicle)` → Active status and no `ownershipEndDate`
+- `isActiveOwnership(vehicle, asOfDate)` → Active + no end date + start ≤ asOfDate  
+- `hasOverlappingActivePolicy({ physicalIdentity, productType, startDate, endDate, excludePolicyId? })` — across ownership records  
+- `getPremiumBalanceRemaining` respects Paid/Waived/Cancelled → 0
 
 ### CRUD / domain actions
 
@@ -824,7 +894,7 @@ All actions accept `actor: { accountId, name, permissions }` and return `OpsActi
 | `updateVehicle` | `vehicle:edit` | Attributes / dates; not verify unless also permitted |
 | `setVehicleStatus` | `vehicle:edit` | Active/Inactive/Disposed |
 | `setVehicleVerificationStatus` | `vehicle:verify` | Pending/Verified/Rejected |
-| `transferVehicle(vehicleId, { toCustomerId, transferDate })` | `vehicle:edit` (+ `vehicle:create` implied) | End prior as Inactive + new ownership record; no policy reassignment |
+| `transferVehicle(vehicleId, { toCustomerId, transferDate })` | `vehicle:edit` (+ `vehicle:create` implied) | **Fails** if source has any `Active` policy; else end prior (`ownershipEndDate = transferDate`, Inactive) + new ownership; no policy reassignment/coverage transfer |
 
 **Policies**
 
@@ -833,7 +903,7 @@ All actions accept `actor: { accountId, name, permissions }` and return `OpsActi
 | `listPolicies` / `getPolicy` | `policy:view` | Derive expiry / expose `isPolicyEffective` |
 | `createPolicy` | `policy:create` | Draft/Pending; ownership; **no** premiums |
 | `updatePolicy` | `policy:edit` | Draft/Pending only |
-| `activatePolicy(id, schedule)` | `policy:activate` | Full checks + schedule; success → Active + invoices; failure → no invoices |
+| `activatePolicy(id, schedule)` | `policy:activate` | Full checks including date-aware ownership + physical-identity overlap + schedule; success → Active + invoices; failure → no invoices |
 | `cancelPolicy` | `policy:cancel` | → Cancelled; preserve |
 
 **Premiums / payments**
@@ -848,10 +918,9 @@ All actions accept `actor: { accountId, name, permissions }` and return `OpsActi
 
 ### localStorage
 
-- Key: `accisure.insuranceOps.v2`  
-- Migrate from `v1` when present (add `paymentTransactions`, optional `vin`, bump version)  
-- Corrupt payload → backup raw + reseed + user-visible toast  
-- Seed once when empty; never clobber valid newer mutations on refresh  
+- Key: `accisure.insuranceOps.v2` (payload includes `version: 2`)  
+- Follow the hydration matrix in §4 (empty / corrupt / v1 migrate / v2 load / newer preserve)  
+- Never overwrite a valid newer schema version with seed or a downgrade migration  
 
 ---
 
@@ -881,11 +950,12 @@ All actions accept `actor: { accountId, name, permissions }` and return `OpsActi
 - Verification decisions write full history.  
 - Portal link belonging enforced; unlink independent.  
 - Documents: metadata + demo disclaimer.  
-- Vehicle: optional VIN; transfer workflow; no dual active owners; no deleteVehicle; historical policies stay on prior ownership.  
-- Activation requires verified customer + verified vehicle + schedule; failure creates no invoices/payments; success invoices sum to `totalPremium`.  
+- Vehicle: optional VIN; transfer workflow; transfer blocked if Active policies exist; no dual active owners; no deleteVehicle; historical policies stay on prior ownership; coverage does not transfer.  
+- Activation requires verified customer + verified vehicle + date-aware ownership + schedule; physical-identity overlap blocked; failure creates no invoices/payments; success invoices sum to `totalPremium`.  
 - `isPolicyEffective` drives “insured” displays.  
 - Cancel requires `policy:cancel`.  
-- Partial/full/overpay payment behaviors correct; Paid only when balanced.  
+- Partial/full/overpay payment behaviors correct; Paid only when balanced; Waived/Cancelled balance = 0 with payments retained.  
+- Newer localStorage schema versions preserved with newer-app message.  
 - `createPremium` only on Active policies.  
 - Customer hard delete blocked when related records exist.  
 - Nav targets new routes; other ops stubs remain.  
@@ -924,3 +994,4 @@ All actions accept `actor: { accountId, name, permissions }` and return `OpsActi
 | --- | --- |
 | 1 | Initial design from brainstorming §§1–4 |
 | 2 | Payment transactions; activation schedule; ownership transfer; deletion policy; `isPolicyEffective` + verification gates; `policy:cancel`; remove createPremium admin exception; optional improvements adopted (vehicle:verify, premium permission split, activity feed, date-only, hydration, duplicate reviewed IDs) |
+| 3 | Block transfer while Active policies exist; physical-identity policy overlap; date-aware `isActiveOwnership` + transfer-date convention; invoice balance 0 for Waived/Cancelled/Paid; hydration preserves newer schema versions |
