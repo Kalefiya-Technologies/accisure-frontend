@@ -95,14 +95,53 @@ describe("hydrateInsuranceOps", () => {
     expect(result.state.vehicles[0].vin).toBeUndefined();
   });
 
-  it("loads a v2 snapshot as-is", () => {
+  it("loads a v2 snapshot as-is when no policy status normalization is needed", () => {
     const result = hydrateInsuranceOps(JSON.stringify(v2Snapshot));
 
     expect(result).toEqual({
       state: v2Snapshot,
       storageStatus: "ready",
       persistAllowed: true,
+      didNormalizePolicies: false,
     });
+  });
+
+  it("normalizes past-end Active policies to Expired on hydrate and persists", () => {
+    const snapshot = {
+      ...v2Snapshot,
+      policies: [
+        {
+          id: "policy-expired",
+          policyNumber: "POL-EXP",
+          customerId: "customer-1",
+          vehicleId: "vehicle-1",
+          insuranceCompanyId: "insurer-1",
+          productType: "Comprehensive",
+          coverageDetails: "Demo",
+          sumInsured: 10000,
+          deductible: 500,
+          startDate: "2024-01-01",
+          endDate: "2024-12-31",
+          status: "Active",
+          createdAt: "2024-01-01T00:00:00.000Z",
+          updatedAt: "2024-01-01T00:00:00.000Z",
+        },
+      ],
+    };
+    const storage = storageWith(JSON.stringify(snapshot));
+
+    const result = hydrateInsuranceOpsStorage(storage);
+
+    expect(result.storageStatus).toBe("ready");
+    expect(result.didNormalizePolicies).toBe(true);
+    expect(result.state.policies[0].status).toBe("Expired");
+    expect(storage.setItem).toHaveBeenCalledWith(
+      STORAGE_KEY,
+      expect.any(String)
+    );
+    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").policies[0].status).toBe(
+      "Expired"
+    );
   });
 
   it.each([

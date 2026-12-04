@@ -33,6 +33,8 @@ import {
   updateCustomer,
   updatePolicy,
   updateVehicle,
+  normalizePoliciesOnRead,
+  todayDateOnly,
   waivePremium,
 } from "@/app/lib/insurance-ops-core";
 import type { OpsMutation } from "@/app/lib/insurance-ops-core";
@@ -50,6 +52,22 @@ export interface HydrationResult {
   state: InsuranceOpsState;
   storageStatus: StorageStatus;
   persistAllowed: boolean;
+  /** True when Active→Expired (or other derived) status was written into state on read. */
+  didNormalizePolicies: boolean;
+}
+
+function withNormalizedPolicies(
+  state: InsuranceOpsState,
+  storageStatus: StorageStatus,
+  persistAllowed: boolean
+): HydrationResult {
+  const normalized = normalizePoliciesOnRead(state, todayDateOnly());
+  return {
+    state: normalized,
+    storageStatus,
+    persistAllowed,
+    didNormalizePolicies: normalized !== state,
+  };
 }
 
 interface StorageAdapter {
@@ -116,11 +134,11 @@ function hasRequiredArrays(
 
 export function hydrateInsuranceOps(raw: string | null): HydrationResult {
   if (raw === null) {
-    return {
-      state: createInsuranceOpsSeed(),
-      storageStatus: "empty_seeded",
-      persistAllowed: true,
-    };
+    return withNormalizedPolicies(
+      createInsuranceOpsSeed(),
+      "empty_seeded",
+      true
+    );
   }
 
   try {
@@ -132,6 +150,7 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
         state: createEmptyState(),
         storageStatus: "unsupported_newer_version",
         persistAllowed: false,
+        didNormalizePolicies: false,
       };
     }
 
@@ -139,35 +158,35 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
       if (!hasRequiredArrays(saved, V1_ARRAY_FIELDS)) {
         throw new Error("Invalid v1 InsuranceOps snapshot");
       }
-      return {
-        state: {
+      return withNormalizedPolicies(
+        {
           ...saved,
           version: 2,
           paymentTransactions: [],
         } as unknown as InsuranceOpsState,
-        storageStatus: "migrated_from_v1",
-        persistAllowed: true,
-      };
+        "migrated_from_v1",
+        true
+      );
     }
 
     if (saved.version === 2) {
       if (!hasRequiredArrays(saved, V2_ARRAY_FIELDS)) {
         throw new Error("Invalid v2 InsuranceOps snapshot");
       }
-      return {
-        state: saved as unknown as InsuranceOpsState,
-        storageStatus: "ready",
-        persistAllowed: true,
-      };
+      return withNormalizedPolicies(
+        saved as unknown as InsuranceOpsState,
+        "ready",
+        true
+      );
     }
 
     throw new Error("Unsupported InsuranceOps snapshot");
   } catch {
-    return {
-      state: createInsuranceOpsSeed(),
-      storageStatus: "corrupt_reseeded",
-      persistAllowed: true,
-    };
+    return withNormalizedPolicies(
+      createInsuranceOpsSeed(),
+      "corrupt_reseeded",
+      true
+    );
   }
 }
 
@@ -182,7 +201,7 @@ export function hydrateInsuranceOpsStorage(
   }
   if (
     hydration.persistAllowed &&
-    hydration.storageStatus !== "ready"
+    (hydration.storageStatus !== "ready" || hydration.didNormalizePolicies)
   ) {
     storage.setItem(STORAGE_KEY, JSON.stringify(hydration.state));
   }
