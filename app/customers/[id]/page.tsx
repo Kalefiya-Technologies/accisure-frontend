@@ -12,6 +12,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { CustomerDetailShell } from "@/app/components/customers/CustomerDetailShell";
+import { CustomerPortalLink } from "@/app/components/customers/CustomerPortalLink";
 import {
   Button,
   EmptyState,
@@ -175,6 +176,7 @@ function CustomerOverviewContent() {
             value={customer.identificationNumber}
           />
         </dl>
+        <CustomerPortalLink customer={customer} />
       </section>
 
       <section aria-labelledby="recent-activity-heading" className="space-y-3">

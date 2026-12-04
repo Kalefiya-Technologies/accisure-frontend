@@ -50,6 +50,10 @@ interface AuthContextValue {
   rememberedEmail: string | null;
   isHydrated: boolean;
   hasPermission: (permission: Permission) => boolean;
+  findVehicleOwnerByEmail: (email: string) => {
+    id: string;
+    email: string;
+  } | null;
   login: (email: string, password: string, rememberMe?: boolean) => AuthActionResult;
   registerCustomer: (payload: RegistrationPayload) => AuthActionResult;
   createAccountByAdmin: (payload: AdminCreateAccountPayload) => AuthActionResult;
@@ -281,6 +285,12 @@ const generateCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
 // Actions read the latest store at call time, before React necessarily rerenders.
 const actions = {
+  findVehicleOwnerByEmail(email) {
+    const account = findAccount(readStore(), emailKey(email));
+    if (!account?.roles.includes("Vehicle Owner")) return null;
+    return { id: account.id, email: account.email };
+  },
+
   login(email, password, rememberMe = false) {
     const state = readStore();
     const account = findAccount(state, emailKey(email));

@@ -53,6 +53,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AuthProvider store actions", () => {
+  it("finds only Vehicle Owner accounts by normalized email and returns a safe projection", () => {
+    const auth = getActions();
+
+    expect(auth.findVehicleOwnerByEmail(" OWNER@accisure.com ")).toStrictEqual({
+      id: "USR-1001",
+      email: "owner@accisure.com",
+    });
+    expect(auth.findVehicleOwnerByEmail("officer@accisure.com")).toBeNull();
+    expect(auth.findVehicleOwnerByEmail("missing@example.com")).toBeNull();
+  });
+
   it("creates only a Vehicle Owner login from customer registration", () => {
     const extraFields = { ...staffPayload, insured: true, policyId: "DEMO-POLICY" };
     expect(getActions().registerCustomer(extraFields).ok).toBe(true);
