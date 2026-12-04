@@ -47,12 +47,40 @@ function DetailField({
 }) {
   return (
     <div>
-      <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+      <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
         {label}
       </dt>
-      <dd className="mt-1 wrap-anywhere text-sm text-slate-900">
+      <dd className="mt-1 wrap-anywhere text-sm text-midnight">
         {value || "Not provided"}
       </dd>
+    </div>
+  );
+}
+
+const linkClass =
+  "font-semibold text-primary underline decoration-cyan/40 underline-offset-2 hover:text-navy";
+
+function AmountStat({
+  label,
+  value,
+  emphasize = false,
+}: {
+  label: string;
+  value: string;
+  emphasize?: boolean;
+}) {
+  return (
+    <div>
+      <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+        {label}
+      </p>
+      <p
+        className={`mt-1 font-mono text-sm ${
+          emphasize ? "font-bold text-primary" : "font-semibold text-midnight"
+        }`}
+      >
+        {value}
+      </p>
     </div>
   );
 }
@@ -211,19 +239,25 @@ export function PremiumDetailContent() {
     });
   }
 
+  function scrollToRecordPayment() {
+    document
+      .getElementById("record-payment")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   const transactionColumns: DataTableColumn<PaymentTransaction>[] = [
     {
       key: "id",
       header: "Transaction ID",
       render: (transaction) => (
-        <span className="font-mono text-xs">{transaction.id}</span>
+        <span className="font-mono text-xs text-primary">{transaction.id}</span>
       ),
     },
     {
       key: "paidDate",
       header: "Paid date",
       render: (transaction) => (
-        <span className="text-sm">
+        <span className="font-mono text-xs text-navy/75">
           {formatDisplayDate(transaction.paidDate)}
         </span>
       ),
@@ -233,7 +267,7 @@ export function PremiumDetailContent() {
       header: "Amount",
       align: "right",
       render: (transaction) => (
-        <span className="font-mono text-sm">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {formatMoney(transaction.amount, transaction.currency)}
         </span>
       ),
@@ -242,14 +276,16 @@ export function PremiumDetailContent() {
       key: "paymentReference",
       header: "Reference",
       render: (transaction) => (
-        <span className="text-sm">{transaction.paymentReference}</span>
+        <span className="text-sm text-midnight">
+          {transaction.paymentReference}
+        </span>
       ),
     },
     {
       key: "recordedBy",
       header: "Recorded by",
       render: (transaction) => (
-        <span className="font-mono text-xs text-slate-600">
+        <span className="font-mono text-xs text-navy/65">
           {transaction.recordedBy}
         </span>
       ),
@@ -293,8 +329,13 @@ export function PremiumDetailContent() {
           <div className="space-y-5">
             <PageHeader
               title={premium.invoiceNumber}
-              description={`${premium.periodLabel} · due ${formatDisplayDate(premium.dueDate)}`}
-              badge={<StatusBadge status={displayStatus} showDot />}
+              description={`${premium.periodLabel} · due ${formatDisplayDate(premium.dueDate)} · ${premium.id}`}
+              badge={
+                <StatusBadge
+                  status={displayStatus}
+                  tone={displayStatus === "Overdue" ? "error" : undefined}
+                />
+              }
               actions={
                 showCloseActions ? (
                   <div className="flex flex-wrap gap-2">
@@ -325,6 +366,25 @@ export function PremiumDetailContent() {
               }
             />
 
+            <section
+              aria-label="Invoice amounts"
+              className={`${panel} grid gap-4 p-4 sm:grid-cols-3`}
+            >
+              <AmountStat
+                label="Amount"
+                value={formatMoney(premium.amount, premium.currency)}
+              />
+              <AmountStat
+                label="Amount paid"
+                value={formatMoney(amountPaid, premium.currency)}
+              />
+              <AmountStat
+                label="Balance remaining"
+                value={formatMoney(balanceRemaining, premium.currency)}
+                emphasize
+              />
+            </section>
+
             {actionError && (
               <AlertBanner
                 type="error"
@@ -334,8 +394,8 @@ export function PremiumDetailContent() {
             )}
 
             <section className={`${panel} p-5`}>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">
+              <div className="border-b border-border pb-4">
+                <h2 className="text-lg font-semibold text-midnight">
                   Invoice details
                 </h2>
               </div>
@@ -372,19 +432,28 @@ export function PremiumDetailContent() {
                 />
                 <DetailField label="Stored status" value={premium.status} />
                 <DetailField label="Derived status" value={displayStatus} />
-                <DetailField
-                  label="Customer"
-                  value={customerDisplayName(customer)}
-                />
+                <div>
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+                    Customer
+                  </dt>
+                  <dd className="mt-1 text-sm">
+                    <Link
+                      href={`/customers/${premium.customerId}`}
+                      className={linkClass}
+                    >
+                      {customerDisplayName(customer)}
+                    </Link>
+                  </dd>
+                </div>
                 <DetailField label="Customer ID" value={premium.customerId} />
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Policy
                   </dt>
                   <dd className="mt-1 text-sm">
                     <Link
                       href={policyPremiumsHref(premium.policyId)}
-                      className="font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                      className={linkClass}
                     >
                       {policy?.policyNumber ?? premium.policyId}
                     </Link>
@@ -395,34 +464,54 @@ export function PremiumDetailContent() {
             </section>
 
             <section className={`${panel} p-5`}>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">
+              <div className="border-b border-border pb-4">
+                <h2 className="text-lg font-semibold text-midnight">
                   Payment transactions
                 </h2>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-navy/70">
                   {transactions.length} recorded{" "}
                   {transactions.length === 1 ? "payment" : "payments"}. History
                   is retained after waive or cancel.
                 </p>
               </div>
               <div className="pt-4">
-                <DataTable
-                  data={transactions}
-                  columns={transactionColumns}
-                  keyExtractor={(transaction) => transaction.id}
-                  emptyTitle="No payments recorded"
-                  emptyDescription="Record a payment below when the invoice is still open."
-                />
+                {transactions.length === 0 ? (
+                  <EmptyState
+                    title="No payments recorded yet"
+                    description={
+                      showPaymentForm
+                        ? "This invoice has no payment history. Use Record payment below when you are ready to apply a receipt."
+                        : "This invoice has no payment history. Payments can be recorded while the invoice is Due or Overdue."
+                    }
+                    action={
+                      showPaymentForm ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={scrollToRecordPayment}
+                        >
+                          Record payment
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <DataTable
+                    data={transactions}
+                    columns={transactionColumns}
+                    keyExtractor={(transaction) => transaction.id}
+                  />
+                )}
               </div>
             </section>
 
             {showPaymentForm && (
-              <section className={`${panel} p-5`}>
-                <div className="border-b border-slate-200 pb-4">
-                  <h2 className="text-lg font-semibold text-slate-900">
+              <section id="record-payment" className={`${panel} p-5`}>
+                <div className="border-b border-border pb-4">
+                  <h2 className="text-lg font-semibold text-midnight">
                     Record payment
                   </h2>
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-navy/70">
                     Multiple payments are allowed. Amounts above the remaining
                     balance of{" "}
                     {formatMoney(balanceRemaining, premium.currency)} are

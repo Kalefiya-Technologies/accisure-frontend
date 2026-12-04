@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -24,6 +25,7 @@ import {
   filterPremiumListRows,
   formatMoney,
   premiumDetailHref,
+  policyPremiumsHref,
   sortPremiumListRows,
   type PremiumListRow,
   type PremiumListSortDirection,
@@ -39,6 +41,15 @@ const STATUS_OPTIONS = [
 ];
 
 const PAGE_SIZE = 8;
+
+function premiumStatusBadge(status: PremiumListRow["displayStatus"]) {
+  return (
+    <StatusBadge
+      status={status}
+      tone={status === "Overdue" ? "error" : undefined}
+    />
+  );
+}
 
 function PremiumsPageContent() {
   const router = useRouter();
@@ -68,11 +79,11 @@ function PremiumsPageContent() {
   const columns: DataTableColumn<PremiumListRow>[] = [
     {
       key: "invoiceNumber",
-      header: "Invoice number",
+      header: "Invoice",
       sortable: true,
       sortValue: ({ premium }) => premium.invoiceNumber,
       render: ({ premium }) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
+        <span className="font-mono text-xs font-semibold text-primary">
           {premium.invoiceNumber}
         </span>
       ),
@@ -83,9 +94,14 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ policyNumber }) => policyNumber,
       render: ({ policyNumber, premium }) => (
-        <div>
-          <p className="font-semibold text-slate-900">{policyNumber}</p>
-          <p className="font-mono text-xs text-slate-600">{premium.policyId}</p>
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={policyPremiumsHref(premium.policyId)}
+            className="font-semibold text-midnight hover:text-primary"
+          >
+            {policyNumber}
+          </Link>
+          <p className="font-mono text-xs text-navy/65">{premium.policyId}</p>
         </div>
       ),
     },
@@ -95,9 +111,14 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ customerName }) => customerName,
       render: ({ customerName, premium }) => (
-        <div>
-          <p className="font-semibold text-slate-900">{customerName}</p>
-          <p className="font-mono text-xs text-slate-600">
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={`/customers/${premium.customerId}`}
+            className="font-semibold text-midnight hover:text-primary"
+          >
+            {customerName}
+          </Link>
+          <p className="font-mono text-xs text-navy/65">
             {premium.customerId}
           </p>
         </div>
@@ -109,7 +130,9 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ premium }) => premium.dueDate,
       render: ({ premium }) => (
-        <span className="text-sm">{formatDisplayDate(premium.dueDate)}</span>
+        <span className="font-mono text-xs text-navy/75">
+          {formatDisplayDate(premium.dueDate)}
+        </span>
       ),
     },
     {
@@ -119,19 +142,19 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ premium }) => premium.amount,
       render: ({ premium }) => (
-        <span className="font-mono text-sm">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {formatMoney(premium.amount, premium.currency)}
         </span>
       ),
     },
     {
       key: "amountPaid",
-      header: "Amount paid",
+      header: "Paid",
       align: "right",
       sortable: true,
       sortValue: ({ amountPaid }) => amountPaid,
       render: ({ amountPaid, premium }) => (
-        <span className="font-mono text-sm">
+        <span className="font-mono text-xs text-midnight">
           {formatMoney(amountPaid, premium.currency)}
         </span>
       ),
@@ -143,7 +166,7 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ balanceRemaining }) => balanceRemaining,
       render: ({ balanceRemaining, premium }) => (
-        <span className="font-mono text-sm">
+        <span className="font-mono text-xs font-semibold text-midnight">
           {formatMoney(balanceRemaining, premium.currency)}
         </span>
       ),
@@ -154,7 +177,7 @@ function PremiumsPageContent() {
       sortable: true,
       sortValue: ({ premium }) => premium.periodLabel,
       render: ({ premium }) => (
-        <span className="text-sm">{premium.periodLabel}</span>
+        <span className="text-sm text-navy/80">{premium.periodLabel}</span>
       ),
     },
     {
@@ -162,9 +185,7 @@ function PremiumsPageContent() {
       header: "Status",
       sortable: true,
       sortValue: ({ displayStatus }) => displayStatus,
-      render: ({ displayStatus }) => (
-        <StatusBadge status={displayStatus} showDot />
-      ),
+      render: ({ displayStatus }) => premiumStatusBadge(displayStatus),
     },
     {
       key: "actions",
@@ -214,10 +235,10 @@ function PremiumsPageContent() {
 
           <section
             aria-label="Premium filters"
-            className="grid gap-3 rounded-lg border border-slate-300 bg-white p-4 shadow-sm md:grid-cols-12 md:items-end"
+            className="grid gap-3 rounded-lg border border-border bg-card p-4 md:grid-cols-12 md:items-end"
           >
             <div className="md:col-span-8">
-              <label className="mb-1.5 block text-sm font-medium text-slate-900">
+              <label className="mb-1.5 block text-sm font-medium text-midnight">
                 Search invoices
               </label>
               <SearchInput
