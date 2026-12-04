@@ -44,7 +44,7 @@ export function CustomerDetailShell({
   children: ReactNode;
 }) {
   const router = useRouter();
-  const { state, storageStatus, isHydrated } = useInsuranceOps();
+  const { state, storageStatus, isHydrated, retryHydrate } = useInsuranceOps();
   const detail = buildCustomerDetail(state, customerId, todayDateOnly());
   const customer = detail?.customer;
   const name = customer
@@ -64,15 +64,18 @@ export function CustomerDetailShell({
         ]}
       >
         <div className="space-y-5">
-          {storageStatus === "unsupported_newer_version" && (
-            <AlertBanner
-              type="warning"
-              title="Stored data is from a newer version"
-              message="Customer data cannot be displayed or changed in this version of AcciSure. Update the application to use the stored records."
-            />
-          )}
-
-          {!isHydrated ? (
+          {storageStatus === "unsupported_newer_version" ? (
+            <>
+              <AlertBanner
+                type="warning"
+                title="Stored data is from a newer version"
+                message="Customer data cannot be displayed or changed in this version of AcciSure. Update the application to use the stored records."
+              />
+              <Button variant="outline" onClick={retryHydrate}>
+                Retry
+              </Button>
+            </>
+          ) : !isHydrated ? (
             <PageLoader label="Loading customer profile..." />
           ) : !customer || !detail ? (
             <EmptyState
