@@ -648,7 +648,7 @@ UI/light:
 - [ ] `policy:cancel` required to cancel; not `policy:edit`  
 - [ ] `createPremium` only on Active policies (no admin exception)  
 - [ ] Expired/cancelled policies preserved  
-- [ ] Overlapping Active same vehicle + product blocked  
+- [ ] Overlapping Active same physical vehicle identity + product blocked (across ownership ids)  
 - [ ] Derived counts, expiry, overdue, balances  
 - [ ] Permissions in nav, routes, UI, and store (demo-level)  
 - [ ] Customer activity includes related vehicle/policy/premium/payment events  
