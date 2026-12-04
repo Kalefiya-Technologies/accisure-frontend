@@ -29,6 +29,7 @@ import {
   todayDateOnly,
 } from "@/app/lib/insurance-ops-core";
 import type { PremiumScheduleInput } from "@/app/lib/insurance-ops-types";
+import { premiumDetailHref } from "@/app/premiums/premium-list-core";
 import {
   canActivatePolicyStatus,
   canCancelPolicyStatus,
@@ -380,7 +381,12 @@ export function PolicyDetailContent() {
                     >
                       <div>
                         <p className="font-semibold text-slate-900">
-                          {premium.invoiceNumber}
+                          <Link
+                            href={premiumDetailHref(premium.id)}
+                            className="text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                          >
+                            {premium.invoiceNumber}
+                          </Link>
                         </p>
                         <p className="text-sm text-slate-600">
                           {premium.periodLabel} · due{" "}
@@ -392,6 +398,12 @@ export function PolicyDetailContent() {
                           {formatMoney(premium.amount, premium.currency)}
                         </span>
                         <StatusBadge status={premium.status} showDot />
+                        <Link
+                          href={premiumDetailHref(premium.id)}
+                          className="text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
+                        >
+                          Open invoice
+                        </Link>
                       </div>
                     </li>
                   ))}
