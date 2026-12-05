@@ -6,6 +6,12 @@ import type {
   AccidentStatus,
   AccidentType,
   ActivityEvent,
+  Claim,
+  ClaimAttachment,
+  ClaimCoverageSnapshot,
+  ClaimCurrency,
+  ClaimDecision,
+  ClaimStatus,
   Customer,
   CustomerAccountStatus,
   CustomerDocument,
@@ -1973,4 +1979,261 @@ export function addAccidentAttachment(
     )
   );
   return { state: next, result: { ok: true, id: attachment.id } };
+}
+
+export const CLAIM_CURRENCIES: ClaimCurrency[] = ["USD", "ETB", "EUR"];
+
+export const OPEN_CLAIM_STATUSES: ClaimStatus[] = [
+  "Draft",
+  "Submitted",
+  "Under Review",
+  "Assigned",
+  "Assessment Pending",
+  "Investigation Pending",
+  "Additional Information Required",
+  "Approved",
+  "Partially Approved",
+  "Settlement Pending",
+];
+
+export function isOpenClaimStatus(status: ClaimStatus): boolean {
+  return OPEN_CLAIM_STATUSES.includes(status);
+}
+
+function hasStaffClaimScope(permissions: string[]): boolean {
+  return [
+    "claim:create",
+    "claim:edit",
+    "claim:evaluate",
+    "claim:approve",
+    "claim:assign",
+  ].some((permission) => permissions.includes(permission));
+}
+
+export function linkedCustomerIdForAccount(
+  state: InsuranceOpsState,
+  accountId: string
+): string | undefined {
+  return state.customers.find((customer) => customer.linkedAccountId === accountId)
+    ?.id;
+}
+
+export function canCallerViewClaim(
+  state: InsuranceOpsState,
+  claim: Claim,
+  actor: OpsActor
+): boolean {
+  if (!actorHasPermission(actor, "claim:view")) return false;
+  if (hasStaffClaimScope(actor.permissions)) return true;
+  const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
+  return linkedCustomerId !== undefined && claim.customerId === linkedCustomerId;
+}
+
+export function listVisibleClaims(
+  state: InsuranceOpsState,
+  actor: OpsActor
+): Claim[] {
+  return state.claims.filter((claim) => canCallerViewClaim(state, claim, actor));
+}
+
+export function findOpenClaimsForTriplet(
+  state: InsuranceOpsState,
+  accidentId: string,
+  policyId: string,
+  vehicleId: string
+): Claim[] {
+  return state.claims.filter(
+    (claim) =>
+      isOpenClaimStatus(claim.status) &&
+      claim.accidentId === accidentId &&
+      claim.policyId === policyId &&
+      claim.vehicleId === vehicleId
+  );
+}
+
+export type ClaimCreateInput = {
+  accidentId: string;
+  policyId: string;
+  vehicleId: string;
+  submittedAt: string;
+  description: string;
+  damageType: string;
+  requestedCompensation?: number;
+  currency?: ClaimCurrency;
+  attachments?: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">[];
+};
+
+function nextClaimReference(
+  state: InsuranceOpsState,
+  submittedAt: string
+): string {
+  const year = Number(submittedAt.slice(0, 4));
+  const prefix = `CLM-${Number.isFinite(year) ? year : new Date().getFullYear()}-`;
+  let max = 0;
+  for (const claim of state.claims) {
+    if (!claim.referenceNumber.startsWith(prefix)) continue;
+    const n = Number(claim.referenceNumber.slice(prefix.length));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+function isEligiblePolicyForAccidentDate(
+  policy: Policy,
+  accidentDate: string
+): boolean {
+  if (accidentDate < policy.startDate || accidentDate > policy.endDate) {
+    return false;
+  }
+  if (policy.status === "Active") return true;
+  if (policy.status === "Expired") return true;
+  return false;
+}
+
+function buildCoverageSnapshot(
+  state: InsuranceOpsState,
+  policy: Policy
+): ClaimCoverageSnapshot {
+  const insurer = state.insuranceCompanies.find(
+    (company) => company.id === policy.insuranceCompanyId
+  );
+  return {
+    policyNumber: policy.policyNumber,
+    productType: policy.productType,
+    startDate: policy.startDate,
+    endDate: policy.endDate,
+    sumInsured: policy.sumInsured,
+    deductible: policy.deductible,
+    coverageDetails: policy.coverageDetails,
+    insurerName: insurer?.name,
+  };
+}
+
+export function createClaim(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  input: ClaimCreateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "claim:create");
+  if (permissionError) return permissionError;
+
+  const accident = state.accidents.find((entry) => entry.id === input.accidentId);
+  if (!accident) return failed(state, "Accident not found.");
+  if (accident.status !== "Reviewed") {
+    return failed(state, "Only Reviewed accidents can be used to register a claim.");
+  }
+
+  const policy = state.policies.find((entry) => entry.id === input.policyId);
+  if (!policy) return failed(state, "Policy not found.");
+
+  const vehicle = state.vehicles.find((entry) => entry.id === input.vehicleId);
+  if (!vehicle) return failed(state, "Vehicle not found.");
+
+  if (policy.customerId !== accident.reportingCustomerId) {
+    return failed(state, "Policy customer must match the accident reporting customer.");
+  }
+  if (policy.vehicleId !== input.vehicleId) {
+    return failed(state, "Selected vehicle must be the policy insured vehicle.");
+  }
+  if (vehicle.customerId !== accident.reportingCustomerId) {
+    return failed(state, "Vehicle owner must match the accident reporting customer.");
+  }
+  const linkedOnAccident = accident.involvedVehicles.some(
+    (entry) => entry.vehicleId === input.vehicleId
+  );
+  if (!linkedOnAccident) {
+    return failed(state, "Selected vehicle must be linked on the accident.");
+  }
+  if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
+    return failed(
+      state,
+      "Policy is not eligible for the accident date. Draft, Pending, and Cancelled policies are ineligible."
+    );
+  }
+
+  if (!input.submittedAt.trim()) {
+    return failed(state, "Submission date is required.");
+  }
+  if (input.submittedAt < accident.accidentDate) {
+    return failed(state, "Submission date cannot precede the accident date.");
+  }
+  const description = input.description.trim();
+  if (description.length < 10) {
+    return failed(state, "Claim description must be at least 10 characters.");
+  }
+  const damageType = input.damageType.trim();
+  if (!damageType) return failed(state, "Damage type is required.");
+
+  if (input.requestedCompensation !== undefined) {
+    if (!Number.isFinite(input.requestedCompensation) || input.requestedCompensation < 0) {
+      return failed(state, "Requested compensation must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required when compensation is provided.");
+    }
+  } else if (input.currency) {
+    return failed(state, "Currency is only allowed when compensation is provided.");
+  }
+
+  const timestamp = nowIso();
+  const claimId = createId("claim");
+  const referenceNumber = nextClaimReference(state, input.submittedAt);
+  const decision: ClaimDecision = {
+    id: createId("claim-decision"),
+    action: "registered",
+    fromStatus: null,
+    toStatus: "Submitted",
+    note: "",
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+  };
+
+  const attachments: ClaimAttachment[] = (input.attachments ?? []).map(
+    (attachment) => ({
+      ...attachment,
+      id: createId("claim-file"),
+      uploadedBy: actor.accountId,
+      uploadedAt: timestamp,
+    })
+  );
+
+  const claim: Claim = {
+    id: claimId,
+    referenceNumber,
+    accidentId: accident.id,
+    customerId: accident.reportingCustomerId,
+    vehicleId: input.vehicleId,
+    policyId: policy.id,
+    accidentDate: accident.accidentDate,
+    submittedAt: input.submittedAt,
+    description,
+    damageType,
+    requestedCompensation: input.requestedCompensation,
+    currency: input.requestedCompensation !== undefined ? input.currency : undefined,
+    coverageSnapshot: buildCoverageSnapshot(state, policy),
+    attachments,
+    status: "Submitted",
+    decisions: [decision],
+    createdBy: actor.accountId,
+    updatedBy: actor.accountId,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  const next = withActivity(
+    { ...state, claims: [...state.claims, claim] },
+    {
+      ...activity(
+        actor,
+        "claim",
+        claimId,
+        "created",
+        `Claim ${referenceNumber} registered`,
+        accident.reportingCustomerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: claimId } };
 }

@@ -18,6 +18,7 @@ import {
   cancelPolicy,
   cancelPremium,
   createAccident,
+  createClaim,
   createCustomer,
   createPolicy,
   createPremium,
@@ -375,6 +376,7 @@ const mutationReducers = {
   updateAccident,
   setAccidentStatus,
   addAccidentAttachment,
+  createClaim,
 };
 
 type DropState<Arguments extends readonly unknown[]> =
