@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useId, useState } from "react";
-import { Calendar, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
+import { focusRing } from "./styles";
 
 interface BaseFieldProps {
   label?: string;
@@ -12,12 +13,22 @@ interface BaseFieldProps {
 }
 
 const INPUT_BASE =
-  "w-full rounded-xl border bg-page px-3.5 py-2.5 text-sm text-navy placeholder:text-navy/45 transition focus:bg-card focus:outline-none focus:ring-2";
+  `min-h-10 w-full min-w-0 rounded-md border bg-card px-3 py-2 text-sm text-midnight placeholder:text-navy/45 disabled:cursor-not-allowed disabled:bg-mist disabled:text-navy/50 ${focusRing}`;
+const ICON_BUTTON =
+  `absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-navy/70 hover:bg-mist hover:text-midnight ${focusRing}`;
 
 function fieldBorder(error?: string) {
   return error
-    ? "border-error focus:border-error focus:ring-error/25"
-    : "border-navy/15 focus:border-primary focus:ring-primary/25";
+    ? "border-error"
+    : "border-navy/55";
+}
+
+function feedbackProps(id: string, error?: string, helperText?: string, aria?: React.AriaAttributes) {
+  const feedbackId = error || helperText ? `${id}-feedback` : undefined;
+  return {
+    "aria-invalid": error ? true : aria?.["aria-invalid"],
+    "aria-describedby": [aria?.["aria-describedby"], feedbackId].filter(Boolean).join(" ") || undefined,
+  };
 }
 
 function FieldWrapper({
@@ -34,17 +45,17 @@ function FieldWrapper({
       {label && (
         <label
           htmlFor={id}
-          className="flex items-center gap-1 text-xs font-semibold text-navy"
+          className="flex items-center gap-1 text-sm font-medium text-midnight"
         >
           <span>{label}</span>
-          {required && <span className="text-error">*</span>}
+          {required && <span aria-hidden="true" className="text-error">*</span>}
         </label>
       )}
       {children}
       {error ? (
-        <p className="text-xs font-medium text-error">{error}</p>
+        <p id={`${id}-feedback`} className="text-xs font-medium text-error">{error}</p>
       ) : (
-        helperText && <p className="text-xs text-navy/60">{helperText}</p>
+        helperText && <p id={`${id}-feedback`} className="text-xs text-navy/70">{helperText}</p>
       )}
     </div>
   );
@@ -81,18 +92,18 @@ export function TextInput({
     >
       <div className="relative">
         {leftIcon && (
-          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-navy/45">
+          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy/45">
             {leftIcon}
           </span>
         )}
         <input
           id={fieldId}
           required={required}
-          aria-invalid={Boolean(error)}
           className={`${INPUT_BASE} ${fieldBorder(error)} ${
             leftIcon ? "pl-10" : ""
-          } disabled:cursor-not-allowed disabled:opacity-60`}
+          }`}
           {...props}
+          {...feedbackProps(fieldId, error, helperText, props)}
         />
       </div>
     </FieldWrapper>
@@ -146,7 +157,7 @@ export function PasswordInput({
       : strength === 2
       ? "bg-warning"
       : strength === 3
-      ? "bg-primary"
+      ? "bg-accent"
       : "bg-success";
 
   return (
@@ -161,18 +172,19 @@ export function PasswordInput({
       <div className="relative">
         <input
           id={fieldId}
-          type={visible ? "text" : "password"}
           required={required}
           value={value}
-          aria-invalid={Boolean(error)}
           className={`${INPUT_BASE} ${fieldBorder(error)} pr-11`}
           {...props}
+          type={visible ? "text" : "password"}
+          {...feedbackProps(fieldId, error, helperText, props)}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "Hide password" : "Show password"}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-navy/55 transition hover:bg-navy/8 hover:text-navy"
+          aria-controls={fieldId}
+          className={ICON_BUTTON}
         >
           {visible ? (
             <EyeOff className="h-4 w-4" />
@@ -189,13 +201,13 @@ export function PasswordInput({
               <div
                 key={step}
                 className={`h-1.5 rounded-full transition ${
-                  strength >= step ? strengthBarClass : "bg-navy/10"
+                  strength >= step ? strengthBarClass : "bg-mist"
                 }`}
               />
             ))}
           </div>
-          <p className="text-[11px] font-medium text-navy/65">
-            Password strength: <span className="text-navy">{strengthLabel}</span>
+          <p className="text-xs text-navy/70">
+            Password strength: <span className="font-medium text-midnight">{strengthLabel}</span>
           </p>
         </div>
       )}
@@ -234,9 +246,9 @@ export function TextArea({
         id={fieldId}
         rows={rows}
         required={required}
-        aria-invalid={Boolean(error)}
         className={`${INPUT_BASE} ${fieldBorder(error)} resize-y`}
         {...props}
+        {...feedbackProps(fieldId, error, helperText, props)}
       />
     </FieldWrapper>
   );
@@ -283,11 +295,11 @@ export function SelectDropdown({
         <select
           id={fieldId}
           required={required}
-          aria-invalid={Boolean(error)}
           className={`${INPUT_BASE} ${fieldBorder(
             error
-          )} appearance-none pr-10 disabled:cursor-not-allowed disabled:opacity-60`}
+          )} ${props.multiple || (props.size ?? 0) > 1 ? "" : "appearance-none pr-10"}`}
           {...props}
+          {...feedbackProps(fieldId, error, helperText, props)}
         >
           {placeholder && (
             <option value="" disabled={required}>
@@ -304,7 +316,9 @@ export function SelectDropdown({
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/55" />
+        {!props.multiple && (props.size ?? 0) <= 1 && (
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/70" />
+        )}
       </div>
     </FieldWrapper>
   );
@@ -314,7 +328,7 @@ export interface DatePickerProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">,
     BaseFieldProps {}
 
-/** Reusable date picker field with calendar icon and consistent validation styling. */
+/** Native date picker field with consistent validation styling. */
 export function DatePicker({
   label,
   helperText,
@@ -336,17 +350,14 @@ export function DatePicker({
       required={required}
       className={className}
     >
-      <div className="relative">
-        <Calendar className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/50" />
-        <input
-          id={fieldId}
-          type="date"
-          required={required}
-          aria-invalid={Boolean(error)}
-          className={`${INPUT_BASE} ${fieldBorder(error)} pl-10`}
-          {...props}
-        />
-      </div>
+      <input
+        id={fieldId}
+        required={required}
+        className={`${INPUT_BASE} ${fieldBorder(error)}`}
+        {...props}
+        type="date"
+        {...feedbackProps(fieldId, error, helperText, props)}
+      />
     </FieldWrapper>
   );
 }
@@ -369,21 +380,21 @@ export function SearchInput({
 }: SearchInputProps) {
   return (
     <div className={`relative ${className}`}>
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/45" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy/45" />
       <input
         type="search"
         value={value}
         aria-label={ariaLabel}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-navy/15 bg-page py-2 pl-10 pr-9 text-sm text-navy placeholder:text-navy/45 transition focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/25"
+        className={`${INPUT_BASE} ${fieldBorder()} pl-10 pr-10 [&::-webkit-search-cancel-button]:hidden`}
       />
       {value.length > 0 && (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label="Clear search"
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-navy/45 transition hover:bg-navy/10 hover:text-navy"
+          className={ICON_BUTTON}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -417,18 +428,19 @@ export function CheckboxField({
     <div className={`space-y-1 ${className}`}>
       <label
         htmlFor={fieldId}
-        className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-navy/80"
+        className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed text-midnight"
       >
         <input
           id={fieldId}
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-navy/25 text-primary accent-primary focus:ring-2 focus:ring-primary/30"
+          className={`mt-0.5 size-4 shrink-0 accent-primary ${focusRing}`}
+          {...feedbackProps(fieldId, error)}
         />
         <span>{label}</span>
       </label>
-      {error && <p className="text-xs font-medium text-error">{error}</p>}
+      {error && <p id={`${fieldId}-feedback`} className="text-xs font-medium text-error">{error}</p>}
     </div>
   );
 }

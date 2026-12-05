@@ -41,9 +41,16 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       {
         id: "nav-customers",
         label: "Policyholders",
-        href: "/operations/customers",
+        href: "/customers",
         iconKey: "customers",
         requiredPermission: "customer:view",
+      },
+      {
+        id: "nav-vehicles",
+        label: "Vehicles",
+        href: "/vehicles",
+        iconKey: "vehicles",
+        requiredPermission: "vehicle:view",
       },
     ],
   },
@@ -54,7 +61,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       {
         id: "nav-policies",
         label: "Active Policies",
-        href: "/operations/policies",
+        href: "/policies",
         iconKey: "policies",
         requiredPermission: "policy:view",
       },
@@ -149,6 +156,13 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     id: "finance",
     label: "Finance",
     items: [
+      {
+        id: "nav-premiums",
+        label: "Premiums",
+        href: "/premiums",
+        iconKey: "finance",
+        requiredPermission: "premium:view",
+      },
       {
         id: "nav-finance",
         label: "Settlements & Payments",

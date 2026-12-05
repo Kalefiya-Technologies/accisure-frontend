@@ -27,12 +27,27 @@ interface StatusConfig {
 const STATUS_MAP: Record<string, StatusConfig> = {
   // Account & verification statuses
   Active: { tone: "success", icon: CheckCircle2 },
+  Inactive: { tone: "neutral", icon: Clock },
   Verified: { tone: "success", icon: CheckCircle2 },
-  Pending: { tone: "warning", icon: Clock },
+  Unverified: { tone: "neutral", icon: Clock },
+  Pending: { tone: "info", icon: Clock },
+  "Pending review": { tone: "warning", icon: Clock },
   "Pending Verification": { tone: "warning", icon: Clock },
+  "More info requested": { tone: "warning", icon: AlertCircle },
   Suspended: { tone: "error", icon: ShieldAlert },
+  Disposed: { tone: "neutral", icon: Clock },
+  // Policy / premium
+  Draft: { tone: "info", icon: Clock },
+  Expired: { tone: "neutral", icon: Clock },
+  Cancelled: { tone: "neutral", icon: XCircle },
+  Due: { tone: "warning", icon: Clock },
+  Overdue: { tone: "warning", icon: AlertCircle },
+  Waived: { tone: "neutral", icon: CheckCircle2 },
+  "Effective today": { tone: "success", icon: CheckCircle2 },
+  "Not effective today": { tone: "warning", icon: Clock },
+  "Currently insured": { tone: "success", icon: CheckCircle2 },
+  "Not currently insured": { tone: "neutral", icon: Clock },
   // Module 13 Claim Lifecycle Statuses
-  Draft: { tone: "neutral", icon: Clock },
   Submitted: { tone: "info", icon: CheckCircle2 },
   "Under Review": { tone: "warning", icon: Clock },
   "Assessment Pending": { tone: "accent", icon: ClipboardCheck },
@@ -69,28 +84,28 @@ const TONE_CLASSES: Record<
   { badge: string; dot: string }
 > = {
   success: {
-    badge: "border-success/30 bg-success/12 text-success",
+    badge: "border-success/35 bg-success/10 text-success",
     dot: "bg-success",
   },
   warning: {
-    badge: "border-warning/45 bg-warning/16 text-navy",
+    badge: "border-warning/35 bg-warning/10 text-warning",
     dot: "bg-warning",
   },
   error: {
-    badge: "border-error/35 bg-error/12 text-error",
+    badge: "border-error/35 bg-error/10 text-error",
     dot: "bg-error",
   },
   info: {
-    badge: "border-primary/30 bg-primary/12 text-primary",
-    dot: "bg-primary",
+    badge: "border-accent/40 bg-accent/15 text-navy",
+    dot: "bg-accent",
   },
   accent: {
     badge: "border-accent/40 bg-accent/15 text-navy",
     dot: "bg-accent",
   },
   neutral: {
-    badge: "border-navy/15 bg-page text-navy/75",
-    dot: "bg-navy/45",
+    badge: "border-border bg-page text-navy/80",
+    dot: "bg-navy/50",
   },
 };
 
@@ -117,10 +132,10 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${classes.badge} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${classes.badge} ${className}`}
     >
       {showDot && (
-        <span className={`h-1.5 w-1.5 rounded-full ${classes.dot}`} />
+        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${classes.dot}`} />
       )}
       {!showDot && showIcon && Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
       <span>{status}</span>

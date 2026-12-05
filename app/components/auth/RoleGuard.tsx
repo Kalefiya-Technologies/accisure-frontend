@@ -2,7 +2,9 @@
 
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Permission, useAuth } from "@/app/context/AuthContext";
+import { useAuth } from "@/app/context/AuthContext";
+import type { Permission } from "@/app/context/AuthContext";
+import { canAccessProtectedApp } from "@/app/lib/auth-core";
 import { PageLoader } from "@/app/components/ui";
 
 export interface RoleGuardProps {
@@ -20,6 +22,14 @@ export interface RoleGuardProps {
 export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
   const router = useRouter();
   const { currentUser, isHydrated, hasPermission } = useAuth();
+  const access = isHydrated && currentUser
+    ? canAccessProtectedApp(currentUser)
+    : null;
+  const accessAllowed = access?.ok;
+  const accessRedirect = access?.redirectTo;
+  const hasRequiredPermission =
+    !requiredPermission ||
+    (accessAllowed === true && hasPermission(requiredPermission));
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -29,25 +39,24 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
       return;
     }
 
-    if (currentUser.status === "Suspended") {
-      router.replace("/login");
+    if (!accessAllowed) {
+      if (accessRedirect) {
+        router.replace(accessRedirect);
+      }
       return;
     }
 
-    if (!currentUser.emailVerified) {
-      router.replace("/verify-email");
-      return;
-    }
-
-    if (currentUser.status === "Pending") {
-      router.replace("/account-pending");
-      return;
-    }
-
-    if (requiredPermission && !hasPermission(requiredPermission)) {
+    if (!hasRequiredPermission) {
       router.replace("/403");
     }
-  }, [isHydrated, currentUser, requiredPermission, hasPermission, router]);
+  }, [
+    isHydrated,
+    currentUser,
+    accessAllowed,
+    accessRedirect,
+    hasRequiredPermission,
+    router,
+  ]);
 
   if (!isHydrated) {
     return (
@@ -59,9 +68,8 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
 
   if (
     !currentUser ||
-    currentUser.status !== "Active" ||
-    !currentUser.emailVerified ||
-    (requiredPermission && !hasPermission(requiredPermission))
+    accessAllowed !== true ||
+    !hasRequiredPermission
   ) {
     return (
       <div className="mx-auto max-w-5xl p-6">

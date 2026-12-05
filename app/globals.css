@@ -1,18 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  --accisure-primary: #347fdf;
-  --accisure-navy: #142344;
-  --accisure-page: #eef3f8;
-  --accisure-card: #ffffff;
-  --accisure-success: #22b58a;
-  --accisure-warning: #f2b94b;
-  --accisure-accent: #2f7f8a;
-  --accisure-error: #e76b78;
-  --accisure-mist: #d7e3ef;
+  /* AcciSure staff CRM palette (frozen design system) */
+  --accisure-midnight: #041322;
+  --accisure-navy: #00385c;
+  --accisure-gold: #e8b954;
+  --accisure-cyan: #56c8e8;
+  --accisure-mint: #2bb588;
+  --accisure-porcelain: #fafbfd;
+  --accisure-white: #ffffff;
+  --accisure-border: #e2e8f0;
+  --accisure-warning: #d97706;
+  --accisure-error: #dc2626;
+  --accisure-mist: #e8eef4;
+
+  /* Semantic aliases used across the app */
+  --accisure-primary: var(--accisure-navy);
+  --accisure-page: var(--accisure-porcelain);
+  --accisure-card: var(--accisure-white);
+  --accisure-success: var(--accisure-mint);
+  --accisure-accent: var(--accisure-cyan);
 
   --background: var(--accisure-page);
-  --foreground: var(--accisure-navy);
+  --foreground: var(--accisure-midnight);
 }
 
 @theme inline {
@@ -20,6 +30,9 @@
   --color-foreground: var(--foreground);
   --color-primary: var(--accisure-primary);
   --color-navy: var(--accisure-navy);
+  --color-midnight: var(--accisure-midnight);
+  --color-gold: var(--accisure-gold);
+  --color-cyan: var(--accisure-cyan);
   --color-page: var(--accisure-page);
   --color-card: var(--accisure-card);
   --color-success: var(--accisure-success);
@@ -27,6 +40,7 @@
   --color-accent: var(--accisure-accent);
   --color-error: var(--accisure-error);
   --color-mist: var(--accisure-mist);
+  --color-border: var(--accisure-border);
   --font-sans: var(--font-manrope);
   --font-display: var(--font-instrument);
   --font-mono: var(--font-ibm-mono);
@@ -37,10 +51,7 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 12% -10%, rgb(52 127 223 / 0.12), transparent 55%),
-    radial-gradient(900px 500px at 90% 0%, rgb(47 127 138 / 0.1), transparent 50%),
-    var(--background);
+  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-manrope), "Segoe UI", sans-serif;
 }
@@ -81,4 +92,30 @@ body {
   animation: accisure-fade-up 700ms ease-out both;
   animation-timeline: view();
   animation-range: entry 10% cover 30%;
+}
+
+/* Staff AppShell sidebar — force readable light text on Abyssal Midnight */
+.accisure-staff-sidebar {
+  color: #ffffff;
+  background-color: #041322;
+}
+
+.accisure-staff-sidebar nav a,
+.accisure-staff-sidebar nav a span,
+.accisure-staff-sidebar nav svg,
+.accisure-staff-sidebar > div > button {
+  color: #ffffff !important;
+}
+
+.accisure-staff-sidebar .accisure-sidebar-group-label {
+  color: rgba(255, 255, 255, 0.75) !important;
+}
+
+.accisure-staff-sidebar nav a:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.accisure-staff-sidebar nav a[aria-current] {
+  background-color: #00385c !important;
+  border-left-color: #56c8e8 !important;
 }

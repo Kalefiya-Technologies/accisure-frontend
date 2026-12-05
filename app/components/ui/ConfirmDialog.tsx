@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { AlertTriangle, CheckCircle2, ShieldAlert, X } from "lucide-react";
-import { Button, ButtonVariant } from "./Button";
+import React, { useEffect, useId, useRef } from "react";
+import { AlertTriangle, CheckCircle2, ShieldAlert, Trash2, X } from "lucide-react";
+import { Button, type ButtonVariant } from "./Button";
+import { focusRing, panel } from "./styles";
 
 export type ConfirmIntent = "danger" | "warning" | "primary" | "success";
+type ConfirmDialogIntent = ConfirmIntent | "delete" | "approve";
 
 const INTENT_META: Record<
-  ConfirmIntent,
+  ConfirmDialogIntent,
   {
     iconBg: string;
     buttonVariant: ButtonVariant;
@@ -15,22 +17,32 @@ const INTENT_META: Record<
   }
 > = {
   danger: {
-    iconBg: "bg-error/12 text-error",
+    iconBg: "bg-error/10 text-error",
     buttonVariant: "danger",
     icon: ShieldAlert,
   },
   warning: {
-    iconBg: "bg-warning/20 text-navy",
+    iconBg: "bg-warning/10 text-warning",
     buttonVariant: "warning",
     icon: AlertTriangle,
   },
   primary: {
-    iconBg: "bg-primary/12 text-primary",
+    iconBg: "bg-mist text-navy",
     buttonVariant: "primary",
     icon: AlertTriangle,
   },
   success: {
-    iconBg: "bg-success/12 text-success",
+    iconBg: "bg-success/10 text-success",
+    buttonVariant: "success",
+    icon: CheckCircle2,
+  },
+  delete: {
+    iconBg: "bg-error/10 text-error",
+    buttonVariant: "danger",
+    icon: Trash2,
+  },
+  approve: {
+    iconBg: "bg-success/10 text-success",
     buttonVariant: "success",
     icon: CheckCircle2,
   },
@@ -42,7 +54,7 @@ export interface ConfirmDialogProps {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  intent?: ConfirmIntent;
+  intent?: ConfirmDialogIntent;
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -53,15 +65,33 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = "Confirm",
+  confirmLabel,
   cancelLabel = "Cancel",
   intent = "primary",
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const id = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (!open) return;
+    const previousFocus = document.activeElement;
+    const cancelButton = cancelRef.current;
+    if (cancelButton && !cancelButton.disabled) cancelButton.focus();
+    else dialogRef.current?.focus();
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (loading) dialogRef.current?.focus();
     function handleKey(e: KeyboardEvent) {
       if (e.key === "Escape" && !loading) onCancel();
     }
@@ -76,33 +106,49 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/50 p-4"
       onClick={() => {
         if (!loading) onCancel();
       }}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-navy/10 bg-card p-6 shadow-xl"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-description`}
+        tabIndex={-1}
+        className={`max-h-full w-full max-w-md overflow-y-auto p-5 shadow-lg sm:p-6 ${panel}`}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key !== "Tab") return;
+          const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+          const first = buttons[0];
+          const last = buttons[buttons.length - 1];
+          const active = document.activeElement;
+          if (!first || !last) {
+            e.preventDefault();
+          } else if (active === e.currentTarget || (e.shiftKey ? active === first : active === last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <span
-              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.iconBg}`}
+              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-md ${meta.iconBg}`}
             >
               <Icon className="h-5 w-5" />
             </span>
             <div>
               <h2
-                id="confirm-dialog-title"
-                className="text-base font-semibold text-navy"
+                id={`${id}-title`}
+                className="text-base font-semibold text-midnight"
               >
                 {title}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-navy/70">
+              <p id={`${id}-description`} className="mt-1.5 text-sm leading-relaxed text-navy/70">
                 {description}
               </p>
             </div>
@@ -113,7 +159,7 @@ export function ConfirmDialog({
             disabled={loading}
             onClick={onCancel}
             aria-label="Close confirmation dialog"
-            className="rounded-lg p-1 text-navy/45 transition hover:bg-page hover:text-navy disabled:opacity-40"
+            className={`rounded-md p-1.5 text-navy/70 hover:bg-mist disabled:opacity-40 ${focusRing}`}
           >
             <X className="h-4 w-4" />
           </button>
@@ -121,6 +167,7 @@ export function ConfirmDialog({
 
         <div className="mt-6 flex flex-wrap justify-end gap-2.5">
           <Button
+            ref={cancelRef}
             variant="outline"
             size="sm"
             onClick={onCancel}
@@ -134,7 +181,7 @@ export function ConfirmDialog({
             loading={loading}
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {confirmLabel ?? (intent === "delete" ? "Delete" : intent === "approve" ? "Approve" : "Confirm")}
           </Button>
         </div>
       </div>

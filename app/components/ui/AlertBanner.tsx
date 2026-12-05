@@ -8,6 +8,7 @@ import {
   Info,
   X,
 } from "lucide-react";
+import { focusRing } from "./styles";
 
 export type AlertType = "success" | "error" | "warning" | "info";
 
@@ -20,23 +21,23 @@ const ALERT_STYLES: Record<
   }
 > = {
   success: {
-    wrapper: "border-success/35 bg-success/10 text-navy",
+    wrapper: "border-success/35 bg-success/10",
     iconClass: "text-success",
     icon: CheckCircle2,
   },
   error: {
-    wrapper: "border-error/35 bg-error/10 text-navy",
+    wrapper: "border-error/35 bg-error/10",
     iconClass: "text-error",
     icon: AlertCircle,
   },
   warning: {
-    wrapper: "border-warning/45 bg-warning/15 text-navy",
-    iconClass: "text-navy",
+    wrapper: "border-warning/35 bg-warning/10",
+    iconClass: "text-warning",
     icon: AlertTriangle,
   },
   info: {
-    wrapper: "border-primary/30 bg-primary/10 text-navy",
-    iconClass: "text-primary",
+    wrapper: "border-accent/40 bg-accent/15",
+    iconClass: "text-navy",
     icon: Info,
   },
 };
@@ -63,19 +64,19 @@ export function AlertBanner({
   return (
     <div
       role={type === "error" ? "alert" : "status"}
-      className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${style.wrapper} ${className}`}
+      className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${style.wrapper} ${className}`}
     >
       <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
       <div className="min-w-0 flex-1">
-        {title && <p className="font-semibold text-navy">{title}</p>}
-        <p className="text-xs leading-relaxed text-navy/85">{message}</p>
+        {title && <p className="font-semibold text-midnight">{title}</p>}
+        <p className="leading-relaxed text-navy">{message}</p>
       </div>
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss message"
-          className="rounded-lg p-1 text-navy/55 transition hover:bg-navy/10 hover:text-navy"
+          className={`rounded-md p-1 text-navy/70 hover:bg-primary/10 hover:text-midnight ${focusRing}`}
         >
           <X className="h-3.5 w-3.5" />
         </button>

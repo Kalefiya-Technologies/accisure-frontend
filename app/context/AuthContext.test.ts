@@ -1,0 +1,263 @@
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider, useAuth } from "./AuthContext";
+import type { AdminCreateAccountPayload } from "./AuthContext";
+import type { UserAccount } from "@/app/lib/auth-types";
+
+const storageKey = "accisure_auth_store_v2";
+const password = "Password123!";
+const staffPayload: AdminCreateAccountPayload = {
+  firstName: "Demo",
+  lastName: "Applicant",
+  email: "applicant@example.com",
+  phone: "555-0100",
+  password,
+  role: "Payment Administrator",
+  roles: ["Insurance Officer", "System Administrator"],
+  customPermissions: ["user:manage"],
+};
+
+let storage: Map<string, string>;
+
+function getActions(): ReturnType<typeof useAuth> {
+  let auth: ReturnType<typeof useAuth> | undefined;
+  function Probe() {
+    auth = useAuth();
+    return null;
+  }
+  renderToString(createElement(AuthProvider, null, createElement(Probe)));
+  if (!auth) throw new Error("AuthProvider did not render its consumer");
+  return auth;
+}
+
+function saved(): {
+  accounts: UserAccount[];
+  currentUserId: string | null;
+  pendingEmail: string | null;
+  rememberedEmail: string | null;
+} {
+  return JSON.parse(storage.get(storageKey) ?? "{}");
+}
+
+beforeEach(() => {
+  storage = new Map();
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("AuthProvider store actions", () => {
+  it("finds only Vehicle Owner accounts by normalized email and returns a safe projection", () => {
+    const auth = getActions();
+
+    expect(auth.findVehicleOwnerByEmail(" OWNER@accisure.com ")).toStrictEqual({
+      id: "USR-1001",
+      email: "owner@accisure.com",
+    });
+    expect(auth.findVehicleOwnerByEmail("officer@accisure.com")).toBeNull();
+    expect(auth.findVehicleOwnerByEmail("missing@example.com")).toBeNull();
+  });
+
+  it("creates only a Vehicle Owner login from customer registration", () => {
+    const extraFields = { ...staffPayload, insured: true, policyId: "DEMO-POLICY" };
+    expect(getActions().registerCustomer(extraFields).ok).toBe(true);
+    expect(saved().accounts[0]).toStrictEqual({
+      id: expect.any(String),
+      firstName: staffPayload.firstName,
+      lastName: staffPayload.lastName,
+      email: staffPayload.email,
+      phone: staffPayload.phone,
+      password,
+      createdAt: expect.any(String),
+      role: "Vehicle Owner",
+      roles: ["Vehicle Owner"],
+      customPermissions: [],
+      status: "Pending",
+      emailVerified: false,
+    });
+  });
+
+  it("checks duplicate emails against the latest state even before React rerenders", () => {
+    const auth = getActions();
+    expect(auth.registerCustomer(staffPayload).ok).toBe(true);
+    expect(auth.registerCustomer({ ...staffPayload, email: " APPLICANT@example.com " }).ok).toBe(false);
+    expect(saved().accounts.filter(({ email }) => email === staffPayload.email)).toHaveLength(1);
+  });
+
+  it("reserves staff provisioning for an active System Administrator", () => {
+    const auth = getActions();
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(false);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(false);
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(true);
+    expect(saved().accounts[0].roles).toEqual(staffPayload.roles);
+    auth.logout();
+    expect(auth.createAccountByAdmin({ ...staffPayload, email: "staff2@example.com" }).ok).toBe(false);
+  });
+
+  it("does not grant staff provisioning to a non-admin with user management permission", () => {
+    const auth = getActions();
+    auth.login("admin@accisure.com", password);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["user:manage"]).ok).toBe(true);
+    auth.login("owner@accisure.com", password);
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(false);
+  });
+
+  it.each([
+    ["user:manage", "Insurance Officer"],
+    ["role:manage", "Insurance Officer"],
+    ["role:manage", "Payment Administrator"],
+    ["user:manage", "System Administrator"],
+    ["role:manage", "System Administrator"],
+  ] as const)("denies a non-admin with %s a grant of %s", (permission, role) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [permission]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    const before = saved();
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner", role], [permission]).ok).toBe(false);
+    expect(saved()).toEqual(before);
+  });
+
+  it.each([
+    ["user:manage", "claim:create"],
+    ["role:manage", "claim:view"],
+    ["user:manage", "payment:process"],
+    ["role:manage", "payment:view"],
+    ["role:manage", "report:view"],
+    ["role:manage", "manage:repairs"],
+  ] as const)("denies a non-admin with %s a new custom grant of %s without changing roles", (delegated, grant) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [delegated]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    const before = saved();
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], [delegated, grant]).ok).toBe(false);
+    expect(saved()).toEqual(before);
+  });
+
+  it("allows an admin to add custom permissions and a delegate to retain or remove them", () => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "manage:repairs", "claim:view"]).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage", "repair:manage", "claim:view"]).ok).toBe(true);
+    expect(auth.updateAccountAccess("USR-1001", ["Vehicle Owner"], ["role:manage"]).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === "USR-1001")?.customPermissions).toEqual(["role:manage"]);
+  });
+
+  it("lets a System Administrator grant staff and administrator roles", () => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    const roles = ["Insurance Officer", "System Administrator"] as const;
+    expect(auth.updateAccountAccess("USR-1001", [...roles], []).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === "USR-1001")).toMatchObject({
+      role: "Insurance Officer",
+      roles,
+    });
+  });
+
+  it("verifies and recovers a customer login using one-time mock codes", () => {
+    const auth = getActions();
+    const email = staffPayload.email;
+    const registration = auth.registerCustomer(staffPayload);
+    const verificationCode = new URL(registration.redirectTo!, "https://example.test").searchParams.get("code")!;
+    expect(auth.login(email, password).redirectTo).toBe("/verify-email");
+    expect(auth.verifyEmail(email, verificationCode).ok).toBe(true);
+    expect(auth.verifyEmail(email, verificationCode).ok).toBe(false);
+    expect(saved()).toMatchObject({ currentUserId: null, pendingEmail: null });
+    expect(auth.login(email, password).ok).toBe(true);
+
+    auth.logout();
+    const recoveryCode = auth.requestPasswordReset(email).recoveryCode!;
+    expect(auth.resetPassword(email, recoveryCode, "Replacement123!").ok).toBe(true);
+    expect(auth.resetPassword(email, recoveryCode, password).ok).toBe(false);
+    expect(auth.login(email, password).ok).toBe(false);
+    expect(auth.login(email, "Replacement123!").ok).toBe(true);
+    expect(auth.changePassword("Replacement123!", password).ok).toBe(true);
+  });
+
+  it("persists an active login and clears it on logout", () => {
+    const auth = getActions();
+    expect(auth.login(" OWNER@accisure.com ", password, true)).toEqual({
+      ok: true,
+      redirectTo: "/dashboard",
+    });
+    expect(saved()).toMatchObject({ currentUserId: "USR-1001", rememberedEmail: "owner@accisure.com" });
+    auth.logout();
+    expect(saved().currentUserId).toBeNull();
+  });
+
+  it("clears an existing session on suspended login", () => {
+    const auth = getActions();
+    auth.login("owner@accisure.com", password);
+    expect(auth.login("suspended@accisure.com", password)).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(saved()).toMatchObject({ currentUserId: null, pendingEmail: null });
+  });
+
+  it.each([
+    [false, "/verify-email"],
+    [true, "/account-pending"],
+  ])("holds a pending login with emailVerified=%s", (emailVerified, redirectTo) => {
+    const auth = getActions();
+    auth.login("owner@accisure.com", password);
+    const previous = saved();
+    const accounts = previous.accounts.map((account) =>
+      account.email === "pending@accisure.com" ? { ...account, emailVerified } : account,
+    );
+    storage.set(storageKey, JSON.stringify({ ...previous, accounts }));
+    expect(auth.login("pending@accisure.com", password)).toMatchObject({ ok: false, redirectTo });
+    expect(saved()).toMatchObject({ currentUserId: null, pendingEmail: "pending@accisure.com" });
+  });
+
+  it("adds the legacy Insurance Staff demo without discarding v2 accounts", () => {
+    const auth = getActions();
+    auth.login("owner@accisure.com", password);
+    const previous = saved();
+    const changedOwner = { ...previous.accounts.find(({ id }) => id === "USR-1001")!, firstName: "Edited" };
+    const localOwner = { ...changedOwner, id: "USR-1010", email: "local@example.com", isSeed: false };
+    storage.set(storageKey, JSON.stringify({
+      ...previous,
+      accounts: [localOwner, changedOwner, ...previous.accounts.filter(({ id, role }) =>
+        id !== changedOwner.id && role !== "Insurance Staff",
+      )],
+    }));
+    expect(auth.login("staff@accisure.com", password).ok).toBe(true);
+    expect(saved().accounts).toEqual(expect.arrayContaining([
+      changedOwner, localOwner, expect.objectContaining({ email: "staff@accisure.com", role: "Insurance Staff" }),
+    ]));
+    expect(new Set(saved().accounts.map(({ id }) => id)).size).toBe(saved().accounts.length);
+  });
+
+  it.each([
+    { roles: "System Administrator" },
+    { customPermissions: { invalid: true } },
+  ])("restores malformed v2 access fields %j before resolving permissions", (malformedFields) => {
+    const auth = getActions();
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    const previous = saved();
+    storage.set(storageKey, JSON.stringify({
+      ...previous,
+      accounts: previous.accounts.map((account) =>
+        account.id === previous.currentUserId ? { ...account, ...malformedFields } : account,
+      ),
+    }));
+
+    expect(auth.createAccountByAdmin(staffPayload).ok).toBe(true);
+    expect(saved().accounts.find(({ id }) => id === previous.currentUserId)).toMatchObject({
+      role: "System Administrator",
+      roles: ["System Administrator"],
+      customPermissions: [],
+    });
+  });
+});

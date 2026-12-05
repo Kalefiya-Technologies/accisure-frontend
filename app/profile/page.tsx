@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { KeyRound, LogOut, Mail, Phone, ShieldCheck, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
   ActionButton,
   AlertBanner,
+  Button,
+  ConfirmDialog,
   PageHeader,
   PasswordInput,
   StatusBadge,
@@ -15,17 +18,26 @@ import {
 } from "@/app/components/ui";
 
 export default function ProfilePage() {
-  const { currentUser, effectivePermissions, changePassword } = useAuth();
+  const router = useRouter();
+  const { currentUser, changePassword, logout } = useAuth();
   const { showToast } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function finishLogout() {
+    setConfirmLogout(false);
+    logout();
+    showToast({ type: "info", title: "Signed out of AcciSure" });
+    router.replace("/login");
+  }
 
   function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
@@ -80,25 +92,36 @@ export default function ProfilePage() {
                 <StatusBadge status={currentUser.status} showDot />
               ) : null
             }
+            actions={
+              <Button
+                type="button"
+                variant="danger"
+                size="md"
+                leftIcon={<LogOut aria-hidden="true" className="size-4" />}
+                onClick={() => setConfirmLogout(true)}
+              >
+                Logout
+              </Button>
+            }
           />
 
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Account Summary Card */}
-            <section className="rounded-3xl border border-navy/10 bg-card p-6 shadow-2xs lg:col-span-5">
-              <div className="flex items-center gap-3.5 border-b border-navy/10 pb-4">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-navy text-sm font-bold text-card">
+            <section className="rounded-lg border border-border bg-card p-6 lg:col-span-5">
+              <div className="flex items-center gap-3.5 border-b border-border pb-4">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-md bg-navy text-sm font-bold text-card">
                   {currentUser?.firstName[0]}
                   {currentUser?.lastName[0]}
                 </span>
                 <div>
-                  <h2 className="text-base font-bold text-navy">
+                  <h2 className="text-base font-bold text-midnight">
                     {currentUser?.firstName}{" "}
                     {currentUser?.middleName
                       ? `${currentUser.middleName} `
                       : ""}
                     {currentUser?.lastName}
                   </h2>
-                  <p className="text-xs font-medium text-primary">
+                  <p className="text-xs font-medium text-navy/70">
                     {currentUser?.roles.join(" · ")}
                   </p>
                 </div>
@@ -146,35 +169,20 @@ export default function ProfilePage() {
                     />
                   </dd>
                 </div>
-                <div className="space-y-2 rounded-xl bg-page p-3">
-                  <dt className="font-semibold text-navy/70">
-                    Effective Permissions ({effectivePermissions.length})
-                  </dt>
-                  <dd className="flex flex-wrap gap-1">
-                    {effectivePermissions.map((perm) => (
-                      <span
-                        key={perm}
-                        className="rounded-md bg-card px-2 py-0.5 font-mono text-[10px] font-medium text-navy/75"
-                      >
-                        {perm}
-                      </span>
-                    ))}
-                  </dd>
-                </div>
               </dl>
             </section>
 
             {/* Change Password Card */}
             <section
               id="password"
-              className="rounded-3xl border border-navy/10 bg-card p-6 shadow-2xs lg:col-span-7"
+              className="rounded-lg border border-border bg-card p-6 lg:col-span-7"
             >
-              <div className="flex items-center gap-2.5 border-b border-navy/10 pb-4">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary">
+              <div className="flex items-center gap-2.5 border-b border-border pb-4">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-primary/12 text-primary">
                   <KeyRound className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="text-base font-bold text-navy">
+                  <h2 className="text-base font-bold text-midnight">
                     Change Account Password
                   </h2>
                   <p className="text-xs text-navy/65">
@@ -233,6 +241,16 @@ export default function ProfilePage() {
             </section>
           </div>
         </div>
+
+        <ConfirmDialog
+          open={confirmLogout}
+          title="Log out of AcciSure?"
+          description="This will end your current portal session."
+          confirmLabel="Logout"
+          intent="danger"
+          onConfirm={finishLogout}
+          onCancel={() => setConfirmLogout(false)}
+        />
       </AppShell>
     </RoleGuard>
   );

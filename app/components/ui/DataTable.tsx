@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { EmptyState } from "./EmptyState";
 import { TableSkeleton } from "./LoadingState";
+import { focusRing, panel } from "./styles";
 
 export interface DataTableColumn<T> {
   key: string;
@@ -19,6 +20,10 @@ export interface DataTableProps<T> {
   data: T[];
   columns: DataTableColumn<T>[];
   keyExtractor: (row: T) => string;
+  sortKey?: string | null;
+  sortDirection?: "asc" | "desc";
+  manualSorting?: boolean;
+  onSortChange?: (key: string, direction: "asc" | "desc") => void;
   loading?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -33,6 +38,10 @@ export function DataTable<T>({
   data,
   columns,
   keyExtractor,
+  sortKey: controlledSortKey,
+  sortDirection: controlledSortDirection,
+  manualSorting = false,
+  onSortChange,
   loading = false,
   emptyTitle = "No records found",
   emptyDescription = "Try adjusting your search or filter criteria.",
@@ -41,37 +50,44 @@ export function DataTable<T>({
   selectedKey,
   className = "",
 }: DataTableProps<T>) {
-  const [sortKey, setSortKey] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [internalSortKey, setInternalSortKey] = useState<string | null>(null);
+  const [internalSortDirection, setInternalSortDirection] =
+    useState<"asc" | "desc">("asc");
+  const sortKey =
+    controlledSortKey !== undefined ? controlledSortKey : internalSortKey;
+  const sortDirection =
+    controlledSortDirection ?? internalSortDirection;
 
   function handleSort(col: DataTableColumn<T>) {
     if (!col.sortable) return;
-    if (sortKey === col.key) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(col.key);
-      setSortDir("asc");
+    const nextDirection =
+      sortKey === col.key && sortDirection === "asc" ? "desc" : "asc";
+
+    if (controlledSortKey === undefined) {
+      setInternalSortKey(col.key);
+      setInternalSortDirection(nextDirection);
     }
+    onSortChange?.(col.key, nextDirection);
   }
 
   const sortedData = useMemo(() => {
-    if (!sortKey) return data;
+    if (manualSorting || !sortKey) return data;
     const col = columns.find((c) => c.key === sortKey);
     if (!col?.sortValue) return data;
     const getter = col.sortValue;
     return [...data].sort((a, b) => {
       const av = getter(a);
       const bv = getter(b);
-      if (av < bv) return sortDir === "asc" ? -1 : 1;
-      if (av > bv) return sortDir === "asc" ? 1 : -1;
+      if (av < bv) return sortDirection === "asc" ? -1 : 1;
+      if (av > bv) return sortDirection === "asc" ? 1 : -1;
       return 0;
     });
-  }, [data, columns, sortKey, sortDir]);
+  }, [data, columns, manualSorting, sortKey, sortDirection]);
 
   if (loading) {
     return (
       <div
-        className={`overflow-hidden rounded-2xl border border-navy/10 bg-card shadow-2xs ${className}`}
+        className={`min-w-0 ${panel} ${className}`}
       >
         <TableSkeleton rows={5} columns={Math.min(columns.length, 6)} />
       </div>
@@ -91,11 +107,16 @@ export function DataTable<T>({
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border border-navy/10 bg-card shadow-2xs ${className}`}
+      className={`min-w-0 ${panel} ${className}`}
     >
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-navy/10 text-left text-sm">
-          <thead className="bg-page/80">
+      <div
+        role="region"
+        aria-label="Data table"
+        tabIndex={0}
+        className={`overflow-x-auto rounded-lg ${focusRing}`}
+      >
+        <table className="min-w-full divide-y divide-border text-left text-sm">
+          <thead className="bg-page">
             <tr>
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;
@@ -110,7 +131,8 @@ export function DataTable<T>({
                   <th
                     key={col.key}
                     scope="col"
-                    className={`whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-navy/65 ${alignClass} ${
+                    aria-sort={isSorted ? (sortDirection === "asc" ? "ascending" : "descending") : undefined}
+                    className={`whitespace-nowrap px-3 py-2 text-xs font-semibold text-navy ${alignClass} ${
                       col.className ?? ""
                     }`}
                   >
@@ -118,17 +140,17 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col)}
-                        className="inline-flex items-center gap-1.5 transition hover:text-navy"
+                        className={`inline-flex items-center gap-1.5 rounded-sm hover:text-midnight ${focusRing}`}
                       >
                         <span>{col.header}</span>
                         {isSorted ? (
-                          sortDir === "asc" ? (
-                            <ArrowUp className="h-3.5 w-3.5 text-primary" />
+                          sortDirection === "asc" ? (
+                            <ArrowUp className="h-3.5 w-3.5 text-accent" />
                           ) : (
-                            <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                            <ArrowDown className="h-3.5 w-3.5 text-accent" />
                           )
                         ) : (
-                          <ArrowUpDown className="h-3.5 w-3.5 opacity-45" />
+                          <ArrowUpDown className="h-3.5 w-3.5 text-navy/45" />
                         )}
                       </button>
                     ) : (
@@ -140,7 +162,7 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-navy/8 bg-card">
+          <tbody className="divide-y divide-border bg-card">
             {sortedData.map((row) => {
               const rowKey = keyExtractor(row);
               const isSelected = selectedKey === rowKey;
@@ -148,12 +170,12 @@ export function DataTable<T>({
                 <tr
                   key={rowKey}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={`transition ${
+                  className={`transition-colors ${
                     onRowClick ? "cursor-pointer" : ""
                   } ${
                     isSelected
-                      ? "bg-primary/6"
-                      : "hover:bg-page/60"
+                      ? "bg-accent/15"
+                      : "hover:bg-page"
                   }`}
                 >
                   {columns.map((col) => {
@@ -167,7 +189,7 @@ export function DataTable<T>({
                     return (
                       <td
                         key={col.key}
-                        className={`px-4 py-3.5 align-middle text-sm text-navy ${alignClass} ${
+                        className={`px-3 py-2 align-middle text-sm text-midnight ${alignClass} ${
                           col.className ?? ""
                         }`}
                       >

@@ -63,7 +63,7 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     section: "accidents",
     title: "Accident Operations",
     description:
-      "Logged roadside incident reports, scene evidence packets, and initial dispatch records.",
+      "Logged roadside incident reports, scene evidence packets, and initial dispatch records. Customer-linked accident placeholders are also available under Customer → Accidents.",
     breadcrumb: "Accident Operations",
     requiredPermission: "accident:view",
     columns: {

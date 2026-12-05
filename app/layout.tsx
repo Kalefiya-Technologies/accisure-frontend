@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${manrope.variable} ${instrument.variable} ${ibmMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-page font-sans text-navy">
+      <body className="flex min-h-full flex-col bg-page font-sans text-midnight">
         <Providers>{children}</Providers>
       </body>
     </html>

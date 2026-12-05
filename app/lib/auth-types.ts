@@ -1,0 +1,78 @@
+export type UserRole =
+  | "Vehicle Owner"
+  | "System Administrator"
+  | "Insurance Officer"
+  | "Insurance Staff"
+  | "Damage Assessor"
+  | "Fraud Investigator"
+  | "Garage Manager"
+  | "Payment Administrator";
+
+export type AccountStatus = "Active" | "Pending" | "Suspended";
+
+export type Permission =
+  | "dashboard:view"
+  | "customer:view"
+  | "customer:create"
+  | "customer:edit"
+  | "customer:verify"
+  | "customer:manage-status"
+  | "vehicle:view"
+  | "vehicle:create"
+  | "vehicle:edit"
+  | "vehicle:verify"
+  | "policy:view"
+  | "policy:create"
+  | "policy:edit"
+  | "policy:activate"
+  | "policy:cancel"
+  | "premium:view"
+  | "premium:create"
+  | "premium:record-payment"
+  | "premium:waive"
+  | "premium:cancel"
+  | "accident:view"
+  | "claim:view"
+  | "claim:create"
+  | "claim:review"
+  | "claim:approve"
+  | "assessment:view"
+  | "assessment:review"
+  | "investigation:view"
+  | "investigation:manage"
+  | "garage:view"
+  | "repair:manage"
+  | "quotation:manage"
+  | "payment:view"
+  | "payment:process"
+  | "notification:view"
+  | "report:view"
+  | "user:manage"
+  | "role:manage"
+  | "audit:view"
+  | "profile:password"
+  // Legacy aliases retained for backward compatibility across Module 2 screens
+  | "view:dashboard"
+  | "view:claims"
+  | "create:claim"
+  | "review:claims"
+  | "manage:repairs"
+  | "manage:users"
+  | "change:password";
+
+export interface UserAccount {
+  id: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
+  role: UserRole;
+  roles: UserRole[];
+  customPermissions?: Permission[];
+  status: AccountStatus;
+  emailVerified: boolean;
+  createdAt: string;
+  isSeed?: boolean;
+}
