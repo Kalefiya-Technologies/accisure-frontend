@@ -1,7 +1,7 @@
 import type { InsuranceOpsState } from "./insurance-ops-types";
 
 export const INSURANCE_OPS_SEED: InsuranceOpsState = {
-  version: 2,
+  version: 4,
   customers: [
     {
       id: "customer-demo-001",
@@ -112,16 +112,91 @@ export const INSURANCE_OPS_SEED: InsuranceOpsState = {
     { id: "insurer-demo-001", name: "AcciSure Mutual" },
     { id: "insurer-demo-002", name: "Northstar General" },
   ],
-  accidentRefs: [],
-  claimRefs: [
+  accidents: [
     {
-      id: "claim-demo-001",
-      customerId: "customer-demo-001",
-      summary: "Rear bumper collision assessment",
-      date: "2026-11-22",
-      status: "Under review",
+      id: "accident-demo-001",
+      referenceNumber: "ACC-2026-001",
+      accidentDate: "2026-11-20",
+      accidentTime: "14:35",
+      location: "Cedar Avenue & 4th Street",
+      region: "Central",
+      city: "Fairview",
+      roadDescription: "Signalized intersection, northbound lane",
+      accidentType: "Rear-End Collision",
+      description:
+        "Reporting vehicle was stopped at a red light when struck from behind by another vehicle.",
+      weatherConditions: "Clear",
+      roadConditions: "Dry",
+      reportingCustomerId: "customer-demo-001",
+      driver: {
+        name: "Maya Lin",
+        phone: "15552014401",
+        licenseNumber: "DL-ACC-1001",
+      },
+      otherParties: [
+        {
+          name: "Alex Rivera",
+          phone: "15552019901",
+          notes: "Driver of striking vehicle",
+        },
+      ],
+      witnesses: [],
+      involvedVehicles: [
+        {
+          vehicleId: "vehicle-demo-001",
+          registrationNumber: "ACC-1042",
+          ownerCustomerId: "customer-demo-001",
+          notes: "Reporting vehicle — rear bumper damage",
+        },
+        {
+          registrationNumber: "XYZ-8821",
+          notes: "Other party vehicle",
+        },
+      ],
+      policeReportRef: "PR-2026-88421",
+      anotherPartyInvolved: true,
+      status: "Reviewed",
+      attachments: [],
+      createdBy: "USR-2001",
+      updatedBy: "USR-2001",
+      createdAt: "2026-11-20T15:10:00.000Z",
+      updatedAt: "2026-11-21T09:00:00.000Z",
+    },
+    {
+      id: "accident-demo-002",
+      referenceNumber: "ACC-2026-002",
+      accidentDate: "2026-12-01",
+      accidentTime: "08:10",
+      location: "Riverton Industrial Park Lot B",
+      region: "North",
+      city: "Riverton",
+      roadDescription: "Private parking aisle",
+      accidentType: "Parking / Stationary Impact",
+      description:
+        "Vehicle door struck while parked; minor panel scrape reported by owner.",
+      reportingCustomerId: "customer-demo-002",
+      driver: {
+        name: "Jonah Okafor",
+        phone: "15552014420",
+      },
+      otherParties: [],
+      witnesses: [],
+      involvedVehicles: [
+        {
+          registrationNumber: "RIV-2201",
+          ownerCustomerId: "customer-demo-002",
+        },
+      ],
+      anotherPartyInvolved: false,
+      status: "Submitted",
+      attachments: [],
+      createdBy: "USR-2001",
+      updatedBy: "USR-2001",
+      createdAt: "2026-12-01T09:00:00.000Z",
+      updatedAt: "2026-12-01T09:00:00.000Z",
     },
   ],
+  claims: [],
 };
 
 export function createInsuranceOpsSeed(): InsuranceOpsState {

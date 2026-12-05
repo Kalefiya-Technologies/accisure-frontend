@@ -450,7 +450,7 @@ describe("premium payment helpers", () => {
 
 describe("delete, transfer, and permission guards", () => {
   const emptyState: InsuranceOpsState = {
-    version: 2,
+    version: 4,
     customers: [],
     vehicles: [],
     policies: [],
@@ -460,8 +460,8 @@ describe("delete, transfer, and permission guards", () => {
     verificationHistory: [],
     activityEvents: [],
     insuranceCompanies: [],
-    accidentRefs: [],
-    claimRefs: [],
+    accidents: [],
+    claims: [],
   };
 
   it("blocks customer deletion for any related collection", () => {
@@ -585,7 +585,7 @@ describe("permission-gated domain mutations", () => {
   };
 
   const emptyState = (): InsuranceOpsState => ({
-    version: 2,
+    version: 4,
     customers: [],
     vehicles: [],
     policies: [],
@@ -595,8 +595,8 @@ describe("permission-gated domain mutations", () => {
     verificationHistory: [],
     activityEvents: [],
     insuranceCompanies: [],
-    accidentRefs: [],
-    claimRefs: [],
+    accidents: [],
+    claims: [],
   });
 
   it("creates only a customer and records acknowledged duplicate ids", () => {

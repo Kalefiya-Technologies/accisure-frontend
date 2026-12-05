@@ -17,7 +17,7 @@ test("derives snapshot KPIs from InsuranceOps seed for a fixed today", () => {
   expect(dashboard.kpis.effectivePolicies).toBe(1);
   expect(dashboard.kpis.premiumsDue).toBe(1);
   expect(dashboard.kpis.premiumsOverdue).toBe(0);
-  expect(dashboard.kpis.openClaimRefs).toBe(1);
+  expect(dashboard.kpis.openClaimRefs).toBe(0);
 });
 
 test("omits more-info KPI count of zero from optionalCards but keeps pending", () => {
@@ -32,7 +32,6 @@ test("omits more-info KPI count of zero from optionalCards but keeps pending", (
     "effective-policies",
     "premiums-due",
     "premiums-overdue",
-    "open-claim-refs",
   ]);
   expect(dashboard.kpiCards.some((card) => card.id === "more-info-requested")).toBe(
     false
@@ -54,9 +53,9 @@ test("includes more-info KPI card only when any customers need more info", () =>
   );
 });
 
-test("omits open-claim-refs KPI card when claimRefs is empty", () => {
+test("omits open-claim-refs KPI card when claims is empty", () => {
   const state = createInsuranceOpsSeed();
-  state.claimRefs = [];
+  state.claims = [];
 
   const dashboard = deriveStaffDashboard(state, { today: TODAY });
 
@@ -113,18 +112,7 @@ test("lists claim references as display-only queue items without inventing actio
     today: TODAY,
   });
 
-  expect(dashboard.claimReferenceItems).toEqual([
-    {
-      id: "claim-demo-001",
-      summary: "Rear bumper collision assessment",
-      date: "2026-11-22",
-      status: "Under review",
-      customerId: "customer-demo-001",
-    },
-  ]);
-  expect(dashboard.claimReferenceItems.every((item) => !("href" in item))).toBe(
-    true
-  );
+  expect(dashboard.claimReferenceItems).toEqual([]);
 });
 
 test("filters activity by optional from/to using createdAt date portion", () => {

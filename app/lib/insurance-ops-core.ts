@@ -1,4 +1,10 @@
 import type {
+  Accident,
+  AccidentAttachment,
+  AccidentInvolvedVehicle,
+  AccidentPerson,
+  AccidentStatus,
+  AccidentType,
   ActivityEvent,
   Customer,
   CustomerAccountStatus,
@@ -270,8 +276,10 @@ export function customerHasBlockingRelations(
         event.customerId === customerId ||
         (event.entityType === "customer" && event.entityId === customerId)
     ) ||
-    state.accidentRefs.some((accident) => accident.customerId === customerId) ||
-    state.claimRefs.some((claim) => claim.customerId === customerId)
+    state.accidents.some(
+      (accident) => accident.reportingCustomerId === customerId
+    ) ||
+    state.claims.some((claim) => claim.customerId === customerId)
   );
 }
 
@@ -1238,6 +1246,40 @@ export function updatePolicy(
   return { state: next, result: { ok: true, id: policyId } };
 }
 
+export function submitPolicyForReview(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  policyId: string
+): OpsMutation {
+  const permissionError = denied(state, actor, "policy:edit");
+  if (permissionError) return permissionError;
+  const current = state.policies.find((policy) => policy.id === policyId);
+  if (!current) return failed(state, "Policy not found");
+  if (current.status !== "Draft") {
+    return failed(state, "Only Draft policies can be submitted for review");
+  }
+
+  const next = withActivity(
+    {
+      ...state,
+      policies: state.policies.map((policy) =>
+        policy.id === policyId
+          ? { ...policy, status: "Pending", updatedAt: nowIso() }
+          : policy
+      ),
+    },
+    activity(
+      actor,
+      "policy",
+      policyId,
+      "submitted-for-review",
+      "Policy application submitted for review",
+      current.customerId
+    )
+  );
+  return { state: next, result: { ok: true, id: policyId } };
+}
+
 function validSchedule(schedule: PremiumScheduleInput): boolean {
   const totalMinor = Math.round(schedule.totalPremium * 100);
   return (
@@ -1562,4 +1604,373 @@ export function normalizePoliciesOnRead(
     return { ...policy, status };
   });
   return changed ? { ...state, policies } : state;
+}
+
+export type AccidentCreateInput = {
+  accidentDate: string;
+  accidentTime: string;
+  location: string;
+  region: string;
+  city: string;
+  roadDescription: string;
+  accidentType: AccidentType;
+  description: string;
+  weatherConditions?: string;
+  roadConditions?: string;
+  reportingCustomerId: string;
+  driver: AccidentPerson;
+  otherParties?: AccidentPerson[];
+  witnesses?: AccidentPerson[];
+  involvedVehicles: AccidentInvolvedVehicle[];
+  policeReportRef?: string;
+  anotherPartyInvolved: boolean;
+};
+
+export type AccidentUpdateInput = Partial<AccidentCreateInput>;
+
+function nextAccidentReference(state: InsuranceOpsState): string {
+  const year = new Date().getFullYear();
+  const prefix = `ACC-${year}-`;
+  let max = 0;
+  for (const accident of state.accidents) {
+    if (!accident.referenceNumber.startsWith(prefix)) continue;
+    const n = Number(accident.referenceNumber.slice(prefix.length));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+function validateAccidentInput(
+  state: InsuranceOpsState,
+  input: AccidentCreateInput
+): string | undefined {
+  if (!input.reportingCustomerId.trim()) {
+    return "Reporting customer is required.";
+  }
+  if (
+    !state.customers.some(
+      (customer) => customer.id === input.reportingCustomerId
+    )
+  ) {
+    return "Reporting customer not found.";
+  }
+  if (!input.accidentDate.trim()) return "Accident date is required.";
+  if (!input.accidentTime.trim()) return "Accident time is required.";
+  if (!input.location.trim()) return "Accident location is required.";
+  if (!input.region.trim()) return "Region is required.";
+  if (!input.city.trim()) return "City is required.";
+  if (!input.accidentType) return "Accident type is required.";
+  if (!input.description.trim() || input.description.trim().length < 15) {
+    return "Description must be at least 15 characters.";
+  }
+  if (!input.driver?.name?.trim()) return "Driver name is required.";
+  if (!input.involvedVehicles.length) {
+    return "At least one involved vehicle is required.";
+  }
+  for (const vehicle of input.involvedVehicles) {
+    if (!vehicle.registrationNumber.trim()) {
+      return "Each involved vehicle needs a registration number.";
+    }
+    if (
+      vehicle.vehicleId &&
+      !state.vehicles.some((entry) => entry.id === vehicle.vehicleId)
+    ) {
+      return `Linked vehicle ${vehicle.vehicleId} was not found.`;
+    }
+  }
+  return undefined;
+}
+
+export function createAccident(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  input: AccidentCreateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:create");
+  if (permissionError) return permissionError;
+
+  const validationError = validateAccidentInput(state, input);
+  if (validationError) return failed(state, validationError);
+
+  const timestamp = nowIso();
+  const accident: Accident = {
+    id: createId("accident"),
+    referenceNumber: nextAccidentReference(state),
+    accidentDate: input.accidentDate,
+    accidentTime: input.accidentTime,
+    location: input.location.trim(),
+    region: input.region.trim(),
+    city: input.city.trim(),
+    roadDescription: input.roadDescription.trim(),
+    accidentType: input.accidentType,
+    description: input.description.trim(),
+    weatherConditions: input.weatherConditions?.trim() || undefined,
+    roadConditions: input.roadConditions?.trim() || undefined,
+    reportingCustomerId: input.reportingCustomerId,
+    driver: {
+      name: input.driver.name.trim(),
+      phone: input.driver.phone?.trim() || undefined,
+      licenseNumber: input.driver.licenseNumber?.trim() || undefined,
+      notes: input.driver.notes?.trim() || undefined,
+    },
+    otherParties: (input.otherParties ?? [])
+      .filter((person) => person.name.trim())
+      .map((person) => ({
+        name: person.name.trim(),
+        phone: person.phone?.trim() || undefined,
+        licenseNumber: person.licenseNumber?.trim() || undefined,
+        notes: person.notes?.trim() || undefined,
+      })),
+    witnesses: (input.witnesses ?? [])
+      .filter((person) => person.name.trim())
+      .map((person) => ({
+        name: person.name.trim(),
+        phone: person.phone?.trim() || undefined,
+        notes: person.notes?.trim() || undefined,
+      })),
+    involvedVehicles: input.involvedVehicles.map((vehicle) => ({
+      vehicleId: vehicle.vehicleId || undefined,
+      registrationNumber: vehicle.registrationNumber.trim().toUpperCase(),
+      ownerCustomerId: vehicle.ownerCustomerId || undefined,
+      notes: vehicle.notes?.trim() || undefined,
+    })),
+    policeReportRef: input.policeReportRef?.trim() || undefined,
+    anotherPartyInvolved: input.anotherPartyInvolved,
+    status: "Submitted",
+    attachments: [],
+    createdBy: actor.accountId,
+    updatedBy: actor.accountId,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  const next = withActivity(
+    { ...state, accidents: [...state.accidents, accident] },
+    activity(
+      actor,
+      "accident",
+      accident.id,
+      "created",
+      `Accident ${accident.referenceNumber} registered`,
+      accident.reportingCustomerId
+    )
+  );
+  return { state: next, result: { ok: true, id: accident.id } };
+}
+
+export function updateAccident(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  updates: AccidentUpdateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:edit");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (!existing) return failed(state, "Accident not found");
+  if (existing.status === "Closed") {
+    return failed(state, "Closed accidents cannot be edited.");
+  }
+
+  const merged: AccidentCreateInput = {
+    accidentDate: updates.accidentDate ?? existing.accidentDate,
+    accidentTime: updates.accidentTime ?? existing.accidentTime,
+    location: updates.location ?? existing.location,
+    region: updates.region ?? existing.region,
+    city: updates.city ?? existing.city,
+    roadDescription: updates.roadDescription ?? existing.roadDescription,
+    accidentType: updates.accidentType ?? existing.accidentType,
+    description: updates.description ?? existing.description,
+    weatherConditions:
+      updates.weatherConditions !== undefined
+        ? updates.weatherConditions
+        : existing.weatherConditions,
+    roadConditions:
+      updates.roadConditions !== undefined
+        ? updates.roadConditions
+        : existing.roadConditions,
+    reportingCustomerId:
+      updates.reportingCustomerId ?? existing.reportingCustomerId,
+    driver: updates.driver ?? existing.driver,
+    otherParties: updates.otherParties ?? existing.otherParties,
+    witnesses: updates.witnesses ?? existing.witnesses,
+    involvedVehicles: updates.involvedVehicles ?? existing.involvedVehicles,
+    policeReportRef:
+      updates.policeReportRef !== undefined
+        ? updates.policeReportRef
+        : existing.policeReportRef,
+    anotherPartyInvolved:
+      updates.anotherPartyInvolved ?? existing.anotherPartyInvolved,
+  };
+
+  const validationError = validateAccidentInput(state, merged);
+  if (validationError) return failed(state, validationError);
+
+  const timestamp = nowIso();
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? {
+          ...entry,
+          ...merged,
+          location: merged.location.trim(),
+          region: merged.region.trim(),
+          city: merged.city.trim(),
+          roadDescription: merged.roadDescription.trim(),
+          description: merged.description.trim(),
+          weatherConditions: merged.weatherConditions?.trim() || undefined,
+          roadConditions: merged.roadConditions?.trim() || undefined,
+          policeReportRef: merged.policeReportRef?.trim() || undefined,
+          driver: {
+            name: merged.driver.name.trim(),
+            phone: merged.driver.phone?.trim() || undefined,
+            licenseNumber: merged.driver.licenseNumber?.trim() || undefined,
+            notes: merged.driver.notes?.trim() || undefined,
+          },
+          otherParties: (merged.otherParties ?? [])
+            .filter((person) => person.name.trim())
+            .map((person) => ({
+              name: person.name.trim(),
+              phone: person.phone?.trim() || undefined,
+              licenseNumber: person.licenseNumber?.trim() || undefined,
+              notes: person.notes?.trim() || undefined,
+            })),
+          witnesses: (merged.witnesses ?? [])
+            .filter((person) => person.name.trim())
+            .map((person) => ({
+              name: person.name.trim(),
+              phone: person.phone?.trim() || undefined,
+              notes: person.notes?.trim() || undefined,
+            })),
+          involvedVehicles: merged.involvedVehicles.map((vehicle) => ({
+            vehicleId: vehicle.vehicleId || undefined,
+            registrationNumber: vehicle.registrationNumber.trim().toUpperCase(),
+            ownerCustomerId: vehicle.ownerCustomerId || undefined,
+            notes: vehicle.notes?.trim() || undefined,
+          })),
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+        }
+      : entry
+  );
+
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "updated",
+      `Accident ${existing.referenceNumber} updated`,
+      existing.reportingCustomerId
+    )
+  );
+  return { state: next, result: { ok: true, id: accidentId } };
+}
+
+const ACCIDENT_STATUS_TRANSITIONS: Record<AccidentStatus, AccidentStatus[]> = {
+  Submitted: ["Under Review", "Additional Information Required", "Closed"],
+  "Under Review": [
+    "Additional Information Required",
+    "Reviewed",
+    "Closed",
+  ],
+  "Additional Information Required": ["Under Review", "Closed"],
+  Reviewed: ["Closed", "Under Review"],
+  Closed: [],
+};
+
+export function setAccidentStatus(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  status: AccidentStatus,
+  note?: string
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:review");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (!existing) return failed(state, "Accident not found");
+  if (existing.status === status) {
+    return failed(state, "Accident already has that status.");
+  }
+  if (!ACCIDENT_STATUS_TRANSITIONS[existing.status].includes(status)) {
+    return failed(
+      state,
+      `Cannot move accident from ${existing.status} to ${status}.`
+    );
+  }
+
+  const timestamp = nowIso();
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? { ...entry, status, updatedBy: actor.accountId, updatedAt: timestamp }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "status_changed",
+      `Accident ${existing.referenceNumber} set to ${status}`,
+      existing.reportingCustomerId,
+      note?.trim() ? { note: note.trim() } : undefined
+    )
+  );
+  return { state: next, result: { ok: true, id: accidentId } };
+}
+
+export function addAccidentAttachment(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt">
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:edit");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (!existing) return failed(state, "Accident not found");
+  if (existing.status === "Closed") {
+    return failed(state, "Cannot add documents to a closed accident.");
+  }
+  if (!input.fileName.trim()) return failed(state, "File name is required.");
+
+  const attachment: AccidentAttachment = {
+    id: createId("accident-file"),
+    fileName: input.fileName.trim(),
+    fileType: input.fileType,
+    sizeBytes: input.sizeBytes,
+    category: input.category.trim() || "Other supporting documents",
+    storageRef: input.storageRef,
+    uploadedBy: actor.accountId,
+    uploadedAt: nowIso(),
+  };
+
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? {
+          ...entry,
+          attachments: [...entry.attachments, attachment],
+          updatedBy: actor.accountId,
+          updatedAt: nowIso(),
+        }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "attachment_added",
+      `Evidence uploaded: ${attachment.fileName}`,
+      existing.reportingCustomerId,
+      { attachmentId: attachment.id, category: attachment.category }
+    )
+  );
+  return { state: next, result: { ok: true, id: attachment.id } };
 }

@@ -196,7 +196,12 @@ export function deriveStaffDashboard(
     ).length,
     premiumsDue,
     premiumsOverdue,
-    openClaimRefs: state.claimRefs.length,
+    openClaimRefs: state.claims.filter(
+      (claim) =>
+        claim.status !== "Rejected" &&
+        claim.status !== "Settled" &&
+        claim.status !== "Closed"
+    ).length,
   };
 
   const workQueues: StaffDashboardWorkQueueItem[] = [
@@ -212,10 +217,10 @@ export function deriveStaffDashboard(
   ];
 
   const claimReferenceItems: StaffDashboardClaimReferenceItem[] =
-    state.claimRefs.map((claim) => ({
+    state.claims.map((claim) => ({
       id: claim.id,
-      summary: claim.summary,
-      date: claim.date,
+      summary: claim.description,
+      date: claim.submittedAt,
       status: claim.status,
       customerId: claim.customerId,
     }));

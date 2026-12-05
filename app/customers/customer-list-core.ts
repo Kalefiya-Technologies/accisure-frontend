@@ -34,7 +34,7 @@ export function buildCustomerListRows(
       policies: state.policies.filter(
         (policy) => policy.customerId === customer.id
       ).length,
-      claims: state.claimRefs.filter(
+      claims: state.claims.filter(
         (claim) => claim.customerId === customer.id
       ).length,
     },

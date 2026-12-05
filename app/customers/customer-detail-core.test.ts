@@ -17,8 +17,8 @@ describe("customer detail helpers", () => {
       counts: {
         vehicles: 1,
         policies: 1,
-        accidents: 0,
-        claims: 1,
+        accidents: 1,
+        claims: 0,
         documents: 0,
       },
       isInsured: true,

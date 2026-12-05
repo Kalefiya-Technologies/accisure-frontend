@@ -13,9 +13,11 @@ import type { ReactNode } from "react";
 import { useToast } from "@/app/components/ui";
 import {
   activatePolicy,
+  addAccidentAttachment,
   addCustomerDocument,
   cancelPolicy,
   cancelPremium,
+  createAccident,
   createCustomer,
   createPolicy,
   createPremium,
@@ -24,12 +26,15 @@ import {
   deleteCustomer,
   linkPortalAccount,
   recordPremiumPayment,
+  setAccidentStatus,
   setCustomerAccountStatus,
   setVehicleStatus,
   setVehicleVerificationStatus,
   submitCustomerForReview,
+  submitPolicyForReview,
   transferVehicle,
   unlinkPortalAccount,
+  updateAccident,
   updateCustomer,
   updatePolicy,
   updateVehicle,
@@ -84,7 +89,7 @@ const NEWER_VERSION_ERROR =
 
 function createEmptyState(): InsuranceOpsState {
   return {
-    version: 2,
+    version: 4,
     customers: [],
     vehicles: [],
     policies: [],
@@ -94,8 +99,83 @@ function createEmptyState(): InsuranceOpsState {
     verificationHistory: [],
     activityEvents: [],
     insuranceCompanies: [],
-    accidentRefs: [],
-    claimRefs: [],
+    accidents: [],
+    claims: [],
+  };
+}
+
+function migrateAccidentRefsToAccidents(
+  refs: unknown
+): InsuranceOpsState["accidents"] {
+  if (!Array.isArray(refs)) return [];
+  return refs.map((entry, index) => {
+    const ref = entry as {
+      id?: string;
+      customerId?: string;
+      summary?: string;
+      date?: string;
+      status?: string;
+    };
+    const id = ref.id?.trim() || `accident-migrated-${index + 1}`;
+    const status =
+      ref.status === "Under Review" ||
+      ref.status === "Additional Information Required" ||
+      ref.status === "Reviewed" ||
+      ref.status === "Closed" ||
+      ref.status === "Submitted"
+        ? ref.status
+        : "Submitted";
+    return {
+      id,
+      referenceNumber: id,
+      accidentDate: ref.date || "2026-01-01",
+      accidentTime: "00:00",
+      location: "Not recorded",
+      region: "",
+      city: "",
+      roadDescription: "",
+      accidentType: "Other" as const,
+      description: ref.summary || "Migrated accident reference",
+      reportingCustomerId: ref.customerId || "",
+      driver: { name: "Not recorded" },
+      otherParties: [],
+      witnesses: [],
+      involvedVehicles: [],
+      anotherPartyInvolved: false,
+      status,
+      attachments: [],
+      createdBy: "system",
+      updatedBy: "system",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+  });
+}
+
+function toV4State(
+  snapshot: Record<string, unknown>,
+  paymentTransactions: unknown[] = []
+): InsuranceOpsState {
+  const {
+    accidentRefs: _accidentRefs,
+    claimRefs: _claimRefs,
+    ...rest
+  } = snapshot;
+  return {
+    ...(rest as unknown as Omit<
+      InsuranceOpsState,
+      "version" | "accidents" | "claims" | "paymentTransactions"
+    >),
+    version: 4,
+    paymentTransactions: Array.isArray(snapshot.paymentTransactions)
+      ? (snapshot.paymentTransactions as InsuranceOpsState["paymentTransactions"])
+      : (paymentTransactions as InsuranceOpsState["paymentTransactions"]),
+    accidents: Array.isArray(snapshot.accidents)
+      ? (snapshot.accidents as InsuranceOpsState["accidents"])
+      : migrateAccidentRefsToAccidents(snapshot.accidentRefs),
+    claims: Array.isArray(snapshot.claims)
+      ? (snapshot.claims as InsuranceOpsState["claims"])
+      : [],
   };
 }
 
@@ -125,6 +205,34 @@ const V1_ARRAY_FIELDS = [
 
 const V2_ARRAY_FIELDS = [...V1_ARRAY_FIELDS, "paymentTransactions"] as const;
 
+const V3_ARRAY_FIELDS = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "paymentTransactions",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidents",
+  "claimRefs",
+] as const;
+
+const V4_ARRAY_FIELDS = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "paymentTransactions",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidents",
+  "claims",
+] as const;
+
 function hasRequiredArrays(
   snapshot: Record<string, unknown>,
   fields: readonly string[]
@@ -145,7 +253,7 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
     const saved: unknown = JSON.parse(raw);
     if (!isSnapshot(saved)) throw new Error("Invalid InsuranceOps snapshot");
 
-    if (saved.version > 2) {
+    if (saved.version > 4) {
       return {
         state: createEmptyState(),
         storageStatus: "unsupported_newer_version",
@@ -159,11 +267,7 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
         throw new Error("Invalid v1 InsuranceOps snapshot");
       }
       return withNormalizedPolicies(
-        {
-          ...saved,
-          version: 2,
-          paymentTransactions: [],
-        } as unknown as InsuranceOpsState,
+        toV4State(saved, []),
         "migrated_from_v1",
         true
       );
@@ -172,6 +276,20 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
     if (saved.version === 2) {
       if (!hasRequiredArrays(saved, V2_ARRAY_FIELDS)) {
         throw new Error("Invalid v2 InsuranceOps snapshot");
+      }
+      return withNormalizedPolicies(toV4State(saved), "migrated_from_v1", true);
+    }
+
+    if (saved.version === 3) {
+      if (!hasRequiredArrays(saved, V3_ARRAY_FIELDS)) {
+        throw new Error("Invalid v3 InsuranceOps snapshot");
+      }
+      return withNormalizedPolicies(toV4State(saved), "migrated_from_v1", true);
+    }
+
+    if (saved.version === 4) {
+      if (!hasRequiredArrays(saved, V4_ARRAY_FIELDS)) {
+        throw new Error("Invalid v4 InsuranceOps snapshot");
       }
       return withNormalizedPolicies(
         saved as unknown as InsuranceOpsState,
@@ -246,12 +364,17 @@ const mutationReducers = {
   transferVehicle,
   createPolicy,
   updatePolicy,
+  submitPolicyForReview,
   activatePolicy,
   cancelPolicy,
   createPremium,
   recordPremiumPayment,
   waivePremium,
   cancelPremium,
+  createAccident,
+  updateAccident,
+  setAccidentStatus,
+  addAccidentAttachment,
 };
 
 type DropState<Arguments extends readonly unknown[]> =
