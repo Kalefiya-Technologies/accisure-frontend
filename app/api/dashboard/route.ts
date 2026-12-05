@@ -74,7 +74,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       {
         id: "nav-accidents",
         label: "Accident Reports",
-        href: "/operations/accidents",
+        href: "/accidents",
         iconKey: "accidents",
         requiredPermission: "accident:view",
       },
@@ -86,8 +86,8 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     items: [
       {
         id: "nav-claims",
-        label: "Claims Queue",
-        href: "/claims",
+        label: "Claims",
+        href: "/claims/list",
         iconKey: "claims",
         requiredPermission: "claim:view",
       },

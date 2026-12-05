@@ -14,7 +14,9 @@ import { useToast } from "@/app/components/ui";
 import {
   activatePolicy,
   addAccidentAttachment,
+  addClaimAttachment,
   addCustomerDocument,
+  assignClaimOfficer,
   cancelPolicy,
   cancelPremium,
   createAccident,
@@ -26,6 +28,9 @@ import {
   decideCustomerVerification,
   deleteCustomer,
   linkPortalAccount,
+  recordClaimDecision,
+  recordClaimEvaluation,
+  recordClaimReview,
   recordPremiumPayment,
   setAccidentStatus,
   setCustomerAccountStatus,
@@ -376,7 +381,12 @@ const mutationReducers = {
   updateAccident,
   setAccidentStatus,
   addAccidentAttachment,
+  addClaimAttachment,
   createClaim,
+  recordClaimEvaluation,
+  assignClaimOfficer,
+  recordClaimReview,
+  recordClaimDecision,
 };
 
 type DropState<Arguments extends readonly unknown[]> =

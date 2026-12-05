@@ -17,7 +17,6 @@ import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
 import { normalizePermission } from "@/app/lib/auth-core";
 import type { Permission } from "@/app/lib/auth-types";
 import type { DashboardNotification, NavigationGroupConfig } from "@/app/lib/dashboard-types";
-import { BrandLogo } from "./BrandLogo";
 
 export interface BreadcrumbItem {
   label: string;
@@ -55,7 +54,14 @@ function Sidebar({
 }) {
   const activeHref = groups.flatMap(({ items }) => items)
     .reduce<string | undefined>((best, { href }) => {
-      const matches = pathname === href || (href !== "/claims" && pathname.startsWith(`${href}/`));
+      const matches =
+        pathname === href ||
+        (href === "/claims/list" &&
+          pathname.startsWith("/claims/") &&
+          !pathname.startsWith("/claims/new")) ||
+        (href !== "/claims" &&
+          href !== "/claims/list" &&
+          pathname.startsWith(`${href}/`));
       return matches && (!best || href.length > best.length) ? href : best;
     }, undefined);
 
@@ -65,12 +71,17 @@ function Sidebar({
       style={{ color: "#ffffff", backgroundColor: "#041322" }}
     >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        <BrandLogo
+        <Link
           href="/dashboard"
-          variant="light"
-          compact
           onNavigate={onNavigate}
-        />
+          aria-label="AcciSure Motor Assurance"
+          className={`inline-flex items-center rounded-sm ${focusRing}`}
+          title="AcciSure"
+        >
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-navy text-white ring-1 ring-gold/70">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+        </Link>
         {control}
       </div>
       <nav aria-label="Portal navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">

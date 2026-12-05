@@ -7,6 +7,7 @@ import {
   canCallerViewClaim,
   cancelPolicy,
   cancelPremium,
+  assignClaimOfficer,
   createClaim,
   createCustomer,
   createPolicy,
@@ -30,6 +31,9 @@ import {
   listVisibleClaims,
   normalizePoliciesOnRead,
   normalizeVin,
+  recordClaimDecision,
+  recordClaimEvaluation,
+  recordClaimReview,
   recordPremiumPayment,
   samePhysicalIdentity,
   setCustomerAccountStatus,
@@ -1256,6 +1260,84 @@ describe("createClaim and claim visibility", () => {
         "vehicle-demo-001"
       )
     ).toHaveLength(1);
+  });
+
+  it("evaluates, assigns, reviews, and decides without changing accident status", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    const claimId = created.state.claims[0].id;
+    const accidentStatus = created.state.accidents.find(
+      (entry) => entry.id === "accident-demo-001"
+    )?.status;
+
+    const evaluated = recordClaimEvaluation(
+      created.state,
+      staff,
+      claimId,
+      "evaluation_under_review",
+      "Package complete enough to continue.",
+      created.state.claims[0].updatedAt
+    );
+    expect(evaluated.result.ok).toBe(true);
+    expect(evaluated.state.claims[0].status).toBe("Under Review");
+
+    const assigned = assignClaimOfficer(
+      evaluated.state,
+      staff,
+      claimId,
+      "USR-2001",
+      "Assign to officer.",
+      evaluated.state.claims[0].updatedAt,
+      ["claim:evaluate"]
+    );
+    expect(assigned.result.ok).toBe(true);
+    expect(assigned.state.claims[0].status).toBe("Under Review");
+    expect(assigned.state.claims[0].assignedOfficerAccountId).toBe("USR-2001");
+
+    const reviewed = recordClaimReview(
+      assigned.state,
+      staff,
+      claimId,
+      "review_accepted",
+      "Ready for decision.",
+      assigned.state.claims[0].updatedAt
+    );
+    expect(reviewed.result.ok).toBe(false);
+
+    const approved = recordClaimDecision(assigned.state, staff, claimId, {
+      action: "decision_approved",
+      note: "Coverage applies.",
+      expectedUpdatedAt: assigned.state.claims[0].updatedAt,
+    });
+    expect(approved.result.ok).toBe(true);
+    expect(approved.state.claims[0].status).toBe("Approved");
+    expect(
+      approved.state.accidents.find((entry) => entry.id === "accident-demo-001")
+        ?.status
+    ).toBe(accidentStatus);
+
+    const pending = recordClaimDecision(approved.state, staff, claimId, {
+      action: "decision_settlement_pending",
+      note: "Send to settlement.",
+      expectedUpdatedAt: approved.state.claims[0].updatedAt,
+    });
+    expect(pending.result.ok).toBe(true);
+    expect(pending.state.claims[0].status).toBe("Settlement Pending");
+    expect(pending.state.claims[0].decisions[1].approvedAmount).toBeUndefined();
+  });
+
+  it("rejects fraud concern without a completed investigation for this claim", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    const result = recordClaimDecision(created.state, staff, created.state.claims[0].id, {
+      action: "decision_rejected",
+      note: "Flagged only.",
+      reasonCode: "Fraud concern after investigation",
+      investigationCompletedForClaim: false,
+      expectedUpdatedAt: created.state.claims[0].updatedAt,
+    });
+    expect(result.result.ok).toBe(false);
+    expect(result.state).toBe(created.state);
   });
 
   it("ignores client-supplied relationships by deriving them from accident and policy", () => {

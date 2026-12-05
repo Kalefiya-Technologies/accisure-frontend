@@ -2051,6 +2051,40 @@ export function findOpenClaimsForTriplet(
   );
 }
 
+export function listReviewedAccidents(state: InsuranceOpsState) {
+  return state.accidents.filter((accident) => accident.status === "Reviewed");
+}
+
+export function listEligiblePoliciesForClaim(
+  state: InsuranceOpsState,
+  accidentId: string
+) {
+  const accident = state.accidents.find((entry) => entry.id === accidentId);
+  if (!accident || accident.status !== "Reviewed") return [];
+  return state.policies.filter((policy) => {
+    if (policy.customerId !== accident.reportingCustomerId) return false;
+    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
+      return false;
+    }
+    return accident.involvedVehicles.some(
+      (vehicle) => vehicle.vehicleId === policy.vehicleId
+    );
+  });
+}
+
+export function listEligibleVehiclesForClaim(
+  state: InsuranceOpsState,
+  accidentId: string,
+  policyId: string
+) {
+  const policy = listEligiblePoliciesForClaim(state, accidentId).find(
+    (entry) => entry.id === policyId
+  );
+  if (!policy) return [];
+  const vehicle = state.vehicles.find((entry) => entry.id === policy.vehicleId);
+  return vehicle ? [vehicle] : [];
+}
+
 export type ClaimCreateInput = {
   accidentId: string;
   policyId: string;
@@ -2236,4 +2270,481 @@ export function createClaim(
     }
   );
   return { state: next, result: { ok: true, id: claimId } };
+}
+
+export function addClaimAttachment(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">
+): OpsMutation {
+  const permissionError = denied(state, actor, "claim:edit");
+  if (permissionError) return permissionError;
+  const existing = state.claims.find((entry) => entry.id === claimId);
+  if (!existing) return failed(state, "Claim not found.");
+  if (!canCallerViewClaim(state, existing, actor)) {
+    return failed(state, "Claim not found.");
+  }
+  if (existing.status === "Closed" || existing.status === "Settled") {
+    return failed(state, "Cannot add documents to a closed or settled claim.");
+  }
+  if (!input.fileName.trim()) return failed(state, "File name is required.");
+
+  const timestamp = nowIso();
+  const attachment: ClaimAttachment = {
+    ...input,
+    id: createId("claim-file"),
+    fileName: input.fileName.trim(),
+    category: input.category.trim() || "Other supporting documents",
+    uploadedBy: actor.accountId,
+    uploadedAt: timestamp,
+  };
+  const claims = state.claims.map((entry) =>
+    entry.id === claimId
+      ? {
+          ...entry,
+          attachments: [...entry.attachments, attachment],
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+        }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        claimId,
+        "attachment_added",
+        `Claim evidence uploaded: ${attachment.fileName}`,
+        existing.customerId,
+        { attachmentId: attachment.id, category: attachment.category }
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: attachment.id } };
+}
+
+const EVALUATION_ACTIONS = {
+  evaluation_under_review: "Under Review",
+  evaluation_assessment_requested: "Assessment Pending",
+  evaluation_investigation_referred: "Investigation Pending",
+  evaluation_information_requested: "Additional Information Required",
+} as const;
+
+const REVIEW_ACTIONS = {
+  review_accepted: "Under Review",
+  review_information_requested: "Additional Information Required",
+  review_assessment_requested: "Assessment Pending",
+  review_investigation_referred: "Investigation Pending",
+} as const;
+
+const EVALUATION_FROM: ClaimStatus[] = [
+  "Draft",
+  "Submitted",
+  "Under Review",
+  "Assigned",
+  "Assessment Pending",
+  "Investigation Pending",
+  "Additional Information Required",
+];
+
+function requireClaimActor(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  permission: string
+) {
+  const permissionError = denied(state, actor, permission);
+  if (permissionError) return permissionError;
+  const existing = state.claims.find((entry) => entry.id === claimId);
+  if (!existing || !canCallerViewClaim(state, existing, actor)) {
+    return failed(state, "Claim not found.");
+  }
+  return existing;
+}
+
+function appendClaimDecision(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  existing: Claim,
+  nextStatus: ClaimStatus,
+  decision: Omit<ClaimDecision, "id" | "actorAccountId" | "actorName" | "createdAt">,
+  activityAction: string,
+  summary: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) {
+    return failed(
+      state,
+      "This claim was updated by someone else. Reload the record before saving."
+    );
+  }
+  const timestamp = nowIso();
+  const entry: ClaimDecision = {
+    ...decision,
+    id: createId("claim-decision"),
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+    toStatus: nextStatus,
+  };
+  const claims = state.claims.map((claim) =>
+    claim.id === existing.id
+      ? {
+          ...claim,
+          status: nextStatus,
+          assignedOfficerAccountId: existing.assignedOfficerAccountId,
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+          decisions: [...claim.decisions, entry],
+        }
+      : claim
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        existing.id,
+        activityAction,
+        summary,
+        existing.customerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: existing.id } };
+}
+
+export function recordClaimEvaluation(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  action: keyof typeof EVALUATION_ACTIONS,
+  note: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:evaluate");
+  if ("result" in existing) return existing;
+  if (
+    existing.status === "Rejected" ||
+    existing.status === "Settled" ||
+    existing.status === "Closed"
+  ) {
+    return failed(state, "This claim is closed to evaluation.");
+  }
+  if (
+    existing.status === "Approved" ||
+    existing.status === "Partially Approved" ||
+    existing.status === "Settlement Pending"
+  ) {
+    return failed(state, "Use Decision for approval outcomes on this claim.");
+  }
+  if (!EVALUATION_FROM.includes(existing.status)) {
+    return failed(state, "This claim cannot be evaluated in its current status.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const nextStatus = EVALUATION_ACTIONS[action];
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: note.trim(),
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    expectedUpdatedAt
+  );
+}
+
+export function assignClaimOfficer(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  nextOfficerAccountId: string | undefined,
+  note: string,
+  expectedUpdatedAt?: string,
+  assigneePermissions: string[] = []
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:assign");
+  if ("result" in existing) return existing;
+  if (!isOpenClaimStatus(existing.status)) {
+    return failed(state, "This claim is closed to assignment.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const clearing = !nextOfficerAccountId;
+  if (clearing && !existing.assignedOfficerAccountId) {
+    return failed(state, "This claim is already unassigned.");
+  }
+  if (!clearing && nextOfficerAccountId === existing.assignedOfficerAccountId) {
+    return failed(state, "Select a different officer.");
+  }
+  if (
+    !clearing &&
+    !assigneePermissions.includes("claim:evaluate") &&
+    !assigneePermissions.includes("claim:approve")
+  ) {
+    return failed(state, "That account is not eligible to be assigned this claim.");
+  }
+  if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) {
+    return failed(
+      state,
+      "This claim was updated by someone else. Reload the record before saving."
+    );
+  }
+  const timestamp = nowIso();
+  const nextStatus =
+    !clearing && (existing.status === "Draft" || existing.status === "Submitted")
+      ? "Assigned"
+      : existing.status;
+  const action = clearing
+    ? "assignment_cleared"
+    : existing.assignedOfficerAccountId
+      ? "assignment_reassigned"
+      : "assignment_assigned";
+  const entry: ClaimDecision = {
+    id: createId("claim-decision"),
+    action,
+    fromStatus: existing.status,
+    toStatus: nextStatus,
+    note: note.trim(),
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+    previousOfficerAccountId: existing.assignedOfficerAccountId,
+    nextOfficerAccountId,
+  };
+  const claims = state.claims.map((claim) =>
+    claim.id === existing.id
+      ? {
+          ...claim,
+          assignedOfficerAccountId: nextOfficerAccountId,
+          status: nextStatus,
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+          decisions: [...claim.decisions, entry],
+        }
+      : claim
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        existing.id,
+        "assigned",
+        `Claim ${existing.referenceNumber} assignment updated`,
+        existing.customerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: existing.id } };
+}
+
+export function recordClaimReview(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  action: keyof typeof REVIEW_ACTIONS,
+  note: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:review");
+  if ("result" in existing) return existing;
+  if (
+    existing.status === "Rejected" ||
+    existing.status === "Settled" ||
+    existing.status === "Closed"
+  ) {
+    return failed(state, "This claim is closed to review.");
+  }
+  if (
+    existing.status === "Approved" ||
+    existing.status === "Partially Approved" ||
+    existing.status === "Settlement Pending"
+  ) {
+    return failed(state, "Use Decision for approval outcomes on this claim.");
+  }
+  if (!EVALUATION_FROM.includes(existing.status)) {
+    return failed(state, "This claim cannot be reviewed in its current status.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const nextStatus = REVIEW_ACTIONS[action];
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: note.trim(),
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    expectedUpdatedAt
+  );
+}
+
+export type ClaimDecisionAction =
+  | "decision_approved"
+  | "decision_partially_approved"
+  | "decision_rejected"
+  | "decision_settlement_pending"
+  | "decision_closed";
+
+export const CLAIM_REJECT_REASONS = [
+  "Coverage exclusion",
+  "Policy not effective on accident date",
+  "Insufficient evidence",
+  "Fraud concern after investigation",
+  "Duplicate claim",
+  "Customer withdrawn",
+  "Other",
+] as const;
+
+export function recordClaimDecision(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  input: {
+    action: ClaimDecisionAction;
+    note: string;
+    expectedUpdatedAt?: string;
+    approvedAmount?: number;
+    currency?: ClaimCurrency;
+    reasonCode?: string;
+    investigationCompletedForClaim?: boolean;
+  }
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:approve");
+  if ("result" in existing) return existing;
+  if (existing.status === "Closed") {
+    return failed(state, "This claim is closed.");
+  }
+  if (existing.status === "Settled") {
+    return failed(state, "Settlement completion is managed in Settlement Management.");
+  }
+  if (!input.note.trim()) return failed(state, "A decision note is required.");
+
+  const preDecision: ClaimStatus[] = [
+    "Draft",
+    "Submitted",
+    "Under Review",
+    "Assigned",
+    "Assessment Pending",
+    "Investigation Pending",
+    "Additional Information Required",
+  ];
+
+  let nextStatus: ClaimStatus;
+  if (input.action === "decision_approved") nextStatus = "Approved";
+  else if (input.action === "decision_partially_approved") nextStatus = "Partially Approved";
+  else if (input.action === "decision_rejected") nextStatus = "Rejected";
+  else if (input.action === "decision_settlement_pending") nextStatus = "Settlement Pending";
+  else nextStatus = "Closed";
+
+  const allowed =
+    (preDecision.includes(existing.status) &&
+      (input.action === "decision_approved" ||
+        input.action === "decision_partially_approved" ||
+        input.action === "decision_rejected")) ||
+    ((existing.status === "Approved" || existing.status === "Partially Approved") &&
+      (input.action === "decision_settlement_pending" ||
+        input.action === "decision_closed")) ||
+    ((existing.status === "Rejected" || existing.status === "Settlement Pending") &&
+      input.action === "decision_closed");
+  if (!allowed) {
+    return failed(
+      state,
+      `Cannot move claim from ${existing.status} with ${input.action}.`
+    );
+  }
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+
+  let approvedAmount: number | undefined;
+  let currency: ClaimCurrency | undefined;
+  let reasonCode: string | undefined;
+  if (input.action === "decision_approved" && input.approvedAmount !== undefined) {
+    if (!Number.isFinite(input.approvedAmount) || input.approvedAmount < 0) {
+      return failed(state, "Approved amount must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required when an amount is provided.");
+    }
+    approvedAmount = input.approvedAmount;
+    currency = input.currency;
+  }
+  if (input.action === "decision_partially_approved") {
+    if (input.approvedAmount === undefined) {
+      return failed(state, "Partial approval requires an amount.");
+    }
+    if (!Number.isFinite(input.approvedAmount) || input.approvedAmount < 0) {
+      return failed(state, "Approved amount must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required for partial approval.");
+    }
+    approvedAmount = input.approvedAmount;
+    currency = input.currency;
+  }
+  if (input.action === "decision_rejected") {
+    if (
+      !input.reasonCode ||
+      !CLAIM_REJECT_REASONS.includes(
+        input.reasonCode as (typeof CLAIM_REJECT_REASONS)[number]
+      )
+    ) {
+      return failed(state, "A valid rejection reason is required.");
+    }
+    if (
+      input.reasonCode === "Fraud concern after investigation" &&
+      !input.investigationCompletedForClaim
+    ) {
+      return failed(
+        state,
+        "Fraud concern after investigation requires a completed investigation linked to this claim."
+      );
+    }
+    reasonCode = input.reasonCode;
+  }
+
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action: input.action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: input.note.trim(),
+      approvedAmount,
+      currency,
+      reasonCode,
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    input.expectedUpdatedAt
+  );
 }
