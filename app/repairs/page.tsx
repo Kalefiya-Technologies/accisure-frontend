@@ -120,7 +120,7 @@ export default function RepairsPage() {
       render: (r) => (
         <div>
           <p className="font-mono text-xs font-bold text-primary">{r.id}</p>
-          <p className="font-mono text-[11px] text-navy/60">{r.claimId}</p>
+          <p className="font-mono text-xs text-navy/60">{r.claimId}</p>
         </div>
       ),
     },

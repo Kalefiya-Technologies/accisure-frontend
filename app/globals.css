@@ -41,9 +41,9 @@
   --color-error: var(--accisure-error);
   --color-mist: var(--accisure-mist);
   --color-border: var(--accisure-border);
-  --font-sans: var(--font-manrope);
-  --font-display: var(--font-instrument);
-  --font-mono: var(--font-ibm-mono);
+  --font-sans: var(--font-manrope), var(--font-ethiopic), system-ui, sans-serif;
+  --font-display: var(--font-instrument), var(--font-ethiopic), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-ibm-mono), var(--font-ethiopic), ui-monospace, monospace;
 }
 
 html {
@@ -53,11 +53,15 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-manrope), "Segoe UI", sans-serif;
+  font-family: var(--font-manrope), var(--font-ethiopic), "Segoe UI", system-ui, sans-serif;
 }
 
 .font-display {
-  font-family: var(--font-instrument), Georgia, "Times New Roman", serif;
+  font-family: var(--font-instrument), var(--font-ethiopic), Georgia, "Times New Roman", serif;
+}
+
+:lang(am) {
+  line-height: 1.6;
 }
 
 @keyframes accisure-fade-up {

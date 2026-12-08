@@ -388,7 +388,7 @@ export default function ProfilePage() {
                       <p className="mt-1 font-mono font-semibold text-midnight">
                         {totpDraft.secret}
                       </p>
-                      <p className="mt-1 break-all font-mono text-[11px] text-navy/65">
+                      <p className="mt-1 break-all font-mono text-xs text-navy/65">
                         {totpDraft.otpAuthUri}
                       </p>
                     </div>

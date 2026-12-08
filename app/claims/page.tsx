@@ -158,7 +158,7 @@ export default function ClaimsPage() {
       render: (c) => (
         <div>
           <p className="font-mono text-xs font-bold text-primary">{c.id}</p>
-          <p className="text-[11px] text-navy/60">{c.policyNumber}</p>
+          <p className="text-xs text-navy/60">{c.policyNumber}</p>
         </div>
       ),
     },

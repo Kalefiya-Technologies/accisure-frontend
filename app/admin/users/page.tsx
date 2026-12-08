@@ -263,7 +263,7 @@ function AdminUsersContent() {
       render: (a) => (
         <div>
           <p className="font-mono text-xs font-bold text-primary">{a.id}</p>
-          <p className="text-[11px] text-navy/60">{a.createdAt}</p>
+          <p className="text-xs text-navy/60">{a.createdAt}</p>
         </div>
       ),
     },
@@ -290,13 +290,13 @@ function AdminUsersContent() {
           {a.roles.map((r) => (
             <span
               key={r}
-              className="inline-flex rounded-lg bg-page px-2 py-0.5 text-[11px] font-semibold text-navy"
+              className="inline-flex rounded-lg bg-page px-2 py-0.5 text-xs font-semibold text-navy"
             >
               {r}
             </span>
           ))}
           {(a.customPermissions?.length ?? 0) > 0 && (
-            <span className="inline-flex rounded-lg bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-navy">
+            <span className="inline-flex rounded-lg bg-accent/15 px-2 py-0.5 text-xs font-semibold text-navy">
               +{a.customPermissions?.length} custom
             </span>
           )}
@@ -523,7 +523,7 @@ function AdminUsersContent() {
                     return (
                       <label
                         key={perm}
-                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition ${
                           checked
                             ? "border-accent bg-accent/15 font-semibold text-navy"
                             : "border-navy/10 bg-page text-navy/70"

@@ -37,7 +37,7 @@ function DetailField({
 }) {
   return (
     <div>
-      <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+      <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
         {label}
       </dt>
       <dd
@@ -176,7 +176,7 @@ function VehicleDetailContent() {
                   }
                 />
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Verification
                   </dt>
                   <dd className="mt-1">
@@ -184,7 +184,7 @@ function VehicleDetailContent() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Status
                   </dt>
                   <dd className="mt-1">
@@ -209,7 +209,7 @@ function VehicleDetailContent() {
                   mono
                 />
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Customer profile
                   </dt>
                   <dd className="mt-1 text-sm">

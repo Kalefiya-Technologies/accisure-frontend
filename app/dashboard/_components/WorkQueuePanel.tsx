@@ -37,7 +37,7 @@ export function WorkQueuePanel({ items }: WorkQueuePanelProps) {
                 className="group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-mist"
               >
                 <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-navy/55">
                     {KIND_LABEL[item.kind]}
                   </p>
                   <p className="truncate text-sm font-semibold text-midnight group-hover:text-primary">
