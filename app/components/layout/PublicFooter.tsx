@@ -50,12 +50,7 @@ export function PublicFooter() {
             <ul className="space-y-2.5 text-sm text-card/75">
               <li>
                 <Link href="/login" className="transition hover:text-card">
-                  Sign In
-                </Link>
-              </li>
-              <li>
-                <Link href="/register" className="transition hover:text-card">
-                  Get Started
+                  Operations portal
                 </Link>
               </li>
               <li>

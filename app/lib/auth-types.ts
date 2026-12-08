@@ -6,7 +6,8 @@ export type UserRole =
   | "Damage Assessor"
   | "Fraud Investigator"
   | "Garage Manager"
-  | "Payment Administrator";
+  | "Payment Administrator"
+  | "Traffic Police";
 
 export type AccountStatus = "Active" | "Pending" | "Suspended";
 
@@ -57,6 +58,10 @@ export type Permission =
   | "role:manage"
   | "audit:view"
   | "profile:password"
+  | "police:view"
+  | "police:refer"
+  | "police:investigate"
+  | "police:record-report"
   // Legacy aliases retained for backward compatibility across Module 2 screens
   | "view:dashboard"
   | "view:claims"
@@ -77,6 +82,8 @@ export interface UserAccount {
   role: UserRole;
   roles: UserRole[];
   customPermissions?: Permission[];
+  /** Optional tenant scope for insurer-limited staff views. */
+  insurerId?: string;
   status: AccountStatus;
   emailVerified: boolean;
   createdAt: string;

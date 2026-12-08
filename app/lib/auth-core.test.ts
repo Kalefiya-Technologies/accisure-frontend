@@ -110,6 +110,45 @@ describe("resolveEffectivePermissions", () => {
     expect(perms).not.toContain("user:manage");
     expect(perms).not.toContain("role:manage");
   });
+
+  it("gives Traffic Police investigation access without insurer operations", () => {
+    const perms = resolveEffectivePermissions({
+      role: "Traffic Police",
+      roles: ["Traffic Police"],
+    });
+    expect(perms).toEqual(
+      expect.arrayContaining([
+        "dashboard:view",
+        "accident:view",
+        "police:view",
+        "police:investigate",
+        "police:record-report",
+      ])
+    );
+    expect(perms).not.toContain("claim:view");
+    expect(perms).not.toContain("user:manage");
+    expect(perms).not.toContain("police:refer");
+  });
+
+  it("lets officers refer cases and keeps admin operational-only on police records", () => {
+    const officer = resolveEffectivePermissions({
+      role: "Insurance Officer",
+      roles: ["Insurance Officer"],
+    });
+    const admin = resolveEffectivePermissions({
+      role: "System Administrator",
+      roles: ["System Administrator"],
+    });
+    expect(officer).toEqual(
+      expect.arrayContaining(["police:refer", "police:view"])
+    );
+    expect(officer).not.toContain("police:investigate");
+    expect(admin).toEqual(
+      expect.arrayContaining(["police:refer", "police:view"])
+    );
+    expect(admin).not.toContain("police:record-report");
+    expect(admin).not.toContain("police:investigate");
+  });
 });
 
 describe("isValidEmail", () => {

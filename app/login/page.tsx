@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, KeyRound, Mail, UserPlus } from "lucide-react";
+import { ArrowRight, KeyRound, Mail } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
@@ -73,7 +73,8 @@ export default function LoginPage() {
           Welcome back
         </h1>
         <p className="text-sm text-navy/65">
-          Sign in to your AcciSure account to continue.
+          Staff and authorized partners: sign in with your work email to open
+          the operations portal.
         </p>
       </div>
 
@@ -137,16 +138,6 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-navy/10 pt-5 text-xs sm:flex-row">
-        <span className="text-navy/65">New to AcciSure?</span>
-        <Link
-          href="/register"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-navy/15 bg-page px-4 py-2 font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-        >
-          <UserPlus className="h-3.5 w-3.5 text-primary" />
-          Create Account
-        </Link>
-      </div>
     </AuthPageShell>
   );
 }

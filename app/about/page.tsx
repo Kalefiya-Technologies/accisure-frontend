@@ -206,10 +206,10 @@ export default function AboutPage() {
               Explore services
             </Link>
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Get started
+              Sign in to portal
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

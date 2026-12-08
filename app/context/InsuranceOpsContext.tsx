@@ -49,14 +49,14 @@ import {
   waivePremium,
 } from "@/app/lib/insurance-ops-core";
 import type { OpsMutation } from "@/app/lib/insurance-ops-core";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
 import type {
   InsuranceOpsState,
   OpsActionResult,
   StorageStatus,
 } from "@/app/lib/insurance-ops-types";
 
-export const STORAGE_KEY = "accisure.insuranceOps.v2";
+/** Bumped so browsers drop previously seeded demo dashboard records. */
+export const STORAGE_KEY = "accisure.insuranceOps.v5";
 export const BACKUP_KEY = "accisure.insuranceOps.backup";
 
 export interface HydrationResult {
@@ -248,11 +248,7 @@ function hasRequiredArrays(
 
 export function hydrateInsuranceOps(raw: string | null): HydrationResult {
   if (raw === null) {
-    return withNormalizedPolicies(
-      createInsuranceOpsSeed(),
-      "empty_seeded",
-      true
-    );
+    return withNormalizedPolicies(createEmptyState(), "empty_seeded", true);
   }
 
   try {
@@ -306,11 +302,7 @@ export function hydrateInsuranceOps(raw: string | null): HydrationResult {
 
     throw new Error("Unsupported InsuranceOps snapshot");
   } catch {
-    return withNormalizedPolicies(
-      createInsuranceOpsSeed(),
-      "corrupt_reseeded",
-      true
-    );
+    return withNormalizedPolicies(createEmptyState(), "corrupt_reseeded", true);
   }
 }
 
@@ -406,7 +398,7 @@ export type InsuranceOpsContextValue = InsuranceOpsActions & {
 };
 
 const initialSnapshot = (): StoreSnapshot => ({
-  state: createInsuranceOpsSeed(),
+  state: createEmptyState(),
   storageStatus: "ready",
   persistAllowed: true,
   isHydrated: false,
@@ -449,7 +441,7 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
       type: "warning",
       title: "Local data reset",
       message:
-        "Stored insurance operations data was invalid. A backup was saved and demo data was restored.",
+        "Stored insurance operations data was invalid. A backup was saved and the workspace was reset to empty.",
     });
   }, [showToast, snapshot.storageStatus]);
 

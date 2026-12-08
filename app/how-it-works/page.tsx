@@ -156,15 +156,9 @@ export default function HowItWorksPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/login"
-              className="rounded-lg border border-navy/15 bg-card px-4 py-2.5 text-sm font-semibold text-navy transition hover:border-navy/30"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/register"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Get Started
+              Sign in to portal
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

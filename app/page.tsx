@@ -10,7 +10,7 @@ const CLAIM_STEPS = [
     step: "01",
     title: "Report the incident",
     description:
-      "Share what happened, upload photos, and submit from your phone in a few minutes.",
+      "Share what happened and upload photos so your insurer can open the case quickly.",
     icon: Camera,
   },
   {
@@ -98,18 +98,18 @@ export default function HomePage() {
               AcciSure
             </p>
             <h1 className="max-w-xl text-2xl font-semibold leading-snug text-card/95 sm:text-3xl">
-              Clarity after an accident — from roadside report to verified repair.
+              Clarity after an accident — from first report to verified repair.
             </h1>
             <p className="max-w-lg text-base leading-relaxed text-card/70">
-              File once, follow every milestone, and settle with certified
-              partners who keep the process human and accountable.
+              Motor assurance, claims, and certified repairs — coordinated in one
+              secure operations portal for staff and partners.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
-                href="/register"
+                href="/login"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-sm font-semibold text-card transition hover:bg-primary/90"
               >
-                Get Started
+                Sign in to portal
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -268,16 +268,16 @@ export default function HomePage() {
               Protect every journey with AcciSure
             </h2>
             <p className="text-sm leading-relaxed text-navy/65 sm:text-base">
-              Create your account in minutes, or sign in to manage policies,
-              claims, and repairs.
+              Authorized staff and partners sign in to run policies, claims, and
+              repairs from the operations portal.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
-              href="/register"
+              href="/login"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Get Started
+              Sign in to portal
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link

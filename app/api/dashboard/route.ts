@@ -81,6 +81,19 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     ],
   },
   {
+    id: "police-ops",
+    label: "Traffic Police",
+    items: [
+      {
+        id: "nav-police",
+        label: "Police Investigations",
+        href: "/police",
+        iconKey: "police",
+        requiredPermission: "police:view",
+      },
+    ],
+  },
+  {
     id: "claim-ops",
     label: "Claim Operations",
     items: [

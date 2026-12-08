@@ -38,6 +38,7 @@ const ALL_ROLES: UserRole[] = [
   "Fraud Investigator",
   "Garage Manager",
   "Payment Administrator",
+  "Traffic Police",
   "System Administrator",
 ];
 

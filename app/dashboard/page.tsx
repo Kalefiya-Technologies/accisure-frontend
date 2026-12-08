@@ -57,6 +57,42 @@ export default function DashboardPage() {
       ),
     [hasPermission]
   );
+  const kpiCards = useMemo(
+    () =>
+      dashboard.kpiCards.filter((card) => {
+        if (
+          card.id === "customers" ||
+          card.id === "pending-verification" ||
+          card.id === "more-info-requested"
+        ) {
+          return hasPermission("customer:view");
+        }
+        if (card.id === "active-ownerships") return hasPermission("vehicle:view");
+        if (card.id === "effective-policies") return hasPermission("policy:view");
+        if (card.id === "premiums-due" || card.id === "premiums-overdue") {
+          return hasPermission("premium:view");
+        }
+        if (card.id === "open-claim-refs") return hasPermission("claim:view");
+        return false;
+      }),
+    [dashboard.kpiCards, hasPermission]
+  );
+  const workQueues = useMemo(
+    () =>
+      dashboard.workQueues.filter((item) =>
+        item.kind === "customer-verification"
+          ? hasPermission("customer:view")
+          : hasPermission("premium:view")
+      ),
+    [dashboard.workQueues, hasPermission]
+  );
+  const showInsuranceActivity =
+    hasPermission("customer:view") ||
+    hasPermission("claim:view") ||
+    hasPermission("audit:view");
+  const claimReferences = hasPermission("claim:view")
+    ? dashboard.claimReferenceItems
+    : [];
 
   return (
     <RoleGuard requiredPermission="dashboard:view">
@@ -89,14 +125,16 @@ export default function DashboardPage() {
             <PageLoader label="Loading operational dashboard..." />
           ) : (
             <>
-              <KpiStrip cards={dashboard.kpiCards} />
+              <KpiStrip cards={kpiCards} />
 
               <div className="grid gap-6 lg:grid-cols-2">
-                <WorkQueuePanel items={dashboard.workQueues} />
-                <ActivityPanel items={dashboard.activity} />
+                <WorkQueuePanel items={workQueues} />
+                <ActivityPanel
+                  items={showInsuranceActivity ? dashboard.activity : []}
+                />
               </div>
 
-              <ClaimReferenceList items={dashboard.claimReferenceItems} />
+              <ClaimReferenceList items={claimReferences} />
 
               <QuickActions actions={quickActions} />
             </>

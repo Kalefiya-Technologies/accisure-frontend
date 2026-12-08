@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CarFront,
   DollarSign,
+  ShieldAlert,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -50,6 +51,14 @@ export const STAFF_CRM_QUICK_ACTIONS: DashboardQuickAction[] = [
     href: "/premiums",
     requiredPermission: "premium:view",
     icon: DollarSign,
+  },
+  {
+    id: "police",
+    label: "Police investigations",
+    description: "Open Traffic Police cases referred from accidents",
+    href: "/police",
+    requiredPermission: "police:view",
+    icon: ShieldAlert,
   },
 ];
 

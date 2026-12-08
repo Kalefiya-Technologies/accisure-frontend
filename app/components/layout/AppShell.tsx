@@ -7,7 +7,7 @@ import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
   ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, KeyRound,
   LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, SearchCheck,
-  ShieldCheck, UserRound, Users, Wrench, X, type LucideIcon,
+  ShieldAlert, ShieldCheck, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { ActionButton, Button, ConfirmDialog, StatusBadge, useToast } from "@/app/components/ui";
 import { focusRing, panel } from "@/app/components/ui/styles";
@@ -33,7 +33,7 @@ export interface AppShellProps {
 const NAV_ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard, customers: Users, policies: ShieldCheck, accidents: CarFront,
   claims: FileText, "claim-new": FilePlus2, assessments: ClipboardCheck,
-  investigations: SearchCheck, garages: Building2, repairs: Wrench, finance: DollarSign,
+  investigations: SearchCheck, police: ShieldAlert, garages: Building2, repairs: Wrench, finance: DollarSign,
   notifications: Bell, reports: BarChart3, users: Users, security: KeyRound, alert: AlertTriangle,
 };
 

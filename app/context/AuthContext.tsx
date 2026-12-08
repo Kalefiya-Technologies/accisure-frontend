@@ -155,6 +155,11 @@ const SEED_ACCOUNTS: UserAccount[] = [
     email: "pending@accisure.com", phone: "+1 (555) 201-4455",
     role: "Vehicle Owner", createdAt: "2026-11-28",
   }, "Pending"),
+  demoAccount({
+    id: "USR-1011", firstName: "Abel", lastName: "Tesfaye",
+    email: "police@accisure.com", phone: "+1 (555) 201-4410",
+    role: "Traffic Police", createdAt: "2026-10-08",
+  }),
   LEGACY_STAFF_DEMO,
 ];
 
@@ -186,7 +191,16 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
       customPermissions: Array.isArray(account.customPermissions) ? account.customPermissions : [],
     };
   });
-  // Keep existing v2 accounts (including any owner of the demo email).
+  for (const seed of SEED_ACCOUNTS) {
+    if (
+      !accounts.some(
+        ({ id, email }) =>
+          id === seed.id || emailKey(email) === emailKey(seed.email)
+      )
+    ) {
+      accounts.push({ ...seed });
+    }
+  }
   if (!accounts.some(({ id, email }) =>
     id === LEGACY_STAFF_DEMO.id || emailKey(email) === LEGACY_STAFF_DEMO.email
   )) {

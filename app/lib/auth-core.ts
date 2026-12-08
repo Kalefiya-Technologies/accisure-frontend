@@ -68,6 +68,10 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "role:manage",
   "audit:view",
   "profile:password",
+  "police:view",
+  "police:refer",
+  "police:investigate",
+  "police:record-report",
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -104,6 +108,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accident:create",
     "accident:edit",
     "accident:review",
+    "police:view",
+    "police:refer",
     "claim:view",
     "claim:create",
     "claim:edit",
@@ -132,6 +138,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accident:create",
     "accident:edit",
     "accident:review",
+    "police:view",
+    "police:refer",
     "claim:view",
     "claim:create",
     "claim:edit",
@@ -218,6 +226,17 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "audit:view",
     "notification:view",
     "report:view",
+    "profile:password",
+    "police:view",
+    "police:refer",
+  ],
+  "Traffic Police": [
+    "dashboard:view",
+    "accident:view",
+    "police:view",
+    "police:investigate",
+    "police:record-report",
+    "notification:view",
     "profile:password",
   ],
 };

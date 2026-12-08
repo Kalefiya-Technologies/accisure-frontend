@@ -123,10 +123,10 @@ export default function ServicesPage() {
                 How claims work
               </Link>
               <Link
-                href="/register"
+                href="/login"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
               >
-                Get Started
+                Sign in to portal
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

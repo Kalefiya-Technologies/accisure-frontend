@@ -46,6 +46,8 @@ export interface AccidentInvolvedVehicle {
   registrationNumber: string;
   ownerCustomerId?: string;
   notes?: string;
+  /** Set when insurer-scope masking hides another party's vehicle details. */
+  detailsWithheld?: boolean;
 }
 
 export interface AccidentAttachment {
@@ -79,6 +81,10 @@ export interface Accident {
   involvedVehicles: AccidentInvolvedVehicle[];
   policeReportRef?: string;
   anotherPartyInvolved: boolean;
+  latitude?: number;
+  longitude?: number;
+  reporterType?: string;
+  reporterRelationship?: string;
   status: AccidentStatus;
   attachments: AccidentAttachment[];
   createdBy: string;

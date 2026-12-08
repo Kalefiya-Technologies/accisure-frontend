@@ -161,16 +161,16 @@ function storageWith(raw: string | null) {
 }
 
 describe("hydrateInsuranceOps", () => {
-  it("seeds demo data when storage is empty", () => {
+  it("starts empty when storage is empty so dashboards show no fake data", () => {
     const result = hydrateInsuranceOps(null);
 
     expect(result.storageStatus).toBe("empty_seeded");
     expect(result.persistAllowed).toBe(true);
     expect(result.state.version).toBe(4);
-    expect(result.state.customers.length).toBeGreaterThan(0);
-    expect(result.state.vehicles.length).toBeGreaterThan(0);
-    expect(result.state.insuranceCompanies.length).toBeGreaterThan(0);
-    expect(result.state.accidents.length).toBeGreaterThan(0);
+    expect(result.state.customers).toEqual([]);
+    expect(result.state.vehicles).toEqual([]);
+    expect(result.state.insuranceCompanies).toEqual([]);
+    expect(result.state.accidents).toEqual([]);
     expect(result.state.claims).toEqual([]);
     expect(result.state).not.toHaveProperty("claimRefs");
   });
@@ -282,10 +282,10 @@ describe("hydrateInsuranceOps", () => {
 
     expect(result.storageStatus).toBe("corrupt_reseeded");
     expect(result.state.version).toBe(4);
-    expect(result.state.customers.length).toBeGreaterThan(0);
+    expect(result.state.customers).toEqual([]);
   });
 
-  it("backs up and reseeds a structurally incomplete v4 snapshot", () => {
+  it("backs up and resets a structurally incomplete v4 snapshot without fake data", () => {
     const raw = JSON.stringify({ version: 4 });
     const storage = storageWith(raw);
 
@@ -293,8 +293,9 @@ describe("hydrateInsuranceOps", () => {
 
     expect(result.storageStatus).toBe("corrupt_reseeded");
     expect(storage.values.get(BACKUP_KEY)).toBe(raw);
-    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").customers.length)
-      .toBeGreaterThan(0);
+    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").customers).toEqual(
+      []
+    );
   });
 
   it("blocks persistence for a newer snapshot", () => {
