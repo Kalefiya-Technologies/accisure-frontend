@@ -25,6 +25,7 @@ import {
   QuickActions,
   STAFF_CRM_QUICK_ACTIONS,
 } from "./_components/QuickActions";
+import { RecentAccidentList } from "./_components/RecentAccidentList";
 import { WorkQueuePanel } from "./_components/WorkQueuePanel";
 
 export default function DashboardPage() {
@@ -46,8 +47,9 @@ export default function DashboardPage() {
         today,
         activityFrom: dateRange.from || undefined,
         activityTo: dateRange.to || undefined,
+        assignedOfficerAccountId: currentUser?.id,
       }),
-    [state, today, dateRange.from, dateRange.to]
+    [state, today, dateRange.from, dateRange.to, currentUser?.id]
   );
 
   const quickActions = useMemo(
@@ -72,18 +74,30 @@ export default function DashboardPage() {
         if (card.id === "premiums-due" || card.id === "premiums-overdue") {
           return hasPermission("premium:view");
         }
-        if (card.id === "open-claim-refs") return hasPermission("claim:view");
+        if (
+          card.id === "open-claim-refs" ||
+          card.id === "claims-pending" ||
+          card.id === "claims-approved" ||
+          card.id === "claims-rejected"
+        ) {
+          return hasPermission("claim:view");
+        }
+        if (card.id === "open-accidents") return hasPermission("accident:view");
         return false;
       }),
     [dashboard.kpiCards, hasPermission]
   );
   const workQueues = useMemo(
     () =>
-      dashboard.workQueues.filter((item) =>
-        item.kind === "customer-verification"
-          ? hasPermission("customer:view")
-          : hasPermission("premium:view")
-      ),
+      dashboard.workQueues.filter((item) => {
+        if (item.kind === "customer-verification") {
+          return hasPermission("customer:view");
+        }
+        if (item.kind === "premium-collection") {
+          return hasPermission("premium:view");
+        }
+        return hasPermission("claim:view");
+      }),
     [dashboard.workQueues, hasPermission]
   );
   const showInsuranceActivity =
@@ -133,6 +147,14 @@ export default function DashboardPage() {
                   items={showInsuranceActivity ? dashboard.activity : []}
                 />
               </div>
+
+              <RecentAccidentList
+                items={
+                  hasPermission("accident:view")
+                    ? dashboard.recentAccidents
+                    : []
+                }
+              />
 
               <ClaimReferenceList items={claimReferences} />
 

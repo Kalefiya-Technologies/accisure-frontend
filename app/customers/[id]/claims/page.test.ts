@@ -3,6 +3,7 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, test, vi } from "vitest";
+import { createClaim } from "@/app/lib/insurance-ops-core";
 import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
 import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 
@@ -28,13 +29,37 @@ vi.mock("@/app/context/InsuranceOpsContext", () => ({
 
 import { CustomerClaimsContent } from "./page";
 
+const staff = {
+  accountId: "USR-2001",
+  name: "Elena Rostova",
+  permissions: [
+    "claim:view",
+    "claim:create",
+    "claim:edit",
+    "claim:evaluate",
+    "claim:review",
+    "claim:approve",
+    "claim:assign",
+  ],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.customerId = "customer-demo-001";
   mocks.state = createInsuranceOpsSeed();
 });
 
-test("renders seeded claim refs for the customer", async () => {
+test("renders claims created for the customer", async () => {
+  const created = createClaim(createInsuranceOpsSeed(), staff, {
+    accidentId: "accident-demo-001",
+    policyId: "policy-demo-001",
+    vehicleId: "vehicle-demo-001",
+    submittedAt: "2026-11-22",
+    description: "Rear bumper damage claim after reviewed accident.",
+    damageType: "Rear-End Collision",
+  });
+  mocks.state = created.state;
+
   const container = document.createElement("div");
   const root = createRoot(container);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -45,18 +70,17 @@ test("renders seeded claim refs for the customer", async () => {
     });
 
     expect(container.textContent).toContain("Claims");
-    expect(container.textContent).toContain("claim-demo-001");
+    expect(container.textContent).toContain("CLM-2026-001");
     expect(container.textContent).toContain(
-      "Rear bumper collision assessment"
+      "Rear bumper damage claim after reviewed accident."
     );
-    expect(container.textContent).toContain("Under review");
     expect(container.textContent).not.toContain("No claims recorded");
   } finally {
     await act(async () => root.unmount());
   }
 });
 
-test("shows empty state when customer has no claim refs", async () => {
+test("shows empty state when customer has no claims", async () => {
   mocks.customerId = "customer-demo-002";
 
   const container = document.createElement("div");
@@ -69,7 +93,7 @@ test("shows empty state when customer has no claim refs", async () => {
     });
 
     expect(container.textContent).toContain("No claims recorded");
-    expect(container.textContent).not.toContain("claim-demo-001");
+    expect(container.textContent).not.toContain("CLM-2026-001");
   } finally {
     await act(async () => root.unmount());
   }

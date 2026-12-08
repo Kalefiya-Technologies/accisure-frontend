@@ -35,6 +35,7 @@ export function buildClaimTabItems(
     { label: "Review", href: `${base}/review`, permission: "claim:review" },
     { label: "Decision", href: `${base}/decision`, permission: "claim:approve" },
     { label: "Documents", href: `${base}/documents`, permission: "claim:view" },
+    { label: "Appeal", href: `${base}/appeal`, permission: "claim:view" },
     { label: "History", href: `${base}/history`, permission: "claim:view" },
   ];
   return all.filter((tab) => permissions.includes(tab.permission));

@@ -29,6 +29,12 @@ import {
   isPolicyEffective,
 } from "@/app/lib/insurance-ops-core";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
+import {
+  EMPTY_WORKFLOW,
+  readWorkflow,
+  subscribeWorkflow,
+} from "@/app/lib/staff-workflow-store";
+import { ReportsModule } from "@/app/operations/_components/ReportsModule";
 
 interface DepartmentReportRow {
   id: string;
@@ -57,6 +63,11 @@ export default function OperationalReportsPage() {
   const { state: opsState } = useInsuranceOps();
   const { notifications, unreadCount } = useNotifications();
   const today = useTodayDateOnly();
+  const workflow = useSyncExternalStore(
+    subscribeWorkflow,
+    readWorkflow,
+    () => EMPTY_WORKFLOW
+  );
   const governance = useSyncExternalStore(
     subscribeAdminGovernance,
     readAdminGovernance,
@@ -352,6 +363,8 @@ export default function OperationalReportsPage() {
               onPageChange={setPage}
             />
           )}
+
+          <ReportsModule workflow={workflow} />
         </div>
       </AppShell>
     </RoleGuard>

@@ -8,6 +8,7 @@ export interface OperationRecord {
   date: string;
   metric: string;
   status: string;
+  href?: string;
 }
 
 export interface OperationsSectionPayload {
@@ -168,6 +169,86 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
       actorLabel: "Scope",
       dateLabel: "Generated",
       metricLabel: "Summary",
+    },
+    records: [],
+  },
+  "premium-rules": {
+    section: "premium-rules",
+    title: "Underwriting & Premium Rules",
+    description:
+      "Coverage tiers, base rate tables, deductible rules, and risk loading schedules for underwriters.",
+    breadcrumb: "Premium Rules",
+    requiredPermission: "premium-rule:manage",
+    columns: {
+      idLabel: "Rule ID",
+      primaryLabel: "Coverage & Tier",
+      actorLabel: "Underwriter",
+      dateLabel: "Effective Date",
+      metricLabel: "Rate / Deductible",
+    },
+    records: [],
+  },
+  settlements: {
+    section: "settlements",
+    title: "Settlement Approvals (Checker)",
+    description:
+      "Maker-checker review queue for approving or returning proposed claim settlements prior to payout.",
+    breadcrumb: "Settlement Approvals",
+    requiredPermission: "settlement:approve",
+    columns: {
+      idLabel: "Settlement ID",
+      primaryLabel: "Claim & Policyholder",
+      actorLabel: "Prepared By",
+      dateLabel: "Submitted Date",
+      metricLabel: "Approved Amount",
+    },
+    records: [],
+  },
+  recovery: {
+    section: "recovery",
+    title: "Subrogation & Recovery Cases",
+    description:
+      "Third-party recovery demands, counterparty insurer references, and subrogation collections.",
+    breadcrumb: "Subrogation & Recovery",
+    requiredPermission: "recovery:view",
+    columns: {
+      idLabel: "Recovery ID",
+      primaryLabel: "Claim & Counterparty",
+      actorLabel: "Recovery Officer",
+      dateLabel: "Opened Date",
+      metricLabel: "Recovery Target",
+    },
+    records: [],
+  },
+  audit: {
+    section: "audit",
+    title: "System Audit Trail",
+    description:
+      "Read-only compliance log of policy, claim, settlement, role, and permission changes.",
+    breadcrumb: "Audit Logs",
+    requiredPermission: "audit:view",
+    columns: {
+      idLabel: "Audit ID",
+      primaryLabel: "Event & Entity",
+      actorLabel: "Actor",
+      dateLabel: "Timestamp",
+      metricLabel: "Module",
+    },
+    records: [],
+  },
+  analytics: {
+    section: "analytics",
+    title: "Management Analytics",
+    description:
+      "Executive loss-ratio trends, claims cycle times, salvage recovery, and insurer KPIs.",
+    breadcrumb: "Management Analytics",
+    requiredPermission: "analytics:view",
+    columns: {
+      idLabel: "Metric ID",
+      primaryLabel: "KPI & Segment",
+      actorLabel: "Owner",
+      dateLabel: "Period",
+      metricLabel: "Value",
     },
     records: [],
   },

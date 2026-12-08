@@ -14,6 +14,7 @@ describe("claim detail helpers", () => {
     expect(tabs.map((tab) => tab.label)).toEqual([
       "Overview",
       "Documents",
+      "Appeal",
       "History",
     ]);
   });

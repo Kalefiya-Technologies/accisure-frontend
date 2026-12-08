@@ -15,8 +15,8 @@ export interface RoleGuardProps {
 /**
  * Enforces authentication, account status, and permission checks on portal routes.
  * - Unauthenticated -> /login
- * - Suspended -> /login
- * - Pending / Unverified -> /verify-email or /account-pending
+ * - Suspended -> /login?state=suspended
+ * - Pending / Unverified -> /verify-otp or /account-pending
  * - Missing permission -> /403
  */
 export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
@@ -26,7 +26,10 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
     ? canAccessProtectedApp(currentUser)
     : null;
   const accessAllowed = access?.ok;
-  const accessRedirect = access?.redirectTo;
+  const accessRedirect =
+    access?.redirectTo === "/login" && currentUser?.status === "Suspended"
+      ? "/login?state=suspended"
+      : access?.redirectTo;
   const hasRequiredPermission =
     !requiredPermission ||
     (accessAllowed === true && hasPermission(requiredPermission));

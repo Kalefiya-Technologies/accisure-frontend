@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StatusBadge } from "@/app/components/ui";
 import type { StaffDashboardClaimReferenceItem } from "@/app/lib/dashboard-ops-core";
 
@@ -5,7 +6,6 @@ export interface ClaimReferenceListProps {
   items: StaffDashboardClaimReferenceItem[];
 }
 
-/** Display-only claim refs — no invented claim destinations. */
 export function ClaimReferenceList({ items }: ClaimReferenceListProps) {
   if (items.length === 0) return null;
 
@@ -13,9 +13,9 @@ export function ClaimReferenceList({ items }: ClaimReferenceListProps) {
     <section className="space-y-3" aria-label="Claim references">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-navy/65">
-          Claim references ({items.length})
+          Claims ({items.length})
         </h2>
-        <span className="text-xs text-navy/55">Display only</span>
+        <span className="text-xs text-navy/55">Pending, approved, and rejected</span>
       </div>
 
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
@@ -25,9 +25,12 @@ export function ClaimReferenceList({ items }: ClaimReferenceListProps) {
             className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0 space-y-1">
-              <p className="font-mono text-xs font-semibold text-midnight">
+              <Link
+                href={`/claims/${item.id}`}
+                className="font-mono text-xs font-semibold text-primary hover:underline"
+              >
                 {item.id}
-              </p>
+              </Link>
               <p className="text-sm text-navy">{item.summary}</p>
               <p className="font-mono text-xs text-navy/60">
                 Customer {item.customerId}

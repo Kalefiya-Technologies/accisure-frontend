@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ACCIDENT_STATUS_OPTIONS,
   accidentDetailHref,
+  accidentRegisterHref,
   buildAccidentListRows,
   clampAccidentListPage,
   filterAccidentListRows,
@@ -40,7 +41,7 @@ const linkClass = "font-semibold text-primary hover:underline";
 
 export default function AccidentsPage() {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { currentUser, hasPermission } = useAuth();
   const { state, isHydrated } = useInsuranceOps();
   const insurerScope = useStaffInsurerScope();
   const policeState = useSyncExternalStore(
@@ -203,6 +204,17 @@ export default function AccidentsPage() {
                   tone="neutral"
                   showIcon={false}
                 />
+              }
+              actions={
+                hasPermission("accident:create") &&
+                !isBasicPortalRole(currentUser?.roles) ? (
+                  <Button
+                    variant="primary"
+                    onClick={() => router.push(accidentRegisterHref())}
+                  >
+                    Register accident
+                  </Button>
+                ) : undefined
               }
             />
 

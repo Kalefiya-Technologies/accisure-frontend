@@ -1,0 +1,406 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { RoleGuard } from "@/app/components/auth/RoleGuard";
+import { AppShell } from "@/app/components/layout/AppShell";
+import {
+  AlertBanner,
+  Button,
+  SelectDropdown,
+  TextArea,
+  TextInput,
+  useToast,
+} from "@/app/components/ui";
+import { useAuth } from "@/app/context/AuthContext";
+import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { useNotifications } from "@/app/context/NotificationContext";
+import type { Permission } from "@/app/lib/auth-types";
+import {
+  saveAiAssessment,
+  saveFraudCase,
+  saveGarage,
+  savePremiumRule,
+  saveRecoveryCase,
+  saveSettlement,
+} from "@/app/lib/staff-workflow-store";
+
+const SECTION_META: Record<
+  string,
+  { title: string; permission: Permission; notify: string }
+> = {
+  garages: {
+    title: "Register garage",
+    permission: "garage:view",
+    notify: "garage:view",
+  },
+  recovery: {
+    title: "Open recovery case",
+    permission: "recovery:manage",
+    notify: "recovery:view",
+  },
+  settlements: {
+    title: "Prepare settlement",
+    permission: "payment:process",
+    notify: "settlement:approve",
+  },
+  "premium-rules": {
+    title: "Add premium rule",
+    permission: "premium-rule:manage",
+    notify: "premium-rule:manage",
+  },
+  assessments: {
+    title: "Record AI assessment",
+    permission: "assessment:review",
+    notify: "assessment:view",
+  },
+  investigations: {
+    title: "Flag claim for review",
+    permission: "investigation:manage",
+    notify: "investigation:view",
+  },
+};
+
+export function WorkflowCreateForm({ section }: { section: string }) {
+  const router = useRouter();
+  const { currentUser } = useAuth();
+  const { state } = useInsuranceOps();
+  const { emitSystemNotification } = useNotifications();
+  const { showToast } = useToast();
+  const meta = SECTION_META[section];
+  const [error, setError] = useState<string | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+
+  const claimOptions = useMemo(
+    () => [
+      { value: "", label: "Select claim" },
+      ...state.claims.map((claim) => ({
+        value: claim.id,
+        label: `${claim.referenceNumber} · ${claim.status}`,
+      })),
+    ],
+    [state.claims]
+  );
+
+  if (!meta) {
+    return (
+      <RoleGuard requiredPermission="dashboard:view">
+        <AppShell breadcrumbs={[{ label: "Not found" }]}>
+          <AlertBanner type="error" message="This module does not support create." />
+        </AppShell>
+      </RoleGuard>
+    );
+  }
+
+  function setField(key: string, value: string) {
+    setValues((current) => ({ ...current, [key]: value }));
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!currentUser) return;
+    setError(null);
+    let result: { ok: boolean; error?: string; id?: string } = {
+      ok: false,
+      error: "Unsupported module.",
+    };
+
+    if (section === "garages") {
+      result = saveGarage(currentUser.id, {
+        name: values.name ?? "",
+        city: values.city ?? "",
+        region: values.region ?? "",
+        phone: values.phone ?? "",
+        serviceCategories: values.serviceCategories ?? "",
+      });
+    } else if (section === "recovery") {
+      result = saveRecoveryCase(currentUser.id, {
+        claimId: values.claimId ?? "",
+        thirdParty: values.thirdParty ?? "",
+        amountToRecover: Number(values.amountToRecover),
+        correspondence: values.correspondence,
+      });
+    } else if (section === "settlements") {
+      result = saveSettlement(currentUser.id, {
+        claimId: values.claimId ?? "",
+        kind: values.kind === "Repair-based" ? "Repair-based" : "Cash in lieu",
+        amount: values.amount ?? "",
+        breakdown: values.breakdown ?? "",
+        payee: values.payee ?? "",
+      });
+    } else if (section === "premium-rules") {
+      result = savePremiumRule(currentUser.id, {
+        name: values.name ?? "",
+        productType: values.productType ?? "Comprehensive",
+        version: values.version ?? "",
+        effectiveDate: values.effectiveDate ?? "",
+        baseRate: values.baseRate ?? "",
+        deductible: values.deductible ?? "",
+      });
+    } else if (section === "assessments") {
+      result = saveAiAssessment(currentUser.id, {
+        claimId: values.claimId ?? "",
+        accidentId: values.accidentId ?? "",
+        suggestedParts: values.suggestedParts ?? "",
+        damageTypes: values.damageTypes ?? "",
+        severity: values.severity ?? "",
+        confidence: values.confidence ?? "",
+        explanation: values.explanation ?? "",
+      });
+    } else if (section === "investigations") {
+      result = saveFraudCase(currentUser.id, {
+        claimId: values.claimId ?? "",
+        reasons: values.reasons ?? "",
+        notes: values.notes ?? "",
+      });
+    }
+
+    if (!result.ok) {
+      setError(result.error ?? "Unable to save.");
+      return;
+    }
+
+    emitSystemNotification({
+      title: meta.title,
+      message: "A new operational record is waiting for review.",
+      type: "Assignment",
+      relatedModule: section,
+      relatedRecord: result.id ?? "",
+      href: `/operations/${section}/${result.id}`,
+      requiredPermission: meta.notify,
+    });
+    showToast({
+      type: "success",
+      title: "Saved",
+      message: "The record was created. Lists stay empty until staff add data.",
+    });
+    router.push(`/operations/${section}`);
+  }
+
+  return (
+    <RoleGuard requiredPermission={meta.permission}>
+      <AppShell
+        breadcrumbs={[
+          { label: section, href: `/operations/${section}` },
+          { label: "Create" },
+        ]}
+      >
+        <form className="max-w-2xl space-y-4" onSubmit={handleSubmit}>
+          <h1 className="font-display text-2xl text-navy">{meta.title}</h1>
+          {error ? <AlertBanner type="error" message={error} /> : null}
+
+          {(section === "recovery" ||
+            section === "settlements" ||
+            section === "assessments" ||
+            section === "investigations") && (
+            <SelectDropdown
+              label="Claim"
+              required
+              value={values.claimId ?? ""}
+              options={claimOptions}
+              onChange={(event) => setField("claimId", event.target.value)}
+            />
+          )}
+
+          {section === "garages" ? (
+            <>
+              <TextInput
+                label="Garage name"
+                required
+                value={values.name ?? ""}
+                onChange={(event) => setField("name", event.target.value)}
+              />
+              <TextInput
+                label="City"
+                required
+                value={values.city ?? ""}
+                onChange={(event) => setField("city", event.target.value)}
+              />
+              <TextInput
+                label="Region"
+                value={values.region ?? ""}
+                onChange={(event) => setField("region", event.target.value)}
+              />
+              <TextInput
+                label="Phone"
+                required
+                value={values.phone ?? ""}
+                onChange={(event) => setField("phone", event.target.value)}
+              />
+              <TextInput
+                label="Service categories"
+                value={values.serviceCategories ?? ""}
+                onChange={(event) =>
+                  setField("serviceCategories", event.target.value)
+                }
+              />
+            </>
+          ) : null}
+
+          {section === "recovery" ? (
+            <>
+              <TextInput
+                label="Responsible third party"
+                required
+                value={values.thirdParty ?? ""}
+                onChange={(event) => setField("thirdParty", event.target.value)}
+              />
+              <TextInput
+                label="Amount to recover"
+                required
+                value={values.amountToRecover ?? ""}
+                onChange={(event) =>
+                  setField("amountToRecover", event.target.value)
+                }
+              />
+              <TextArea
+                label="Notice / correspondence"
+                value={values.correspondence ?? ""}
+                onChange={(event) =>
+                  setField("correspondence", event.target.value)
+                }
+              />
+            </>
+          ) : null}
+
+          {section === "settlements" ? (
+            <>
+              <SelectDropdown
+                label="Settlement kind"
+                value={values.kind ?? "Cash in lieu"}
+                options={[
+                  { value: "Cash in lieu", label: "Cash in lieu" },
+                  { value: "Repair-based", label: "Repair-based" },
+                ]}
+                onChange={(event) => setField("kind", event.target.value)}
+              />
+              <TextInput
+                label="Amount"
+                required
+                value={values.amount ?? ""}
+                onChange={(event) => setField("amount", event.target.value)}
+              />
+              <TextArea
+                label="Breakdown"
+                value={values.breakdown ?? ""}
+                onChange={(event) => setField("breakdown", event.target.value)}
+              />
+              <TextInput
+                label="Payee (customer or garage)"
+                value={values.payee ?? ""}
+                onChange={(event) => setField("payee", event.target.value)}
+              />
+            </>
+          ) : null}
+
+          {section === "premium-rules" ? (
+            <>
+              <TextInput
+                label="Rule name"
+                required
+                value={values.name ?? ""}
+                onChange={(event) => setField("name", event.target.value)}
+              />
+              <TextInput
+                label="Product type"
+                value={values.productType ?? ""}
+                onChange={(event) => setField("productType", event.target.value)}
+              />
+              <TextInput
+                label="Version"
+                required
+                value={values.version ?? ""}
+                onChange={(event) => setField("version", event.target.value)}
+              />
+              <TextInput
+                label="Effective date"
+                type="date"
+                value={values.effectiveDate ?? ""}
+                onChange={(event) =>
+                  setField("effectiveDate", event.target.value)
+                }
+              />
+              <TextInput
+                label="Base rate"
+                required
+                value={values.baseRate ?? ""}
+                onChange={(event) => setField("baseRate", event.target.value)}
+              />
+              <TextInput
+                label="Deductible"
+                value={values.deductible ?? ""}
+                onChange={(event) => setField("deductible", event.target.value)}
+              />
+            </>
+          ) : null}
+
+          {section === "assessments" ? (
+            <>
+              <TextInput
+                label="Accident ID"
+                value={values.accidentId ?? ""}
+                onChange={(event) => setField("accidentId", event.target.value)}
+              />
+              <TextInput
+                label="Suggested damaged parts"
+                value={values.suggestedParts ?? ""}
+                onChange={(event) =>
+                  setField("suggestedParts", event.target.value)
+                }
+              />
+              <TextInput
+                label="Damage types"
+                value={values.damageTypes ?? ""}
+                onChange={(event) => setField("damageTypes", event.target.value)}
+              />
+              <TextInput
+                label="Severity"
+                value={values.severity ?? ""}
+                onChange={(event) => setField("severity", event.target.value)}
+              />
+              <TextInput
+                label="AI confidence"
+                value={values.confidence ?? ""}
+                onChange={(event) => setField("confidence", event.target.value)}
+              />
+              <TextArea
+                label="Explanation"
+                value={values.explanation ?? ""}
+                onChange={(event) => setField("explanation", event.target.value)}
+              />
+            </>
+          ) : null}
+
+          {section === "investigations" ? (
+            <>
+              <TextArea
+                label="Why this claim was flagged"
+                required
+                value={values.reasons ?? ""}
+                onChange={(event) => setField("reasons", event.target.value)}
+              />
+              <TextArea
+                label="Investigation notes"
+                value={values.notes ?? ""}
+                onChange={(event) => setField("notes", event.target.value)}
+              />
+            </>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push(`/operations/${section}`)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Save
+            </Button>
+          </div>
+        </form>
+      </AppShell>
+    </RoleGuard>
+  );
+}

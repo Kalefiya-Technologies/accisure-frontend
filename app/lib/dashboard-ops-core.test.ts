@@ -18,6 +18,10 @@ test("derives snapshot KPIs from InsuranceOps seed for a fixed today", () => {
   expect(dashboard.kpis.premiumsDue).toBe(1);
   expect(dashboard.kpis.premiumsOverdue).toBe(0);
   expect(dashboard.kpis.openClaimRefs).toBe(0);
+  expect(dashboard.kpis.claimsPending).toBe(0);
+  expect(dashboard.kpis.claimsApproved).toBe(0);
+  expect(dashboard.kpis.claimsRejected).toBe(0);
+  expect(dashboard.recentAccidents.length).toBeGreaterThan(0);
 });
 
 test("omits more-info KPI count of zero from optionalCards but keeps pending", () => {
@@ -32,6 +36,10 @@ test("omits more-info KPI count of zero from optionalCards but keeps pending", (
     "effective-policies",
     "premiums-due",
     "premiums-overdue",
+    "claims-pending",
+    "claims-approved",
+    "claims-rejected",
+    "open-accidents",
   ]);
   expect(dashboard.kpiCards.some((card) => card.id === "more-info-requested")).toBe(
     false

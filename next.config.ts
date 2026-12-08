@@ -9,13 +9,8 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
-        source: "/register",
-        destination: "/login",
-        permanent: false,
-      },
-      {
         source: "/accidents/guest",
-        destination: "/accidents",
+        destination: "/login",
         permanent: false,
       },
     ];

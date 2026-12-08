@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, LogOut, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { KeyRound, LogOut, Mail, Phone, Shield, ShieldCheck, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { isStaffAccount } from "@/app/lib/auth-core";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -14,12 +15,20 @@ import {
   PageHeader,
   PasswordInput,
   StatusBadge,
+  TextInput,
   useToast,
 } from "@/app/components/ui";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { currentUser, changePassword, logout } = useAuth();
+  const {
+    currentUser,
+    changePassword,
+    beginTotpSetup,
+    enableTotp,
+    disableTotp,
+    logout,
+  } = useAuth();
   const { showToast } = useToast();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -31,6 +40,19 @@ export default function ProfilePage() {
     message: string;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [totpDraft, setTotpDraft] = useState<{
+    secret: string;
+    otpAuthUri: string;
+  } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [disableTotpPassword, setDisableTotpPassword] = useState("");
+  const [totpFeedback, setTotpFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  const staffEligible = currentUser ? isStaffAccount(currentUser) : false;
 
   function finishLogout() {
     setConfirmLogout(false);
@@ -78,6 +100,68 @@ export default function ProfilePage() {
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
+  }
+
+  function handleStartTotpSetup() {
+    setTotpFeedback(null);
+    const setup = beginTotpSetup();
+    if (!setup.ok || !setup.secret || !setup.otpAuthUri) {
+      setTotpFeedback({
+        type: "error",
+        message: setup.error ?? "Unable to start TOTP setup.",
+      });
+      return;
+    }
+    setTotpDraft({ secret: setup.secret, otpAuthUri: setup.otpAuthUri });
+    setTotpCode("");
+  }
+
+  function handleEnableTotp(e: React.FormEvent) {
+    e.preventDefault();
+    setTotpFeedback(null);
+    if (!totpDraft) return;
+    const res = enableTotp(totpDraft.secret, totpCode);
+    if (!res.ok) {
+      setTotpFeedback({
+        type: "error",
+        message: res.error ?? "Unable to enable TOTP.",
+      });
+      return;
+    }
+    setTotpDraft(null);
+    setTotpCode("");
+    setTotpFeedback({
+      type: "success",
+      message: res.info ?? "Staff TOTP two-factor authentication enabled.",
+    });
+    showToast({
+      type: "success",
+      title: "TOTP enabled",
+      message: "Your staff account now requires an authenticator code on sign-in.",
+    });
+  }
+
+  function handleDisableTotp(e: React.FormEvent) {
+    e.preventDefault();
+    setTotpFeedback(null);
+    const res = disableTotp(disableTotpPassword);
+    if (!res.ok) {
+      setTotpFeedback({
+        type: "error",
+        message: res.error ?? "Unable to disable TOTP.",
+      });
+      return;
+    }
+    setDisableTotpPassword("");
+    setTotpFeedback({
+      type: "success",
+      message: res.info ?? "Staff TOTP two-factor authentication disabled.",
+    });
+    showToast({
+      type: "info",
+      title: "TOTP disabled",
+      message: "Two-factor authentication has been turned off.",
+    });
   }
 
   return (
@@ -163,7 +247,9 @@ export default function ProfilePage() {
                   <dd>
                     <StatusBadge
                       status={
-                        currentUser?.emailVerified ? "Verified" : "Pending"
+                        currentUser?.emailVerified || currentUser?.phoneVerified
+                          ? "Verified"
+                          : "Pending"
                       }
                       showDot
                     />
@@ -239,6 +325,118 @@ export default function ProfilePage() {
                 </div>
               </form>
             </section>
+
+            {staffEligible && (
+              <section
+                id="totp"
+                className="rounded-lg border border-border bg-card p-6 lg:col-span-12"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-primary/12 text-primary">
+                      <Shield className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-bold text-midnight">
+                        Staff Two-Factor Authentication (TOTP)
+                      </h2>
+                      <p className="text-xs text-navy/65">
+                        Optional authenticator app protection for staff accounts.
+                      </p>
+                    </div>
+                  </div>
+                  <StatusBadge
+                    status={currentUser?.totpEnabled ? "Active" : "Inactive"}
+                    showDot
+                  />
+                </div>
+
+                {totpFeedback && (
+                  <div className="mt-4">
+                    <AlertBanner
+                      type={totpFeedback.type}
+                      message={totpFeedback.message}
+                      onDismiss={() => setTotpFeedback(null)}
+                    />
+                  </div>
+                )}
+
+                {currentUser?.totpEnabled ? (
+                  <form
+                    onSubmit={handleDisableTotp}
+                    noValidate
+                    className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end"
+                  >
+                    <PasswordInput
+                      label="Current password to disable TOTP"
+                      required
+                      className="sm:flex-1"
+                      value={disableTotpPassword}
+                      onChange={(e) => setDisableTotpPassword(e.target.value)}
+                      placeholder="Enter current password"
+                    />
+                    <Button type="submit" variant="outline" size="md">
+                      Disable TOTP
+                    </Button>
+                  </form>
+                ) : totpDraft ? (
+                  <form onSubmit={handleEnableTotp} noValidate className="mt-5 space-y-4">
+                    <div className="rounded-lg border border-navy/10 bg-page p-4 text-xs text-navy/80">
+                      <p className="font-semibold text-navy">
+                        Add this secret to your authenticator app
+                      </p>
+                      <p className="mt-1 font-mono font-semibold text-midnight">
+                        {totpDraft.secret}
+                      </p>
+                      <p className="mt-1 break-all font-mono text-xs text-navy/65">
+                        {totpDraft.otpAuthUri}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                      <TextInput
+                        label="6-digit TOTP Verification Code"
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        className="sm:flex-1"
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value)}
+                        placeholder="000000"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="md"
+                          onClick={() => setTotpDraft(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" size="md">
+                          Verify &amp; Enable TOTP
+                        </Button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-navy/70">
+                      Protect your staff sign-in with a 6-digit time-based one-time
+                      passcode (RFC 6238 TOTP).
+                    </p>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      onClick={handleStartTotpSetup}
+                    >
+                      Configure TOTP
+                    </Button>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         </div>
 

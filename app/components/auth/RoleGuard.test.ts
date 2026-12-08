@@ -81,15 +81,27 @@ describe("RoleGuard", () => {
   it("uses the auth-core redirect before checking permissions", () => {
     mocks.canAccessProtectedApp.mockReturnValue({
       ok: false,
-      redirectTo: "/verify-email",
+      redirectTo: "/verify-otp",
     });
     mocks.auth.hasPermission.mockReturnValue(false);
 
     RoleGuard({ requiredPermission: "dashboard:view", children: "portal" });
 
     expect(mocks.replace).toHaveBeenCalledTimes(1);
-    expect(mocks.replace).toHaveBeenCalledWith("/verify-email");
+    expect(mocks.replace).toHaveBeenCalledWith("/verify-otp");
     expect(mocks.auth.hasPermission).not.toHaveBeenCalled();
+  });
+
+  it("routes suspended users to login with suspended state", () => {
+    mocks.auth.currentUser = { ...activeUser, status: "Suspended" };
+    mocks.canAccessProtectedApp.mockReturnValue({
+      ok: false,
+      redirectTo: "/login",
+    });
+
+    RoleGuard({ requiredPermission: "dashboard:view", children: "portal" });
+
+    expect(mocks.replace).toHaveBeenCalledWith("/login?state=suspended");
   });
 
   it("redirects a user missing the required permission to forbidden", () => {

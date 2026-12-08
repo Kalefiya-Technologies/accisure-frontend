@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
@@ -47,10 +48,12 @@ export default function RegisterPage() {
       nextErrors.email = "Enter a valid email address.";
     }
 
+    const normalizedPhone = normalizeEthiopianPhone(phone);
     if (!phone.trim()) {
       nextErrors.phone = "Phone number is required.";
-    } else if (phone.replace(/\D/g, "").length < 7) {
-      nextErrors.phone = "Enter a valid phone number.";
+    } else if (!normalizedPhone) {
+      nextErrors.phone =
+        "Enter a valid Ethiopian phone number in +251 format (e.g. +251911000000 or 0911000000).";
     }
 
     if (!password) {
@@ -78,7 +81,7 @@ export default function RegisterPage() {
       middleName,
       lastName,
       email,
-      phone,
+      phone: normalizedPhone ?? phone,
       password,
     });
 
@@ -90,9 +93,9 @@ export default function RegisterPage() {
     showToast({
       type: "success",
       title: "Account created",
-      message: result.info ?? "Verify your email address to activate access.",
+      message: result.info ?? "Verify your OTP to activate access.",
     });
-    router.push(result.redirectTo ?? "/verify-email");
+    router.push(result.redirectTo ?? "/verify-otp");
   }
 
   return (
@@ -158,13 +161,22 @@ export default function RegisterPage() {
             error={errors.email}
           />
           <TextInput
-            label="Phone Number"
+            label="Phone Number (+251)"
             type="tel"
             required
             autoComplete="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+1 (555) 000-0000"
+            onBlur={() => {
+              const normalized = normalizeEthiopianPhone(phone);
+              if (normalized) setPhone(normalized);
+            }}
+            placeholder="+251911000000"
+            helperText={
+              normalizeEthiopianPhone(phone)
+                ? `Normalized: ${normalizeEthiopianPhone(phone)}`
+                : "Ethiopian numbers (09XXXXXXXX / 07XXXXXXXX) normalize to +251."
+            }
             leftIcon={<Phone className="h-4 w-4" />}
             error={errors.phone}
           />

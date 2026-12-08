@@ -17,7 +17,11 @@ export type StaffDashboardKpiId =
   | "effective-policies"
   | "premiums-due"
   | "premiums-overdue"
-  | "open-claim-refs";
+  | "open-claim-refs"
+  | "claims-pending"
+  | "claims-approved"
+  | "claims-rejected"
+  | "open-accidents";
 
 export interface StaffDashboardKpis {
   customers: number;
@@ -28,6 +32,10 @@ export interface StaffDashboardKpis {
   premiumsDue: number;
   premiumsOverdue: number;
   openClaimRefs: number;
+  claimsPending: number;
+  claimsApproved: number;
+  claimsRejected: number;
+  openAccidents: number;
 }
 
 export interface StaffDashboardKpiCard {
@@ -39,7 +47,8 @@ export interface StaffDashboardKpiCard {
 
 export type StaffDashboardQueueKind =
   | "customer-verification"
-  | "premium-collection";
+  | "premium-collection"
+  | "assigned-claim";
 
 export interface StaffDashboardWorkQueueItem {
   id: string;
@@ -58,10 +67,19 @@ export interface StaffDashboardClaimReferenceItem {
   customerId: string;
 }
 
+export interface StaffDashboardAccidentItem {
+  id: string;
+  referenceNumber: string;
+  location: string;
+  date: string;
+  status: string;
+}
+
 export interface DeriveStaffDashboardOptions {
   today: string;
   activityFrom?: string;
   activityTo?: string;
+  assignedOfficerAccountId?: string;
 }
 
 export interface StaffDashboardModel {
@@ -69,6 +87,7 @@ export interface StaffDashboardModel {
   kpiCards: StaffDashboardKpiCard[];
   workQueues: StaffDashboardWorkQueueItem[];
   claimReferenceItems: StaffDashboardClaimReferenceItem[];
+  recentAccidents: StaffDashboardAccidentItem[];
   activity: ActivityEvent[];
 }
 
@@ -131,6 +150,30 @@ function buildKpiCards(kpis: StaffDashboardKpis): StaffDashboardKpiCard[] {
       label: "Premiums overdue",
       value: kpis.premiumsOverdue,
       tone: "error",
+    },
+    {
+      id: "claims-pending",
+      label: "Pending claims",
+      value: kpis.claimsPending,
+      tone: "warning",
+    },
+    {
+      id: "claims-approved",
+      label: "Approved claims",
+      value: kpis.claimsApproved,
+      tone: "success",
+    },
+    {
+      id: "claims-rejected",
+      label: "Rejected claims",
+      value: kpis.claimsRejected,
+      tone: "error",
+    },
+    {
+      id: "open-accidents",
+      label: "Open accidents",
+      value: kpis.openAccidents,
+      tone: "info",
     }
   );
 
@@ -147,11 +190,24 @@ function buildKpiCards(kpis: StaffDashboardKpis): StaffDashboardKpiCard[] {
 }
 
 /** Pure InsuranceOps-derived staff dashboard model. Snapshot KPIs ignore activity range. */
+const PENDING_CLAIM_STATUSES = new Set([
+  "Draft",
+  "Submitted",
+  "Under Review",
+  "Assigned",
+  "Assessment Pending",
+  "Investigation Pending",
+  "Additional Information Required",
+  "Settlement Pending",
+]);
+
+const APPROVED_CLAIM_STATUSES = new Set(["Approved", "Partially Approved"]);
+
 export function deriveStaffDashboard(
   state: InsuranceOpsState,
   options: DeriveStaffDashboardOptions
 ): StaffDashboardModel {
-  const { today, activityFrom, activityTo } = options;
+  const { today, activityFrom, activityTo, assignedOfficerAccountId } = options;
 
   const pendingCustomers = state.customers.filter(
     (customer) => customer.verificationStatus === "Pending review"
@@ -202,7 +258,37 @@ export function deriveStaffDashboard(
         claim.status !== "Settled" &&
         claim.status !== "Closed"
     ).length,
+    claimsPending: state.claims.filter((claim) =>
+      PENDING_CLAIM_STATUSES.has(claim.status)
+    ).length,
+    claimsApproved: state.claims.filter((claim) =>
+      APPROVED_CLAIM_STATUSES.has(claim.status)
+    ).length,
+    claimsRejected: state.claims.filter((claim) => claim.status === "Rejected")
+      .length,
+    openAccidents: state.accidents.filter(
+      (accident) => accident.status !== "Closed"
+    ).length,
   };
+
+  const assignedClaims: StaffDashboardWorkQueueItem[] = assignedOfficerAccountId
+    ? state.claims
+        .filter(
+          (claim) =>
+            claim.assignedOfficerAccountId === assignedOfficerAccountId &&
+            claim.status !== "Rejected" &&
+            claim.status !== "Settled" &&
+            claim.status !== "Closed"
+        )
+        .map((claim) => ({
+          id: `assigned-${claim.id}`,
+          kind: "assigned-claim" as const,
+          label: claim.referenceNumber,
+          href: `/claims/${claim.id}`,
+          status: claim.status,
+          detail: claim.description,
+        }))
+    : [];
 
   const workQueues: StaffDashboardWorkQueueItem[] = [
     ...pendingCustomers.map((customer) => ({
@@ -214,6 +300,7 @@ export function deriveStaffDashboard(
       detail: customer.id,
     })),
     ...collectionQueue,
+    ...assignedClaims,
   ];
 
   const claimReferenceItems: StaffDashboardClaimReferenceItem[] =
@@ -234,11 +321,23 @@ export function deriveStaffDashboard(
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  const recentAccidents: StaffDashboardAccidentItem[] = [...state.accidents]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 8)
+    .map((accident) => ({
+      id: accident.id,
+      referenceNumber: accident.referenceNumber,
+      location: accident.location || accident.city,
+      date: accident.accidentDate,
+      status: accident.status,
+    }));
+
   return {
     kpis,
     kpiCards: buildKpiCards(kpis),
     workQueues,
     claimReferenceItems,
+    recentAccidents,
     activity,
   };
 }

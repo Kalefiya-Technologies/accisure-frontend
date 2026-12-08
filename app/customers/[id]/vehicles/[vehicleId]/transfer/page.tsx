@@ -184,7 +184,7 @@ export function TransferVehicleContent() {
               </h2>
               <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Vehicle ID
                   </dt>
                   <dd className="mt-1 font-mono text-xs font-semibold text-midnight">
@@ -192,7 +192,7 @@ export function TransferVehicleContent() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Make / Model
                   </dt>
                   <dd className="mt-1 text-sm text-midnight">
@@ -200,7 +200,7 @@ export function TransferVehicleContent() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-semibold tracking-wide text-navy/60 uppercase">
+                  <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
                     Current owner
                   </dt>
                   <dd className="mt-1 text-sm text-midnight">

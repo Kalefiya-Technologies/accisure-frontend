@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { CustomerDetailShell } from "@/app/components/customers/CustomerDetailShell";
@@ -13,41 +14,52 @@ import {
 } from "@/app/components/ui";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
-import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
-
-type AccidentRef = InsuranceOpsState["accidentRefs"][number];
+import type { Accident } from "@/app/lib/insurance-ops-types";
 
 export function CustomerAccidentsContent() {
   const { id: customerId } = useParams<{ id: string }>();
   const { state } = useInsuranceOps();
 
-  const rows = state.accidentRefs
-    .filter((accident) => accident.customerId === customerId)
+  const rows = state.accidents
+    .filter(
+      (accident) =>
+        accident.reportingCustomerId === customerId ||
+        accident.involvedVehicles.some(
+          (vehicle) => vehicle.ownerCustomerId === customerId
+        )
+    )
     .slice()
-    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        b.accidentDate.localeCompare(a.accidentDate) ||
+        a.referenceNumber.localeCompare(b.referenceNumber)
+    );
 
-  const columns: DataTableColumn<AccidentRef>[] = [
+  const columns: DataTableColumn<Accident>[] = [
     {
       key: "id",
-      header: "Accident ID",
+      header: "Accident",
       render: (row) => (
-        <span className="font-mono text-xs font-semibold text-blue-700">
-          {row.id}
-        </span>
+        <Link
+          href={`/accidents/${row.id}`}
+          className="font-mono text-xs font-semibold text-primary hover:underline"
+        >
+          {row.referenceNumber}
+        </Link>
       ),
     },
     {
       key: "summary",
       header: "Summary",
       render: (row) => (
-        <span className="text-sm text-slate-900">{row.summary}</span>
+        <span className="text-sm text-slate-900">{row.description}</span>
       ),
     },
     {
       key: "date",
       header: "Date",
       render: (row) => (
-        <span className="text-sm">{formatDisplayDate(row.date)}</span>
+        <span className="text-sm">{formatDisplayDate(row.accidentDate)}</span>
       ),
     },
     {
@@ -68,8 +80,7 @@ export function CustomerAccidentsContent() {
             Accidents
           </h2>
           <p className="text-sm text-slate-600">
-            Related accident references for this customer. Full accident
-            management lives in later modules.
+            Accident records linked to this customer as reporter or vehicle owner.
           </p>
         </div>
 
@@ -77,7 +88,7 @@ export function CustomerAccidentsContent() {
           <EmptyState
             icon={<AlertTriangle className="h-6 w-6" />}
             title="No accidents recorded"
-            description="Accident references linked to this customer will appear here."
+            description="Accidents registered for this customer will appear here."
           />
         ) : (
           <DataTable
@@ -85,7 +96,7 @@ export function CustomerAccidentsContent() {
             columns={columns}
             keyExtractor={(row) => row.id}
             emptyTitle="No accidents recorded"
-            emptyDescription="Accident references linked to this customer will appear here."
+            emptyDescription="Accidents registered for this customer will appear here."
           />
         )}
       </section>

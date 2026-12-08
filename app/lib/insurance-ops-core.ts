@@ -1630,6 +1630,8 @@ export type AccidentCreateInput = {
   involvedVehicles: AccidentInvolvedVehicle[];
   policeReportRef?: string;
   anotherPartyInvolved: boolean;
+  latitude?: number;
+  longitude?: number;
 };
 
 export type AccidentUpdateInput = Partial<AccidentCreateInput>;
@@ -1742,6 +1744,8 @@ export function createAccident(
     })),
     policeReportRef: input.policeReportRef?.trim() || undefined,
     anotherPartyInvolved: input.anotherPartyInvolved,
+    latitude: input.latitude,
+    longitude: input.longitude,
     status: "Submitted",
     attachments: [],
     createdBy: actor.accountId,
@@ -1808,6 +1812,9 @@ export function updateAccident(
         : existing.policeReportRef,
     anotherPartyInvolved:
       updates.anotherPartyInvolved ?? existing.anotherPartyInvolved,
+    latitude: updates.latitude !== undefined ? updates.latitude : existing.latitude,
+    longitude:
+      updates.longitude !== undefined ? updates.longitude : existing.longitude,
   };
 
   const validationError = validateAccidentInput(state, merged);
@@ -2747,4 +2754,102 @@ export function recordClaimDecision(
     `Claim ${existing.referenceNumber} set to ${nextStatus}`,
     input.expectedUpdatedAt
   );
+}
+
+export function canAppealRejectedClaim(
+  state: InsuranceOpsState,
+  claim: Claim,
+  actor: OpsActor
+): boolean {
+  if (claim.status !== "Rejected") return false;
+  if ((claim.appealCount ?? 0) >= 1) return false;
+  const linkedCustomer = state.customers.find(
+    (customer) =>
+      customer.id === claim.customerId &&
+      customer.linkedAccountId === actor.accountId
+  );
+  if (linkedCustomer && actorHasPermission(actor, "claim:view")) return true;
+  return (
+    actorHasPermission(actor, "claim:review") ||
+    actorHasPermission(actor, "claim:approve")
+  );
+}
+
+/** Customers may appeal a rejected claim once; the claim returns to Under Review. */
+export function appealRejectedClaim(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  note: string
+): OpsMutation {
+  const existing = state.claims.find((claim) => claim.id === claimId);
+  if (!existing) return failed(state, "Claim not found");
+  if (existing.status !== "Rejected") {
+    return failed(state, "Only a rejected claim can be appealed.");
+  }
+  if ((existing.appealCount ?? 0) >= 1) {
+    return failed(state, "This claim has already been appealed once.");
+  }
+  if (!note.trim() || note.trim().length < 10) {
+    return failed(state, "Appeal reason must be at least 10 characters.");
+  }
+  if (!canAppealRejectedClaim(state, existing, actor)) {
+    return failed(state, "You are not permitted to appeal this claim.");
+  }
+
+  const mutation = appendClaimDecision(
+    state,
+    actor,
+    existing,
+    "Under Review",
+    {
+      action: "appeal_submitted",
+      fromStatus: existing.status,
+      toStatus: "Under Review",
+      note: note.trim(),
+    },
+    "appealed",
+    `Claim ${existing.referenceNumber} appealed`
+  );
+  if (!mutation.result.ok) return mutation;
+  return {
+    ...mutation,
+    state: {
+      ...mutation.state,
+      claims: mutation.state.claims.map((claim) =>
+        claim.id === existing.id ? { ...claim, appealCount: 1 } : claim
+      ),
+    },
+  };
+}
+
+export function accidentStatusOptionsFrom(
+  status: AccidentStatus
+): AccidentStatus[] {
+  return ACCIDENT_STATUS_TRANSITIONS[status] ?? [];
+}
+
+export function findReusedAccidentAttachments(
+  state: InsuranceOpsState,
+  accidentId: string,
+  fileName: string,
+  storageRef: string
+): { accidentId: string; referenceNumber: string; fileName: string }[] {
+  const name = fileName.trim().toLowerCase();
+  const ref = storageRef.trim();
+  if (!name && !ref) return [];
+  return state.accidents.flatMap((accident) => {
+    if (accident.id === accidentId) return [];
+    return accident.attachments
+      .filter(
+        (attachment) =>
+          (name && attachment.fileName.trim().toLowerCase() === name) ||
+          (ref && attachment.storageRef === ref)
+      )
+      .map((attachment) => ({
+        accidentId: accident.id,
+        referenceNumber: accident.referenceNumber,
+        fileName: attachment.fileName,
+      }));
+  });
 }

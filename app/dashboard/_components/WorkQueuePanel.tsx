@@ -6,6 +6,7 @@ import type { StaffDashboardWorkQueueItem } from "@/app/lib/dashboard-ops-core";
 const KIND_LABEL: Record<StaffDashboardWorkQueueItem["kind"], string> = {
   "customer-verification": "Customer verification",
   "premium-collection": "Premium collection",
+  "assigned-claim": "Assigned claim",
 };
 
 export interface WorkQueuePanelProps {
@@ -26,7 +27,7 @@ export function WorkQueuePanel({ items }: WorkQueuePanelProps) {
         <EmptyState
           icon={<ClipboardList className="h-5 w-5" />}
           title="No queued work"
-          description="Pending customer verifications and due or overdue premiums will appear here."
+          description="Pending verifications, collections, and claims assigned to you will appear here."
         />
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card">
@@ -37,7 +38,7 @@ export function WorkQueuePanel({ items }: WorkQueuePanelProps) {
                 className="group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-mist"
               >
                 <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-navy/55">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-navy/55">
                     {KIND_LABEL[item.kind]}
                   </p>
                   <p className="truncate text-sm font-semibold text-midnight group-hover:text-primary">

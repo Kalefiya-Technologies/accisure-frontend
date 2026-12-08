@@ -51,6 +51,12 @@ export function PublicHeader() {
 
         <div className="hidden items-center gap-3 lg:flex">
           <Link
+            href="/register"
+            className="text-sm font-semibold text-navy/75 transition hover:text-navy"
+          >
+            Register
+          </Link>
+          <Link
             href="/login"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
           >
@@ -95,7 +101,14 @@ export function PublicHeader() {
             })}
           </nav>
 
-          <div className="mt-4 border-t border-navy/8 pt-4">
+          <div className="mt-4 space-y-2 border-t border-navy/8 pt-4">
+            <Link
+              href="/register"
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex w-full items-center justify-center rounded-lg border border-navy/12 px-4 py-2.5 text-sm font-semibold text-navy"
+            >
+              Register
+            </Link>
             <Link
               href="/login"
               onClick={() => setMobileOpen(false)}

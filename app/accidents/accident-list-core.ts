@@ -1,18 +1,18 @@
 import type {
-  Accident,
   AccidentStatus,
   InsuranceOpsState,
 } from "@/app/lib/insurance-ops-types";
 import {
   accidentVisibleToInsurer,
   presentAccident,
+  type PresentedAccident,
 } from "@/app/lib/insurer-scope";
 import { customerDisplayName } from "@/app/vehicles/vehicle-list-core";
 
 export type AccidentListSortDirection = "asc" | "desc";
 
 export interface AccidentListRow {
-  accident: Accident;
+  accident: PresentedAccident;
   customerName: string;
   primaryPlate: string;
   vehicleCount: number;

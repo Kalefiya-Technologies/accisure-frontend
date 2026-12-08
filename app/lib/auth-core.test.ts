@@ -1,15 +1,36 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTotpUri,
   canAccessProtectedApp,
   customerRegistrationRole,
+  generateTotpCode,
+  generateTotpSecret,
+  homePathForRoles,
+  isStaffAccount,
   isValidEmail,
+  isValidEthiopianPhone,
+  normalizeAuthIdentifier,
+  normalizeEthiopianPhone,
   normalizePermission,
   resolveEffectivePermissions,
+  verifyTotpCode,
 } from "./auth-core";
 
 describe("customerRegistrationRole", () => {
   it("only assigns Vehicle Owner to public registrations", () => {
     expect(customerRegistrationRole()).toBe("Vehicle Owner");
+  });
+});
+
+describe("homePathForRoles", () => {
+  it("sends specialist staff to their working module", () => {
+    expect(homePathForRoles(["Traffic Police"])).toBe("/police");
+    expect(homePathForRoles(["Damage Assessor"])).toBe("/operations/assessments");
+    expect(homePathForRoles(["Fraud Investigator"])).toBe(
+      "/operations/investigations"
+    );
+    expect(homePathForRoles(["Garage Manager"])).toBe("/repairs");
+    expect(homePathForRoles(["System Administrator"])).toBe("/dashboard");
   });
 });
 
@@ -149,6 +170,44 @@ describe("resolveEffectivePermissions", () => {
     expect(admin).not.toContain("police:record-report");
     expect(admin).not.toContain("police:investigate");
   });
+
+  it("grants specialized permissions to the added spec roles", () => {
+    expect(
+      resolveEffectivePermissions({ role: "Underwriter", roles: ["Underwriter"] })
+    ).toEqual(
+      expect.arrayContaining(["policy:view", "policy:activate", "premium-rule:manage"])
+    );
+    expect(
+      resolveEffectivePermissions({
+        role: "Settlement Approver",
+        roles: ["Settlement Approver"],
+      })
+    ).toEqual(expect.arrayContaining(["claim:approve", "settlement:approve"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Recovery Officer",
+        roles: ["Recovery Officer"],
+      })
+    ).toEqual(expect.arrayContaining(["recovery:view", "recovery:manage"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Tender Officer",
+        roles: ["Tender Officer"],
+      })
+    ).toEqual(expect.arrayContaining(["tender:view", "tender:manage"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Customer Service",
+        roles: ["Customer Service"],
+      })
+    ).not.toContain("customer:edit");
+    expect(
+      resolveEffectivePermissions({ role: "Auditor", roles: ["Auditor"] })
+    ).toEqual(expect.arrayContaining(["audit:view", "report:view"]));
+    expect(
+      resolveEffectivePermissions({ role: "Management", roles: ["Management"] })
+    ).toEqual(expect.arrayContaining(["analytics:view", "report:view"]));
+  });
 });
 
 describe("isValidEmail", () => {
@@ -169,13 +228,23 @@ describe("canAccessProtectedApp", () => {
     expect(r.redirectTo).toBe("/login");
   });
 
-  it("sends unverified to verify-email", () => {
+  it("sends unverified to verify-otp", () => {
     const r = canAccessProtectedApp({
       status: "Pending",
       emailVerified: false,
     });
     expect(r.ok).toBe(false);
-    expect(r.redirectTo).toBe("/verify-email");
+    expect(r.redirectTo).toBe("/verify-otp");
+  });
+
+  it("allows phone-verified active accounts", () => {
+    expect(
+      canAccessProtectedApp({
+        status: "Active",
+        emailVerified: false,
+        phoneVerified: true,
+      }).ok
+    ).toBe(true);
   });
 
   it("sends pending verified to account-pending", () => {
@@ -191,5 +260,66 @@ describe("canAccessProtectedApp", () => {
     expect(
       canAccessProtectedApp({ status: "Active", emailVerified: true }).ok
     ).toBe(true);
+  });
+});
+
+describe("Ethiopian +251 phone normalization", () => {
+  it.each([
+    ["+251911223344", "+251911223344"],
+    ["+251 911 223 344", "+251911223344"],
+    ["0911223344", "+251911223344"],
+    ["0711-223-344", "+251711223344"],
+    ["251911223344", "+251911223344"],
+    ["00251711223344", "+251711223344"],
+    ["+2510911223344", "+251911223344"],
+    ["911223344", "+251911223344"],
+  ])("normalizes %s to %s", (input, expected) => {
+    expect(normalizeEthiopianPhone(input)).toBe(expected);
+    expect(isValidEthiopianPhone(input)).toBe(true);
+  });
+
+  it.each(["+1 555 0100", "0811223344", "12345", "abc", ""])(
+    "rejects invalid Ethiopian phone %s",
+    (input) => {
+      expect(normalizeEthiopianPhone(input)).toBeNull();
+      expect(isValidEthiopianPhone(input)).toBe(false);
+    }
+  );
+
+  it("identifies phone vs email auth identifiers", () => {
+    expect(normalizeAuthIdentifier("0911 223 344")).toEqual({
+      kind: "phone",
+      value: "+251911223344",
+    });
+    expect(normalizeAuthIdentifier(" Staff@AcciSure.com ")).toEqual({
+      kind: "email",
+      value: "staff@accisure.com",
+    });
+    expect(normalizeAuthIdentifier("not-an-id")).toBeNull();
+  });
+});
+
+describe("Staff TOTP helpers", () => {
+  it("distinguishes staff accounts from Vehicle Owner accounts", () => {
+    expect(
+      isStaffAccount({ role: "Vehicle Owner", roles: ["Vehicle Owner"] })
+    ).toBe(false);
+    expect(
+      isStaffAccount({ role: "Insurance Officer", roles: ["Insurance Officer"] })
+    ).toBe(true);
+  });
+
+  it("generates and verifies RFC 6238 TOTP codes and URIs", () => {
+    const secret = generateTotpSecret();
+    const now = 1_700_000_000_000;
+    const code = generateTotpCode(secret, now);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(verifyTotpCode(secret, code, now)).toBe(true);
+    expect(verifyTotpCode(secret, "000000", now)).toBe(
+      code === "000000"
+    );
+    expect(buildTotpUri(secret, "admin@accisure.com")).toContain(
+      `otpauth://totp/AcciSure%3Aadmin%40accisure.com?secret=${secret}`
+    );
   });
 });

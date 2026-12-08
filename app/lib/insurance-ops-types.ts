@@ -190,6 +190,8 @@ export interface Claim {
   assignedOfficerAccountId?: string;
   status: ClaimStatus;
   decisions: ClaimDecision[];
+  /** Customers may appeal a rejected claim once. */
+  appealCount?: number;
   createdBy: string;
   updatedBy: string;
   createdAt: string;

@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import type { OperationsSectionPayload } from "@/app/api/operations/route";
+import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { useNotifications } from "@/app/context/NotificationContext";
+import type {
+  OperationRecord,
+  OperationsSectionPayload,
+} from "@/app/api/operations/route";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -18,17 +23,72 @@ import {
   SearchInput,
   StatusBadge,
 } from "@/app/components/ui";
+import type { Permission } from "@/app/lib/auth-types";
+import { buildLiveOperationRecords } from "@/app/lib/operational-reports-core";
+import {
+  EMPTY_WORKFLOW,
+  readWorkflow,
+  subscribeWorkflow,
+} from "@/app/lib/staff-workflow-store";
+import { ReportsModule } from "@/app/operations/_components/ReportsModule";
+
+const CREATE_ACTIONS: Partial<
+  Record<string, { label: string; permission: Permission; href: string }>
+> = {
+  garages: {
+    label: "Register garage",
+    permission: "garage:view",
+    href: "/operations/garages/new",
+  },
+  recovery: {
+    label: "Open recovery case",
+    permission: "recovery:manage",
+    href: "/operations/recovery/new",
+  },
+  settlements: {
+    label: "Prepare settlement",
+    permission: "payment:process",
+    href: "/operations/settlements/new",
+  },
+  finance: {
+    label: "Prepare settlement",
+    permission: "payment:process",
+    href: "/operations/settlements/new",
+  },
+  "premium-rules": {
+    label: "Add premium rule",
+    permission: "premium-rule:manage",
+    href: "/operations/premium-rules/new",
+  },
+  assessments: {
+    label: "Record AI assessment",
+    permission: "assessment:review",
+    href: "/operations/assessments/new",
+  },
+  investigations: {
+    label: "Flag claim for review",
+    permission: "investigation:manage",
+    href: "/operations/investigations/new",
+  },
+};
 
 export function OperationsSectionClient({ section }: { section: string }) {
   const router = useRouter();
-  const { currentUser, effectivePermissions, isHydrated } = useAuth();
+  const { currentUser, effectivePermissions, hasPermission, isHydrated } =
+    useAuth();
+  const { state: opsState, isHydrated: opsHydrated } = useInsuranceOps();
+  const { notifications } = useNotifications();
+  const workflow = useSyncExternalStore(
+    subscribeWorkflow,
+    readWorkflow,
+    () => EMPTY_WORKFLOW
+  );
 
   const [data, setData] = useState<OperationsSectionPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
@@ -69,8 +129,15 @@ export function OperationsSectionClient({ section }: { section: string }) {
     return () => controller.abort();
   }, [section, currentUser, effectivePermissions, isHydrated, refreshTick, router]);
 
+  const liveRecords = useMemo(
+    () =>
+      buildLiveOperationRecords(section, opsState, workflow, notifications),
+    [section, opsState, workflow, notifications]
+  );
+
+  const records = liveRecords.length ? liveRecords : data?.records ?? [];
+
   const filtered = useMemo(() => {
-    const records = data?.records ?? [];
     const q = query.trim().toLowerCase();
     if (!q) return records;
     return records.filter(
@@ -80,73 +147,71 @@ export function OperationsSectionClient({ section }: { section: string }) {
         r.secondary.toLowerCase().includes(q) ||
         r.ownerOrActor.toLowerCase().includes(q)
     );
-  }, [data, query]);
+  }, [records, query]);
 
   const pageSize = 6;
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const createAction = CREATE_ACTIONS[section];
+  const canCreate =
+    createAction && hasPermission(createAction.permission);
 
-  const columns: DataTableColumn<OperationsSectionPayload["records"][number]>[] =
-    [
-      {
-        key: "id",
-        header: data?.columns.idLabel ?? "ID",
-        sortable: true,
-        sortValue: (r) => r.id,
-        render: (r) => (
-          <span className="font-mono text-xs font-bold text-primary">
-            {r.id}
-          </span>
-        ),
-      },
-      {
-        key: "primary",
-        header: data?.columns.primaryLabel ?? "Item",
-        sortable: true,
-        sortValue: (r) => r.primary,
-        render: (r) => (
-          <div>
-            <p className="font-semibold text-navy">{r.primary}</p>
-            <p className="text-xs text-navy/60">{r.secondary}</p>
-          </div>
-        ),
-      },
-      {
-        key: "actor",
-        header: data?.columns.actorLabel ?? "Assigned",
-        render: (r) => (
-          <span className="text-xs text-navy/80">{r.ownerOrActor}</span>
-        ),
-      },
-      {
-        key: "date",
-        header: data?.columns.dateLabel ?? "Date",
-        sortable: true,
-        sortValue: (r) => r.date,
-        render: (r) => (
-          <span className="font-mono text-xs text-navy/75">{r.date}</span>
-        ),
-      },
-      {
-        key: "metric",
-        header: data?.columns.metricLabel ?? "Value",
-        align: "right",
-        render: (r) => (
-          <span className="font-mono text-xs font-bold text-navy">
-            {r.metric}
-          </span>
-        ),
-      },
-      {
-        key: "status",
-        header: "Status",
-        render: (r) => <StatusBadge status={r.status} />,
-      },
-    ];
+  const columns: DataTableColumn<OperationRecord>[] = [
+    {
+      key: "id",
+      header: data?.columns.idLabel ?? "ID",
+      sortable: true,
+      sortValue: (r) => r.id,
+      render: (r) => (
+        <span className="font-mono text-xs font-bold text-primary">{r.id}</span>
+      ),
+    },
+    {
+      key: "primary",
+      header: data?.columns.primaryLabel ?? "Item",
+      sortable: true,
+      sortValue: (r) => r.primary,
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-navy">{r.primary}</p>
+          <p className="text-xs text-navy/60">{r.secondary}</p>
+        </div>
+      ),
+    },
+    {
+      key: "actor",
+      header: data?.columns.actorLabel ?? "Assigned",
+      render: (r) => (
+        <span className="text-xs text-navy/80">{r.ownerOrActor}</span>
+      ),
+    },
+    {
+      key: "date",
+      header: data?.columns.dateLabel ?? "Date",
+      sortable: true,
+      sortValue: (r) => r.date,
+      render: (r) => (
+        <span className="font-mono text-xs text-navy/75">{r.date}</span>
+      ),
+    },
+    {
+      key: "metric",
+      header: data?.columns.metricLabel ?? "Value",
+      align: "right",
+      render: (r) => (
+        <span className="font-mono text-xs font-bold text-navy">{r.metric}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (r) => <StatusBadge status={r.status} />,
+    },
+  ];
 
   return (
     <RoleGuard requiredPermission="dashboard:view">
       <AppShell breadcrumbs={[{ label: data?.breadcrumb ?? section }]}>
-        {loading && !data ? (
+        {(loading && !data) || !opsHydrated ? (
           <PageLoader label="Loading operational module..." />
         ) : error ? (
           <AlertBanner type="error" message={error} />
@@ -156,44 +221,81 @@ export function OperationsSectionClient({ section }: { section: string }) {
               title={data.title}
               description={data.description}
               actions={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setLoading(true);
-                    setRefreshTick((t) => t + 1);
-                  }}
-                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                >
-                  Refresh
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {canCreate ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => router.push(createAction.href)}
+                    >
+                      {createAction.label}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setLoading(true);
+                      setRefreshTick((t) => t + 1);
+                    }}
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  >
+                    Refresh
+                  </Button>
+                </div>
               }
             />
 
-            <div className="rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs">
-              <SearchInput
-                value={query}
-                onChange={(v) => {
-                  setQuery(v);
-                  setPage(1);
-                }}
-                placeholder="Filter operational records..."
-                className="max-w-md"
+            {section === "audit" ? (
+              <AlertBanner
+                type="info"
+                title="Immutable audit history"
+                message="Audit records cannot be edited or deleted. Integrity is the chronological activity log written with each operational change."
               />
-            </div>
+            ) : null}
+            {section === "investigations" ? (
+              <AlertBanner
+                type="info"
+                title="Flagged is not fraud"
+                message="A flagged claim is queued for investigation. Record notes and an outcome before treating it as confirmed risk."
+              />
+            ) : null}
 
-            <DataTable
-              data={paged}
-              columns={columns}
-              keyExtractor={(r) => r.id}
-            />
+            {section === "reports" || section === "analytics" ? (
+              <ReportsModule workflow={workflow} />
+            ) : (
+              <>
+                <div className="rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs">
+                  <SearchInput
+                    value={query}
+                    onChange={(v) => {
+                      setQuery(v);
+                      setPage(1);
+                    }}
+                    placeholder="Filter operational records..."
+                    className="max-w-md"
+                  />
+                </div>
 
-            <Pagination
-              currentPage={page}
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              onPageChange={setPage}
-            />
+                <DataTable
+                  data={paged}
+                  columns={columns}
+                  keyExtractor={(r) => r.id}
+                  onRowClick={(row) => {
+                    if (row.href) router.push(row.href);
+                  }}
+                  emptyTitle="No records yet"
+                  emptyDescription="Create a record in this module. Empty lists are expected until staff add data."
+                />
+
+                <Pagination
+                  currentPage={page}
+                  totalItems={filtered.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                />
+              </>
+            )}
           </div>
         ) : null}
       </AppShell>

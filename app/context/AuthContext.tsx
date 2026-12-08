@@ -3,13 +3,36 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import {
+  buildTotpUri,
   canAccessProtectedApp,
   customerRegistrationRole,
+  generateTotpSecret,
+  homePathForRoles,
+  isStaffAccount,
   isValidEmail,
+  LOCKOUT_DURATION_MINUTES,
+  LOCKOUT_DURATION_MS,
+  MAX_FAILED_AUTH_ATTEMPTS,
+  normalizeAuthIdentifier,
+  normalizeEthiopianPhone,
   normalizePermission,
+  OTP_EXPIRY_SECONDS,
+  OTP_MAX_RESENDS,
+  OTP_RESEND_COOLDOWN_SECONDS,
   resolveEffectivePermissions,
+  verifyTotpCode,
 } from "@/app/lib/auth-core";
-import type { AccountStatus, Permission, UserAccount, UserRole } from "@/app/lib/auth-types";
+import type {
+  AccountStatus,
+  AuthAccountState,
+  LoginAttemptState,
+  OtpChallenge,
+  OtpChallengeStatus,
+  OtpPurpose,
+  Permission,
+  UserAccount,
+  UserRole,
+} from "@/app/lib/auth-types";
 
 export {
   ALL_GRANULAR_PERMISSIONS,
@@ -17,7 +40,17 @@ export {
   resolveEffectivePermissions,
   ROLE_PERMISSIONS,
 } from "@/app/lib/auth-core";
-export type { AccountStatus, Permission, UserAccount, UserRole } from "@/app/lib/auth-types";
+export type {
+  AccountStatus,
+  AuthAccountState,
+  LoginAttemptState,
+  OtpChallenge,
+  OtpChallengeStatus,
+  OtpPurpose,
+  Permission,
+  UserAccount,
+  UserRole,
+} from "@/app/lib/auth-types";
 
 export interface RegistrationPayload {
   firstName: string;
@@ -34,12 +67,37 @@ export interface AdminCreateAccountPayload extends RegistrationPayload {
   customPermissions?: Permission[];
 }
 
+export interface OtpChallengeSummary {
+  identifier: string;
+  purpose: OtpPurpose;
+  status: OtpChallengeStatus;
+  expiresAt: string;
+  resendAvailableAt: string;
+  retryAfterSeconds?: number;
+  remainingResends: number;
+  code?: string;
+}
+
 export interface AuthActionResult {
   ok: boolean;
   error?: string;
   redirectTo?: string;
   info?: string;
   recoveryCode?: string;
+  accountState?: AuthAccountState;
+  lockDurationMinutes?: number;
+  lockedUntil?: string;
+  remainingLockSeconds?: number;
+  remainingAttempts?: number;
+  requiresTotp?: boolean;
+  otpChallenge?: OtpChallengeSummary;
+}
+
+export interface TotpSetupResult {
+  ok: boolean;
+  secret?: string;
+  otpAuthUri?: string;
+  error?: string;
 }
 
 interface AuthContextValue {
@@ -47,6 +105,9 @@ interface AuthContextValue {
   currentUser: UserAccount | null;
   effectivePermissions: Permission[];
   pendingEmail: string | null;
+  pendingIdentifier: string | null;
+  pendingAuthPurpose: OtpPurpose | null;
+  pendingTotpIdentifier: string | null;
   rememberedEmail: string | null;
   isHydrated: boolean;
   hasPermission: (permission: Permission) => boolean;
@@ -54,7 +115,31 @@ interface AuthContextValue {
     id: string;
     email: string;
   } | null;
-  login: (email: string, password: string, rememberMe?: boolean) => AuthActionResult;
+  login: (identifier: string, password: string, rememberMe?: boolean) => AuthActionResult;
+  requestOtp: (identifier: string, purpose?: OtpPurpose) => AuthActionResult;
+  verifyOtp: (
+    identifier: string,
+    code: string,
+    purpose?: OtpPurpose,
+    rememberMe?: boolean
+  ) => AuthActionResult;
+  resendOtp: (identifier: string, purpose?: OtpPurpose) => AuthActionResult;
+  verifyTotpLogin: (
+    identifier: string,
+    code: string,
+    rememberMe?: boolean
+  ) => AuthActionResult;
+  cancelTotpLogin: () => void;
+  beginTotpSetup: () => TotpSetupResult;
+  enableTotp: (secret: string, code: string) => AuthActionResult;
+  disableTotp: (currentPassword: string) => AuthActionResult;
+  getOtpChallenge: (
+    identifier: string,
+    purpose?: OtpPurpose
+  ) => OtpChallengeSummary | null;
+  getLockoutStatus: (
+    identifier: string
+  ) => { locked: boolean; lockedUntil: string | null; remainingSeconds: number };
   registerCustomer: (payload: RegistrationPayload) => AuthActionResult;
   createAccountByAdmin: (payload: AdminCreateAccountPayload) => AuthActionResult;
   updateAccountAccess: (
@@ -62,10 +147,10 @@ interface AuthContextValue {
     roles: UserRole[],
     customPermissions: Permission[]
   ) => AuthActionResult;
-  verifyEmail: (email: string, code: string) => AuthActionResult;
-  resendVerification: (email: string) => AuthActionResult;
-  requestPasswordReset: (email: string) => AuthActionResult;
-  resetPassword: (email: string, code: string, newPassword: string) => AuthActionResult;
+  verifyEmail: (identifier: string, code: string) => AuthActionResult;
+  resendVerification: (identifier: string) => AuthActionResult;
+  requestPasswordReset: (identifier: string) => AuthActionResult;
+  resetPassword: (identifier: string, code: string, newPassword: string) => AuthActionResult;
   changePassword: (currentPassword: string, newPassword: string) => AuthActionResult;
   updateAccountStatus: (accountId: string, status: AccountStatus) => AuthActionResult;
   logout: () => void;
@@ -75,9 +160,15 @@ interface AuthStoreState {
   accounts: UserAccount[];
   currentUserId: string | null;
   pendingEmail: string | null;
+  pendingIdentifier: string | null;
+  pendingAuthPurpose: OtpPurpose | null;
+  pendingTotpUserId: string | null;
+  pendingTotpIdentifier: string | null;
   rememberedEmail: string | null;
   verificationCodes: Record<string, string>;
   recoveryRequests: Record<string, string>;
+  otpChallenges: Record<string, OtpChallenge>;
+  loginAttempts: Record<string, LoginAttemptState>;
 }
 
 type AccountProfile = Pick<
@@ -99,66 +190,102 @@ function demoAccount(
     customPermissions: [],
     status,
     emailVerified: status !== "Pending",
+    phoneVerified: status !== "Pending",
     isSeed: true,
   };
 }
 
 const LEGACY_STAFF_DEMO = demoAccount({
   id: "USR-DEMO-STAFF", firstName: "Avery", lastName: "Shah",
-  email: "staff@accisure.com", phone: "+1 (555) 201-4408",
+  email: "staff@accisure.com", phone: "+251911201408",
   role: "Insurance Staff", createdAt: "2026-10-22",
 });
 
 const SEED_ACCOUNTS: UserAccount[] = [
   demoAccount({
     id: "USR-1001", firstName: "Maya", lastName: "Lin",
-    email: "owner@accisure.com", phone: "+1 (555) 201-4401",
+    email: "owner@accisure.com", phone: "+251911201401",
     role: "Vehicle Owner", createdAt: "2026-10-12",
   }),
   demoAccount({
     id: "USR-1002", firstName: "Elena", lastName: "Rostova",
-    email: "officer@accisure.com", phone: "+1 (555) 201-4402",
+    email: "officer@accisure.com", phone: "+251911201402",
     role: "Insurance Officer", createdAt: "2026-09-18",
   }),
   demoAccount({
     id: "USR-1003", firstName: "Marcus", lastName: "Vance",
-    email: "garage@accisure.com", phone: "+1 (555) 201-4403",
+    email: "garage@accisure.com", phone: "+251911201403",
     role: "Garage Manager", createdAt: "2026-09-25",
   }),
   demoAccount({
     id: "USR-1004", firstName: "David", lastName: "Kerr",
-    email: "admin@accisure.com", phone: "+1 (555) 201-4400",
+    email: "admin@accisure.com", phone: "+251911201400",
     role: "System Administrator", createdAt: "2026-08-01",
   }),
   demoAccount({
     id: "USR-1005", firstName: "Nadia", lastName: "Chen",
-    email: "assessor@accisure.com", phone: "+1 (555) 201-4405",
+    email: "assessor@accisure.com", phone: "+251911201405",
     role: "Damage Assessor", createdAt: "2026-10-03",
   }),
   demoAccount({
     id: "USR-1006", firstName: "Liam", lastName: "Grant",
-    email: "investigator@accisure.com", phone: "+1 (555) 201-4406",
+    email: "investigator@accisure.com", phone: "+251911201406",
     role: "Fraud Investigator", createdAt: "2026-10-15",
   }),
   demoAccount({
     id: "USR-1007", firstName: "Priya", lastName: "Nair",
-    email: "payments@accisure.com", phone: "+1 (555) 201-4407",
+    email: "payments@accisure.com", phone: "+251911201407",
     role: "Payment Administrator", createdAt: "2026-10-20",
   }),
   demoAccount({
     id: "USR-1008", firstName: "Devon", lastName: "Brooks",
-    email: "suspended@accisure.com", phone: "+1 (555) 201-4499",
+    email: "suspended@accisure.com", phone: "+251911201499",
     role: "Vehicle Owner", createdAt: "2026-11-04",
   }, "Suspended"),
   demoAccount({
     id: "USR-1009", firstName: "Sara", lastName: "Nolan",
-    email: "pending@accisure.com", phone: "+1 (555) 201-4455",
+    email: "pending@accisure.com", phone: "+251911201455",
     role: "Vehicle Owner", createdAt: "2026-11-28",
   }, "Pending"),
   demoAccount({
     id: "USR-1011", firstName: "Abel", lastName: "Tesfaye",
     email: "police@accisure.com", phone: "+1 (555) 201-4410",
     role: "Traffic Police", createdAt: "2026-10-08",
+  }),
+  demoAccount({
+    id: "USR-1012", firstName: "Hanna", lastName: "Bekele",
+    email: "underwriter@accisure.com", phone: "+1 (555) 201-4411",
+    role: "Underwriter", createdAt: "2026-10-09",
+  }),
+  demoAccount({
+    id: "USR-1013", firstName: "Dawit", lastName: "Mekonnen",
+    email: "settlement@accisure.com", phone: "+1 (555) 201-4412",
+    role: "Settlement Approver", createdAt: "2026-10-10",
+  }),
+  demoAccount({
+    id: "USR-1014", firstName: "Selam", lastName: "Tadesse",
+    email: "recovery@accisure.com", phone: "+1 (555) 201-4413",
+    role: "Recovery Officer", createdAt: "2026-10-11",
+  }),
+  demoAccount({
+    id: "USR-1015", firstName: "Yonas", lastName: "Girum",
+    email: "tender@accisure.com", phone: "+1 (555) 201-4414",
+    role: "Tender Officer", createdAt: "2026-10-12",
+  }),
+  demoAccount({
+    id: "USR-1016", firstName: "Meron", lastName: "Alemu",
+    email: "support@accisure.com", phone: "+1 (555) 201-4415",
+    role: "Customer Service", createdAt: "2026-10-13",
+  }),
+  demoAccount({
+    id: "USR-1017", firstName: "Solomon", lastName: "Hailu",
+    email: "auditor@accisure.com", phone: "+1 (555) 201-4416",
+    role: "Auditor", createdAt: "2026-10-14",
+  }),
+  demoAccount({
+    id: "USR-1018", firstName: "Rahel", lastName: "Kebede",
+    email: "management@accisure.com", phone: "+1 (555) 201-4417",
+    role: "Management", createdAt: "2026-10-15",
   }),
   LEGACY_STAFF_DEMO,
 ];
@@ -167,9 +294,15 @@ const INITIAL_STORE: AuthStoreState = {
   accounts: SEED_ACCOUNTS,
   currentUserId: null,
   pendingEmail: null,
+  pendingIdentifier: null,
+  pendingAuthPurpose: null,
+  pendingTotpUserId: null,
+  pendingTotpIdentifier: null,
   rememberedEmail: null,
   verificationCodes: {},
   recoveryRequests: {},
+  otpChallenges: {},
+  loginAttempts: {},
 };
 
 const listeners = new Set<() => void>();
@@ -178,8 +311,36 @@ let cached: { raw: string; state: AuthStoreState } | undefined;
 const emailKey = (email: string) => email.trim().toLowerCase();
 const emptySubscription = () => () => {};
 const initialSnapshot = () => INITIAL_STORE;
-const findAccount = (state: AuthStoreState, key: string) =>
-  state.accounts.find(({ email }) => emailKey(email) === key);
+
+function resolveIdentifierString(raw: string): string {
+  const normalized = normalizeAuthIdentifier(raw);
+  if (normalized) return normalized.value;
+  return emailKey(raw);
+}
+
+function findAccount(state: AuthStoreState, identifier: string): UserAccount | undefined {
+  const normalized = normalizeAuthIdentifier(identifier);
+  if (normalized?.kind === "phone") {
+    return state.accounts.find((account) => {
+      const accountPhone = normalizeEthiopianPhone(account.phone);
+      return accountPhone === normalized.value || account.phone.trim() === normalized.value;
+    });
+  }
+  const key = normalized?.value ?? emailKey(identifier);
+  return state.accounts.find(({ email }) => emailKey(email) === key);
+}
+
+function attemptKeyFor(account: UserAccount | undefined, identifier: string): string {
+  return account ? account.id : resolveIdentifierString(identifier);
+}
+
+function challengeKeyFor(
+  purpose: OtpPurpose,
+  account: UserAccount | undefined,
+  identifier: string
+): string {
+  return `${purpose}:${account ? account.id : resolveIdentifierString(identifier)}`;
+}
 
 function restoreAccounts(saved: UserAccount[]): UserAccount[] {
   const accounts = saved.map((account) => {
@@ -198,7 +359,10 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
           id === seed.id || emailKey(email) === emailKey(seed.email)
       )
     ) {
-      accounts.push({ ...seed });
+      accounts.push({
+        ...seed,
+        customPermissions: seed.customPermissions ?? [],
+      });
     }
   }
   if (!accounts.some(({ id, email }) =>
@@ -221,9 +385,15 @@ function readStore(): AuthStoreState {
       accounts: Array.isArray(saved.accounts) ? restoreAccounts(saved.accounts) : SEED_ACCOUNTS,
       currentUserId: saved.currentUserId ?? null,
       pendingEmail: saved.pendingEmail ?? null,
+      pendingIdentifier: saved.pendingIdentifier ?? saved.pendingEmail ?? null,
+      pendingAuthPurpose: saved.pendingAuthPurpose ?? null,
+      pendingTotpUserId: saved.pendingTotpUserId ?? null,
+      pendingTotpIdentifier: saved.pendingTotpIdentifier ?? null,
       rememberedEmail: saved.rememberedEmail ?? null,
       verificationCodes: saved.verificationCodes ?? {},
       recoveryRequests: saved.recoveryRequests ?? {},
+      otpChallenges: saved.otpChallenges ?? {},
+      loginAttempts: saved.loginAttempts ?? {},
     };
     cached = { raw, state };
     return state;
@@ -282,13 +452,14 @@ function nextAccountId(accounts: UserAccount[]): string {
 
 function accountProfile(state: AuthStoreState, payload: RegistrationPayload) {
   // Select profile fields explicitly; never copy authorization or policy fields.
+  const normalizedPhone = normalizeEthiopianPhone(payload.phone) ?? payload.phone.trim();
   return {
     id: nextAccountId(state.accounts),
     firstName: payload.firstName.trim(),
     middleName: payload.middleName?.trim() || undefined,
     lastName: payload.lastName.trim(),
     email: emailKey(payload.email),
-    phone: payload.phone.trim(),
+    phone: normalizedPhone,
     password: payload.password,
     createdAt: new Date().toISOString().slice(0, 10),
   };
@@ -296,6 +467,484 @@ function accountProfile(state: AuthStoreState, payload: RegistrationPayload) {
 
 const failure = (error: string): AuthActionResult => ({ ok: false, error });
 const generateCode = () => String(Math.floor(100000 + Math.random() * 900000));
+
+function readLockout(
+  state: AuthStoreState,
+  attemptKey: string,
+  now: number
+): { locked: boolean; lockedUntil: string | null; remainingSeconds: number } {
+  const entry = state.loginAttempts[attemptKey];
+  if (!entry?.lockedUntil) {
+    return { locked: false, lockedUntil: null, remainingSeconds: 0 };
+  }
+  const untilMs = Date.parse(entry.lockedUntil);
+  if (Number.isNaN(untilMs) || now >= untilMs) {
+    return { locked: false, lockedUntil: null, remainingSeconds: 0 };
+  }
+  return {
+    locked: true,
+    lockedUntil: entry.lockedUntil,
+    remainingSeconds: Math.max(1, Math.ceil((untilMs - now) / 1000)),
+  };
+}
+
+function lockedResult(
+  lockedUntil: string,
+  remainingSeconds: number
+): AuthActionResult {
+  const remainingMinutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+  return {
+    ok: false,
+    accountState: "Locked",
+    lockDurationMinutes: LOCKOUT_DURATION_MINUTES,
+    lockedUntil,
+    remainingLockSeconds: remainingSeconds,
+    remainingAttempts: 0,
+    error: `Account locked for ${LOCKOUT_DURATION_MINUTES} minutes after ${MAX_FAILED_AUTH_ATTEMPTS} unsuccessful attempts. Try again in ${remainingMinutes} minute${remainingMinutes === 1 ? "" : "s"}.`,
+  };
+}
+
+function recordFailedAuthAttempt(
+  state: AuthStoreState,
+  attemptKey: string,
+  now: number,
+  baseError: string
+): { nextAttempts: Record<string, LoginAttemptState>; result: AuthActionResult } {
+  const existing = state.loginAttempts[attemptKey];
+  const wasExpiredLock =
+    existing?.lockedUntil != null && now >= Date.parse(existing.lockedUntil);
+  const currentCount = wasExpiredLock ? 0 : (existing?.count ?? 0);
+  const nextCount = currentCount + 1;
+
+  if (nextCount >= MAX_FAILED_AUTH_ATTEMPTS) {
+    const lockedUntil = new Date(now + LOCKOUT_DURATION_MS).toISOString();
+    const nextAttempts = {
+      ...state.loginAttempts,
+      [attemptKey]: { count: nextCount, lockedUntil },
+    };
+    return {
+      nextAttempts,
+      result: lockedResult(lockedUntil, LOCKOUT_DURATION_MINUTES * 60),
+    };
+  }
+
+  const remainingAttempts = MAX_FAILED_AUTH_ATTEMPTS - nextCount;
+  const nextAttempts = {
+    ...state.loginAttempts,
+    [attemptKey]: { count: nextCount, lockedUntil: null },
+  };
+  return {
+    nextAttempts,
+    result: {
+      ok: false,
+      remainingAttempts,
+      error: `${baseError} (${remainingAttempts} attempt${remainingAttempts === 1 ? "" : "s"} remaining before ${LOCKOUT_DURATION_MINUTES}-minute lockout.)`,
+    },
+  };
+}
+
+function clearAttemptsMap(
+  attempts: Record<string, LoginAttemptState>,
+  attemptKey: string
+): Record<string, LoginAttemptState> {
+  if (!(attemptKey in attempts)) return attempts;
+  const next = { ...attempts };
+  delete next[attemptKey];
+  return next;
+}
+
+function toChallengeSummary(
+  challenge: OtpChallenge,
+  status: OtpChallengeStatus,
+  now: number,
+  includeCode = false
+): OtpChallengeSummary {
+  const resendMs = Date.parse(challenge.resendAvailableAt);
+  const retryAfterSeconds =
+    !Number.isNaN(resendMs) && now < resendMs
+      ? Math.max(1, Math.ceil((resendMs - now) / 1000))
+      : 0;
+  return {
+    identifier: challenge.identifier,
+    purpose: challenge.purpose,
+    status,
+    expiresAt: challenge.expiresAt,
+    resendAvailableAt: challenge.resendAvailableAt,
+    retryAfterSeconds: retryAfterSeconds > 0 ? retryAfterSeconds : undefined,
+    remainingResends: Math.max(0, challenge.maxResends - challenge.resendCount),
+    ...(includeCode ? { code: challenge.code } : {}),
+  };
+}
+
+function createChallengeRecord(
+  identifier: string,
+  purpose: OtpPurpose,
+  now: number,
+  resendCount = 0
+): OtpChallenge {
+  const isRateLimitedWindow = resendCount >= OTP_MAX_RESENDS;
+  const cooldownMs = isRateLimitedWindow
+    ? LOCKOUT_DURATION_MS
+    : OTP_RESEND_COOLDOWN_SECONDS * 1000;
+  return {
+    code: generateCode(),
+    identifier,
+    purpose,
+    expiresAt: new Date(now + OTP_EXPIRY_SECONDS * 1000).toISOString(),
+    resendAvailableAt: new Date(now + cooldownMs).toISOString(),
+    resendCount,
+    maxResends: OTP_MAX_RESENDS,
+    attempts: 0,
+    maxAttempts: MAX_FAILED_AUTH_ATTEMPTS,
+  };
+}
+
+function issueOtpInternal(
+  state: AuthStoreState,
+  identifier: string,
+  purpose: OtpPurpose,
+  now: number,
+  options: { bypassCooldown?: boolean } = {}
+): AuthActionResult {
+  const resolved = resolveIdentifierString(identifier);
+  if (!resolved) {
+    return failure("Enter a valid +251 phone number or email address.");
+  }
+
+  const account = findAccount(state, identifier);
+  const aKey = attemptKeyFor(account, identifier);
+  const lock = readLockout(state, aKey, now);
+  if (lock.locked && lock.lockedUntil) {
+    return lockedResult(lock.lockedUntil, lock.remainingSeconds);
+  }
+
+  if (!account) {
+    return failure(
+      purpose === "recovery"
+        ? "No registered account was found with that phone number or email address."
+        : "No registered account matches that phone number or email address."
+    );
+  }
+
+  if (account.status === "Suspended") {
+    return {
+      ok: false,
+      accountState: "Suspended",
+      error:
+        purpose === "recovery"
+          ? "Suspended accounts cannot initiate self-service password recovery."
+          : "This account has been suspended and cannot receive OTP authentication.",
+    };
+  }
+
+  const cKey = challengeKeyFor(purpose, account, identifier);
+  const existing = state.otpChallenges[cKey];
+  let nextResendCount = 0;
+
+  if (existing && !options.bypassCooldown) {
+    const resendMs = Date.parse(existing.resendAvailableAt);
+    if (!Number.isNaN(resendMs) && now < resendMs) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((resendMs - now) / 1000));
+      const limitHit = existing.resendCount >= existing.maxResends;
+      return {
+        ok: false,
+        error: limitHit
+          ? `Maximum OTP resend limit reached. Try again in ${Math.ceil(retryAfterSeconds / 60)} minute(s).`
+          : `Please wait ${retryAfterSeconds} second(s) before requesting another OTP.`,
+        otpChallenge: toChallengeSummary(existing, "rate-limited", now),
+      };
+    }
+    nextResendCount =
+      existing.resendCount >= existing.maxResends ? 0 : existing.resendCount + 1;
+  }
+
+  const challenge = createChallengeRecord(resolved, purpose, now, nextResendCount);
+  const nextVerificationCodes =
+    purpose === "verification"
+      ? { ...state.verificationCodes, [emailKey(account.email)]: challenge.code }
+      : state.verificationCodes;
+  const nextRecoveryRequests =
+    purpose === "recovery"
+      ? { ...state.recoveryRequests, [emailKey(account.email)]: challenge.code }
+      : state.recoveryRequests;
+
+  writeStore({
+    ...state,
+    pendingEmail: account.email,
+    pendingIdentifier: resolved,
+    pendingAuthPurpose: purpose,
+    verificationCodes: nextVerificationCodes,
+    recoveryRequests: nextRecoveryRequests,
+    otpChallenges: { ...state.otpChallenges, [cKey]: challenge },
+  });
+
+  const summary = toChallengeSummary(challenge, "sent", now, true);
+  return {
+    ok: true,
+    recoveryCode: challenge.code,
+    otpChallenge: summary,
+    info:
+      purpose === "recovery"
+        ? `Recovery OTP sent to ${resolved}. Code expires in ${Math.round(OTP_EXPIRY_SECONDS / 60)} minutes.`
+        : `A 6-digit OTP has been sent to ${resolved}. Code expires in ${Math.round(OTP_EXPIRY_SECONDS / 60)} minutes.`,
+  };
+}
+
+function finalizeAuthenticatedSession(
+  state: AuthStoreState,
+  account: UserAccount,
+  rememberMe: boolean,
+  attemptKey: string
+): AuthActionResult {
+  const access = canAccessProtectedApp(account);
+  if (account.status === "Suspended") {
+    writeStore({
+      ...state,
+      currentUserId: null,
+      pendingEmail: null,
+      pendingIdentifier: null,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
+      loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+    });
+    return {
+      ok: false,
+      accountState: "Suspended",
+      error: `${access.error} Contact a System Administrator.`,
+    };
+  }
+
+  if (!access.ok) {
+    if (access.redirectTo === "/verify-otp") {
+      const now = Date.now();
+      const targetIdentifier =
+        normalizeEthiopianPhone(account.phone) ?? account.email;
+      const cKey = challengeKeyFor("verification", account, targetIdentifier);
+      const existing = state.otpChallenges[cKey];
+      const hasFresh =
+        existing && !Number.isNaN(Date.parse(existing.expiresAt)) && now < Date.parse(existing.expiresAt);
+      const challenge = hasFresh
+        ? existing
+        : createChallengeRecord(targetIdentifier, "verification", now, 0);
+
+      writeStore({
+        ...state,
+        currentUserId: null,
+        pendingEmail: account.email,
+        pendingIdentifier: targetIdentifier,
+        pendingAuthPurpose: "verification",
+        pendingTotpUserId: null,
+        pendingTotpIdentifier: null,
+        verificationCodes: {
+          ...state.verificationCodes,
+          [emailKey(account.email)]: challenge.code,
+        },
+        otpChallenges: { ...state.otpChallenges, [cKey]: challenge },
+        loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+      });
+
+      return {
+        ok: false,
+        accountState: "Pending",
+        error: "Your account requires OTP verification before sign-in can complete.",
+        redirectTo: access.redirectTo,
+        otpChallenge: toChallengeSummary(challenge, "sent", now, true),
+      };
+    }
+
+    writeStore({
+      ...state,
+      currentUserId: null,
+      pendingEmail: account.email,
+      pendingIdentifier: normalizeEthiopianPhone(account.phone) ?? account.email,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
+      loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+    });
+    return {
+      ok: false,
+      accountState: "Pending",
+      error: "Your account is pending administrator activation before sign-in can complete.",
+      redirectTo: access.redirectTo,
+    };
+  }
+
+  // Could requirement: Staff two-factor authentication using TOTP.
+  if (account.totpEnabled && account.totpSecret && isStaffAccount(account)) {
+    const labelIdentifier = normalizeEthiopianPhone(account.phone) ?? account.email;
+    writeStore({
+      ...state,
+      currentUserId: null,
+      pendingEmail: null,
+      pendingIdentifier: null,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: account.id,
+      pendingTotpIdentifier: labelIdentifier,
+      loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+    });
+    return {
+      ok: false,
+      requiresTotp: true,
+      info: "Enter the 6-digit TOTP code from your authenticator app to complete staff sign-in.",
+    };
+  }
+
+  writeStore({
+    ...state,
+    currentUserId: account.id,
+    pendingEmail: null,
+    pendingIdentifier: null,
+    pendingAuthPurpose: null,
+    pendingTotpUserId: null,
+    pendingTotpIdentifier: null,
+    rememberedEmail: rememberMe ? account.email : null,
+    loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+  });
+  const roles = account.roles?.length ? account.roles : [account.role];
+  return { ok: true, redirectTo: homePathForRoles(roles) };
+}
+
+function verifyOtpInternal(
+  state: AuthStoreState,
+  identifier: string,
+  code: string,
+  purpose: OtpPurpose,
+  rememberMe: boolean,
+  now: number
+): AuthActionResult {
+  const account = findAccount(state, identifier);
+  const aKey = attemptKeyFor(account, identifier);
+
+  const lock = readLockout(state, aKey, now);
+  if (lock.locked && lock.lockedUntil) {
+    return lockedResult(lock.lockedUntil, lock.remainingSeconds);
+  }
+
+  if (!account) {
+    return failure("No registered account matches that phone number or email address.");
+  }
+
+  const cKey = challengeKeyFor(purpose, account, identifier);
+  const challenge = state.otpChallenges[cKey];
+  const resolved = challenge?.identifier ?? resolveIdentifierString(identifier);
+  const legacyEmailKey = emailKey(account.email);
+  const legacyCode =
+    purpose === "verification"
+      ? state.verificationCodes[legacyEmailKey]
+      : purpose === "recovery"
+        ? state.recoveryRequests[legacyEmailKey]
+        : undefined;
+
+  if (!challenge && !legacyCode) {
+    return {
+      ok: false,
+      error: "No active OTP code was found. Please request a new OTP.",
+      otpChallenge: {
+        identifier: resolved,
+        purpose,
+        status: "expired",
+        expiresAt: new Date(now).toISOString(),
+        resendAvailableAt: new Date(now).toISOString(),
+        remainingResends: OTP_MAX_RESENDS,
+      },
+    };
+  }
+
+  if (challenge && now > Date.parse(challenge.expiresAt)) {
+    return {
+      ok: false,
+      error: "This OTP has expired. Request a new code to continue.",
+      otpChallenge: toChallengeSummary(challenge, "expired", now),
+    };
+  }
+
+  const expectedCode = challenge?.code ?? legacyCode;
+  if (code.trim() !== expectedCode) {
+    const { nextAttempts, result } = recordFailedAuthAttempt(
+      state,
+      aKey,
+      now,
+      "Invalid OTP code."
+    );
+    const updatedChallenges = challenge
+      ? {
+          ...state.otpChallenges,
+          [cKey]: { ...challenge, attempts: challenge.attempts + 1 },
+        }
+      : state.otpChallenges;
+    writeStore({
+      ...state,
+      otpChallenges: updatedChallenges,
+      loginAttempts: nextAttempts,
+    });
+    return {
+      ...result,
+      otpChallenge: challenge
+        ? toChallengeSummary(
+            { ...challenge, attempts: challenge.attempts + 1 },
+            "invalid",
+            now
+          )
+        : undefined,
+    };
+  }
+
+  const nextChallenges = { ...state.otpChallenges };
+  delete nextChallenges[cKey];
+  const nextAttempts = clearAttemptsMap(state.loginAttempts, aKey);
+
+  if (purpose === "login") {
+    const refreshedState: AuthStoreState = {
+      ...state,
+      otpChallenges: nextChallenges,
+      loginAttempts: nextAttempts,
+    };
+    return finalizeAuthenticatedSession(refreshedState, account, rememberMe, aKey);
+  }
+
+  const nextVerificationCodes = { ...state.verificationCodes };
+  if (purpose === "verification") {
+    delete nextVerificationCodes[legacyEmailKey];
+  }
+
+  const updatedAccount: UserAccount =
+    purpose === "verification"
+      ? {
+          ...account,
+          emailVerified: true,
+          phoneVerified: true,
+          status: account.status === "Suspended" ? "Suspended" : "Active",
+        }
+      : account;
+
+  writeStore({
+    ...state,
+    accounts: replaceAccount(state, updatedAccount),
+    pendingEmail:
+      state.pendingEmail && emailKey(state.pendingEmail) === legacyEmailKey
+        ? null
+        : state.pendingEmail,
+    pendingIdentifier: null,
+    pendingAuthPurpose: null,
+    verificationCodes: nextVerificationCodes,
+    otpChallenges: nextChallenges,
+    loginAttempts: nextAttempts,
+  });
+
+  return {
+    ok: true,
+    accountState: updatedAccount.status,
+    otpChallenge: challenge
+      ? toChallengeSummary(challenge, "verified", now)
+      : undefined,
+    info:
+      updatedAccount.status === "Suspended"
+        ? "OTP verified successfully. Your account remains suspended."
+        : "OTP verified successfully. Your account is now active.",
+  };
+}
 
 // Actions read the latest store at call time, before React necessarily rerenders.
 const actions = {
@@ -305,23 +954,95 @@ const actions = {
     return { id: account.id, email: account.email };
   },
 
-  login(email, password, rememberMe = false) {
+  login(identifier, password, rememberMe = false) {
     const state = readStore();
-    const account = findAccount(state, emailKey(email));
+    const now = Date.now();
+    const account = findAccount(state, identifier);
+    const aKey = attemptKeyFor(account, identifier);
+
+    const lock = readLockout(state, aKey, now);
+    if (lock.locked && lock.lockedUntil) {
+      return lockedResult(lock.lockedUntil, lock.remainingSeconds);
+    }
+
     if (!account || account.password !== password) {
-      return failure("Invalid email address or password. Please check and retry.");
+      const { nextAttempts, result } = recordFailedAuthAttempt(
+        state,
+        aKey,
+        now,
+        "Invalid phone number, email, or password."
+      );
+      writeStore({
+        ...state,
+        currentUserId: null,
+        pendingTotpUserId: null,
+        pendingTotpIdentifier: null,
+        loginAttempts: nextAttempts,
+      });
+      return result;
+    }
+
+    return finalizeAuthenticatedSession(state, account, rememberMe, aKey);
+  },
+
+  requestOtp(identifier, purpose = "login") {
+    return issueOtpInternal(readStore(), identifier, purpose, Date.now());
+  },
+
+  resendOtp(identifier, purpose = "verification") {
+    return issueOtpInternal(readStore(), identifier, purpose, Date.now());
+  },
+
+  verifyOtp(identifier, code, purpose = "verification", rememberMe = false) {
+    return verifyOtpInternal(readStore(), identifier, code, purpose, rememberMe, Date.now());
+  },
+
+  verifyTotpLogin(identifier, code, rememberMe = false) {
+    const state = readStore();
+    const now = Date.now();
+    const account =
+      (state.pendingTotpUserId
+        ? state.accounts.find(({ id }) => id === state.pendingTotpUserId)
+        : undefined) ?? findAccount(state, identifier);
+
+    if (!account || !account.totpEnabled || !account.totpSecret) {
+      return failure("No pending staff two-factor challenge found. Sign in again.");
+    }
+
+    const aKey = attemptKeyFor(account, identifier);
+    const lock = readLockout(state, aKey, now);
+    if (lock.locked && lock.lockedUntil) {
+      return lockedResult(lock.lockedUntil, lock.remainingSeconds);
+    }
+
+    if (!verifyTotpCode(account.totpSecret, code, now)) {
+      const { nextAttempts, result } = recordFailedAuthAttempt(
+        state,
+        aKey,
+        now,
+        "Invalid authenticator (TOTP) code."
+      );
+      writeStore({
+        ...state,
+        pendingTotpUserId: result.accountState === "Locked" ? null : account.id,
+        loginAttempts: nextAttempts,
+      });
+      return result;
     }
 
     const access = canAccessProtectedApp(account);
-    if (account.status === "Suspended") {
-      writeStore({ ...state, currentUserId: null, pendingEmail: null });
-      return failure(`${access.error} Contact a System Administrator.`);
-    }
     if (!access.ok) {
-      writeStore({ ...state, currentUserId: null, pendingEmail: account.email });
+      writeStore({
+        ...state,
+        currentUserId: null,
+        pendingTotpUserId: null,
+        pendingTotpIdentifier: null,
+        loginAttempts: clearAttemptsMap(state.loginAttempts, aKey),
+      });
       return {
         ok: false,
-        error: "Your account is pending verification before sign-in can complete.",
+        accountState: account.status,
+        error: access.error ?? "Your account is not permitted to sign in.",
         redirectTo: access.redirectTo,
       };
     }
@@ -330,9 +1051,97 @@ const actions = {
       ...state,
       currentUserId: account.id,
       pendingEmail: null,
+      pendingIdentifier: null,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
       rememberedEmail: rememberMe ? account.email : null,
+      loginAttempts: clearAttemptsMap(state.loginAttempts, aKey),
     });
-    return { ok: true, redirectTo: "/dashboard" };
+    const roles = account.roles?.length ? account.roles : [account.role];
+    return { ok: true, redirectTo: homePathForRoles(roles) };
+  },
+
+  cancelTotpLogin() {
+    const state = readStore();
+    writeStore({
+      ...state,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
+    });
+  },
+
+  beginTotpSetup() {
+    const state = readStore();
+    const account = activeUser(state);
+    if (!account) {
+      return { ok: false, error: "You must be signed in to configure two-factor authentication." };
+    }
+    if (!isStaffAccount(account)) {
+      return { ok: false, error: "TOTP two-factor authentication is reserved for staff accounts." };
+    }
+    const secret = generateTotpSecret();
+    return {
+      ok: true,
+      secret,
+      otpAuthUri: buildTotpUri(secret, account.email),
+    };
+  },
+
+  enableTotp(secret, code) {
+    const state = readStore();
+    const account = activeUser(state);
+    if (!account) return failure("You must be signed in to enable TOTP.");
+    if (!isStaffAccount(account)) {
+      return failure("TOTP two-factor authentication is reserved for staff accounts.");
+    }
+    if (!verifyTotpCode(secret, code, Date.now())) {
+      return failure("Invalid 6-digit TOTP verification code. Check your authenticator clock and retry.");
+    }
+    writeStore({
+      ...state,
+      accounts: replaceAccount(state, {
+        ...account,
+        totpEnabled: true,
+        totpSecret: secret,
+      }),
+    });
+    return { ok: true, info: "Staff two-factor authentication (TOTP) is now enabled." };
+  },
+
+  disableTotp(currentPassword) {
+    const state = readStore();
+    const account = activeUser(state);
+    if (!account) return failure("You must be signed in to disable TOTP.");
+    if (account.password !== currentPassword) {
+      return failure("Current password is incorrect.");
+    }
+    const nextAccount = { ...account };
+    delete nextAccount.totpEnabled;
+    delete nextAccount.totpSecret;
+    writeStore({
+      ...state,
+      accounts: replaceAccount(state, nextAccount),
+    });
+    return { ok: true, info: "Staff two-factor authentication (TOTP) has been disabled." };
+  },
+
+  getOtpChallenge(identifier, purpose = "verification") {
+    const state = readStore();
+    const now = Date.now();
+    const account = findAccount(state, identifier);
+    const cKey = challengeKeyFor(purpose, account, identifier);
+    const challenge = state.otpChallenges[cKey];
+    if (!challenge) return null;
+    const expired = now > Date.parse(challenge.expiresAt);
+    return toChallengeSummary(challenge, expired ? "expired" : "sent", now);
+  },
+
+  getLockoutStatus(identifier) {
+    const state = readStore();
+    const account = findAccount(state, identifier);
+    const aKey = attemptKeyFor(account, identifier);
+    return readLockout(state, aKey, Date.now());
   },
 
   registerCustomer(payload) {
@@ -341,6 +1150,16 @@ const actions = {
     if (!isValidEmail(key)) return failure("Enter a valid email address.");
     if (findAccount(state, key)) {
       return failure("An account with this email address already exists. Sign in or recover your password instead.");
+    }
+
+    const normalizedPhone = normalizeEthiopianPhone(payload.phone);
+    if (normalizedPhone) {
+      const duplicatePhone = state.accounts.some(
+        (existing) => normalizeEthiopianPhone(existing.phone) === normalizedPhone
+      );
+      if (duplicatePhone) {
+        return failure("An account with this +251 phone number already exists. Sign in or recover your password instead.");
+      }
     }
 
     const role = customerRegistrationRole();
@@ -352,17 +1171,27 @@ const actions = {
       status: "Pending",
       emailVerified: false,
     };
-    const code = generateCode();
+
+    const now = Date.now();
+    const targetIdentifier = normalizedPhone ?? key;
+    const challenge = createChallengeRecord(targetIdentifier, "verification", now, 0);
+    const cKey = challengeKeyFor("verification", account, targetIdentifier);
+
     writeStore({
       ...state,
       accounts: [account, ...state.accounts],
       pendingEmail: key,
-      verificationCodes: { ...state.verificationCodes, [key]: code },
+      pendingIdentifier: targetIdentifier,
+      pendingAuthPurpose: "verification",
+      verificationCodes: { ...state.verificationCodes, [key]: challenge.code },
+      otpChallenges: { ...state.otpChallenges, [cKey]: challenge },
     });
     return {
       ok: true,
-      redirectTo: `/verify-email?email=${encodeURIComponent(key)}&code=${code}`,
-      info: "Registration submitted. Confirm your email address to activate your account.",
+      accountState: "Pending",
+      otpChallenge: toChallengeSummary(challenge, "sent", now, true),
+      redirectTo: `/verify-otp?identifier=${encodeURIComponent(targetIdentifier)}&purpose=verification&code=${challenge.code}`,
+      info: "Registration submitted. Enter the 6-digit OTP to verify and activate your account.",
     };
   },
 
@@ -383,6 +1212,7 @@ const actions = {
       customPermissions: [...(payload.customPermissions ?? [])],
       status: "Active",
       emailVerified: true,
+      phoneVerified: true,
     };
     writeStore({ ...state, accounts: [account, ...state.accounts] });
     return { ok: true, info: `Account provisioned for ${account.email} (${roles.join(", ")}).` };
@@ -420,88 +1250,118 @@ const actions = {
     return { ok: true, info: `Updated roles and permissions for ${accountId}.` };
   },
 
-  verifyEmail(email, code) {
+  verifyEmail(identifier, code) {
+    return verifyOtpInternal(readStore(), identifier, code, "verification", false, Date.now());
+  },
+
+  resendVerification(identifier) {
+    return issueOtpInternal(readStore(), identifier, "verification", Date.now());
+  },
+
+  requestPasswordReset(identifier) {
+    return issueOtpInternal(readStore(), identifier, "recovery", Date.now());
+  },
+
+  resetPassword(identifier, code, newPassword) {
     const state = readStore();
-    const key = emailKey(email);
-    const account = findAccount(state, key);
-    if (!account) return failure("No registered account matches that email address.");
-    const codes = { ...state.verificationCodes };
-    if (!codes[key] || code.trim() !== codes[key]) {
-      return failure("Invalid or expired verification code. Request a fresh verification code and try again.");
+    const now = Date.now();
+    const account = findAccount(state, identifier);
+    if (!account) {
+      return failure("No account found for that phone number or email address.");
     }
-    delete codes[key];
 
-    writeStore({
-      ...state,
-      accounts: replaceAccount(state, {
-        ...account,
-        emailVerified: true,
-        status: account.status === "Suspended" ? "Suspended" : "Active",
-      }),
-      pendingEmail: state.pendingEmail && emailKey(state.pendingEmail) === key ? null : state.pendingEmail,
-      verificationCodes: codes,
-    });
-    return {
-      ok: true,
-      info: account.status === "Suspended"
-        ? "Email verified successfully. Your account remains suspended."
-        : "Email verified successfully. Your account is now active.",
-    };
-  },
+    const aKey = attemptKeyFor(account, identifier);
+    const lock = readLockout(state, aKey, now);
+    if (lock.locked && lock.lockedUntil) {
+      return lockedResult(lock.lockedUntil, lock.remainingSeconds);
+    }
 
-  resendVerification(email) {
-    const state = readStore();
-    const key = emailKey(email);
-    const account = findAccount(state, key);
-    if (!account) return failure("No account found for that email address.");
-
-    const code = generateCode();
-    writeStore({
-      ...state,
-      pendingEmail: account.email,
-      verificationCodes: { ...state.verificationCodes, [key]: code },
-    });
-    return { ok: true, recoveryCode: code, info: `A fresh verification code has been sent to ${account.email}.` };
-  },
-
-  requestPasswordReset(email) {
-    const state = readStore();
-    const key = emailKey(email);
-    const account = findAccount(state, key);
-    if (!account) return failure("No registered account was found with that email address.");
     if (account.status === "Suspended") {
-      return failure("Suspended accounts cannot initiate self-service password recovery.");
+      return {
+        ok: false,
+        accountState: "Suspended",
+        error: "Suspended accounts cannot use self-service password recovery.",
+      };
     }
 
-    const code = generateCode();
-    writeStore({
-      ...state,
-      pendingEmail: account.email,
-      recoveryRequests: { ...state.recoveryRequests, [key]: code },
-    });
-    return { ok: true, recoveryCode: code, info: `Recovery instructions have been sent to ${account.email}.` };
-  },
+    const cKey = challengeKeyFor("recovery", account, identifier);
+    const challenge = state.otpChallenges[cKey];
+    const key = emailKey(account.email);
+    const legacyCode = state.recoveryRequests[key];
 
-  resetPassword(email, code, newPassword) {
-    const state = readStore();
-    const key = emailKey(email);
-    const account = findAccount(state, key);
-    if (!account) return failure("No account found for that email address.");
-    if (account.status === "Suspended") {
-      return failure("Suspended accounts cannot use self-service password recovery.");
+    if (!challenge && !legacyCode) {
+      return {
+        ok: false,
+        error: "No active recovery OTP was found. Please request a new recovery code.",
+        otpChallenge: {
+          identifier: resolveIdentifierString(identifier),
+          purpose: "recovery",
+          status: "expired",
+          expiresAt: new Date(now).toISOString(),
+          resendAvailableAt: new Date(now).toISOString(),
+          remainingResends: OTP_MAX_RESENDS,
+        },
+      };
     }
+
+    if (challenge && now > Date.parse(challenge.expiresAt)) {
+      return {
+        ok: false,
+        error: "Recovery OTP has expired. Please request a new recovery code.",
+        otpChallenge: toChallengeSummary(challenge, "expired", now),
+      };
+    }
+
+    const expectedCode = challenge?.code ?? legacyCode;
+    if (code.trim() !== expectedCode) {
+      const { nextAttempts, result } = recordFailedAuthAttempt(
+        state,
+        aKey,
+        now,
+        "Invalid recovery OTP code."
+      );
+      const updatedChallenges = challenge
+        ? {
+            ...state.otpChallenges,
+            [cKey]: { ...challenge, attempts: challenge.attempts + 1 },
+          }
+        : state.otpChallenges;
+      writeStore({
+        ...state,
+        otpChallenges: updatedChallenges,
+        loginAttempts: nextAttempts,
+      });
+      return {
+        ...result,
+        otpChallenge: challenge
+          ? toChallengeSummary(
+              { ...challenge, attempts: challenge.attempts + 1 },
+              "invalid",
+              now
+            )
+          : undefined,
+      };
+    }
+
     const requests = { ...state.recoveryRequests };
-    if (!requests[key] || code.trim() !== requests[key]) {
-      return failure("Invalid or expired recovery code. Please request a new password recovery email.");
-    }
     delete requests[key];
+    const nextChallenges = { ...state.otpChallenges };
+    delete nextChallenges[cKey];
 
     writeStore({
       ...state,
       accounts: replaceAccount(state, { ...account, password: newPassword }),
       recoveryRequests: requests,
+      otpChallenges: nextChallenges,
+      loginAttempts: clearAttemptsMap(state.loginAttempts, aKey),
     });
-    return { ok: true, info: "Password updated successfully. You can now sign in with your new password." };
+    return {
+      ok: true,
+      otpChallenge: challenge
+        ? toChallengeSummary(challenge, "verified", now)
+        : undefined,
+      info: "Password updated successfully. You can now sign in with your new password.",
+    };
   },
 
   changePassword(currentPassword, newPassword) {
@@ -532,10 +1392,16 @@ const actions = {
   },
 
   logout() {
-    writeStore({ ...readStore(), currentUserId: null });
+    writeStore({
+      ...readStore(),
+      currentUserId: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
+    });
   },
 } satisfies Omit<AuthContextValue,
   "accounts" | "currentUser" | "effectivePermissions" | "pendingEmail" |
+  "pendingIdentifier" | "pendingAuthPurpose" | "pendingTotpIdentifier" |
   "rememberedEmail" | "isHydrated" | "hasPermission"
 >;
 
@@ -545,7 +1411,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(subscribe, readStore, initialSnapshot);
   const isHydrated = useSyncExternalStore(emptySubscription, () => true, () => false);
   const value = useMemo<AuthContextValue>(() => {
-    const { accounts, pendingEmail, rememberedEmail } = state;
+    const {
+      accounts,
+      pendingEmail,
+      pendingIdentifier,
+      pendingAuthPurpose,
+      pendingTotpIdentifier,
+      rememberedEmail,
+    } = state;
     const currentUser = activeUser(state);
     const effectivePermissions = currentUser ? resolveEffectivePermissions(currentUser) : [];
     return {
@@ -554,6 +1427,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       currentUser,
       effectivePermissions,
       pendingEmail,
+      pendingIdentifier,
+      pendingAuthPurpose,
+      pendingTotpIdentifier,
       rememberedEmail,
       isHydrated,
       hasPermission: (permission) => effectivePermissions.includes(normalizePermission(permission)),

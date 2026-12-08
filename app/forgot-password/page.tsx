@@ -1,45 +1,90 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, KeyRound, Mail } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
+import { ArrowRight, Clock, KeyRound, Phone, RefreshCw } from "lucide-react";
+import { useAuth, type OtpChallengeSummary } from "@/app/context/AuthContext";
+import {
+  normalizeAuthIdentifier,
+  normalizeEthiopianPhone,
+} from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
+  StatusBadge,
   TextInput,
   useToast,
 } from "@/app/components/ui";
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function secondsUntil(iso?: string, nowMs = 0): number {
+  if (!iso || nowMs <= 0) return 0;
+  const target = Date.parse(iso);
+  if (Number.isNaN(target)) return 0;
+  return Math.max(0, Math.ceil((target - nowMs) / 1000));
+}
 
 export default function ForgotPasswordPage() {
   const { requestPasswordReset } = useAuth();
   const { showToast } = useToast();
 
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(null);
   const [recoveryInfo, setRecoveryInfo] = useState<{
     message: string;
     code: string;
-    email: string;
+    identifier: string;
   } | null>(null);
+  const [nowMs, setNowMs] = useState(0);
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (!challenge) return;
+    const immediate = window.setTimeout(() => setNowMs(Date.now()), 0);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
+  }, [challenge]);
+
+  const normalizedPhone = normalizeEthiopianPhone(identifier);
+  const expiresRemaining = secondsUntil(challenge?.expiresAt, nowMs);
+  const resendRemaining = secondsUntil(challenge?.resendAvailableAt, nowMs);
+
+  function handleNormalizeBlur() {
+    if (normalizedPhone && identifier.trim() !== normalizedPhone) {
+      setIdentifier(normalizedPhone);
+    }
+  }
+
+  function submitRecovery() {
     setError(null);
-    setRecoveryInfo(null);
 
-    const trimmed = email.trim();
-    if (!trimmed) {
-      setError("Email address is required.");
+    const parsed = normalizeAuthIdentifier(identifier);
+    if (!identifier.trim()) {
+      setError("Phone number (+251) or email address is required.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setError("Please enter a valid email address.");
+    if (!parsed) {
+      setError("Enter a valid +251 phone number (e.g. +251911000000) or email address.");
       return;
     }
 
-    const result = requestPasswordReset(trimmed);
+    setIdentifier(parsed.value);
+    setNowMs(Date.now());
+    const result = requestPasswordReset(parsed.value);
+    if (result.otpChallenge) {
+      setChallenge(result.otpChallenge);
+    }
+
     if (!result.ok) {
       setError(result.error ?? "Unable to initiate password recovery.");
       return;
@@ -47,37 +92,63 @@ export default function ForgotPasswordPage() {
 
     setRecoveryInfo({
       message:
-        result.info ?? "Recovery instructions sent. Proceed to reset password.",
+        result.info ?? "Recovery OTP sent. Proceed to reset password.",
       code: result.recoveryCode ?? "",
-      email: trimmed,
+      identifier: parsed.value,
     });
     showToast({
       type: "info",
-      title: "Recovery code sent",
-      message: "Use the code to reset your password.",
+      title: "Recovery OTP sent",
+      message: "Use the 6-digit OTP to reset your password.",
     });
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    submitRecovery();
   }
 
   return (
     <AuthPageShell maxWidth="sm">
-      <div className="flex items-center gap-3">
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <KeyRound className="h-5 w-5" />
-        </span>
-        <div>
-          <h1 className="font-display text-3xl tracking-tight text-navy">
-            Forgot password
-          </h1>
-          <p className="text-sm text-navy/65">
-            Enter your registered email and we&apos;ll send a recovery code.
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <KeyRound className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="font-display text-3xl tracking-tight text-navy">
+              Forgot password
+            </h1>
+            <p className="text-sm text-navy/65">
+              Enter your +251 phone number or email to receive a recovery OTP.
+            </p>
+          </div>
         </div>
+        {challenge && (
+          <StatusBadge
+            status={
+              challenge.status === "rate-limited"
+                ? "Rate Limited"
+                : nowMs > 0 && expiresRemaining === 0
+                  ? "Expired"
+                  : "Challenge Sent"
+            }
+            tone={
+              challenge.status === "rate-limited"
+                ? "warning"
+                : nowMs > 0 && expiresRemaining === 0
+                  ? "neutral"
+                  : "info"
+            }
+            showDot
+          />
+        )}
       </div>
 
       {error && (
         <div className="mt-5">
           <AlertBanner
-            type="error"
+            type={challenge?.status === "rate-limited" ? "warning" : "error"}
             message={error}
             onDismiss={() => setError(null)}
           />
@@ -88,21 +159,31 @@ export default function ForgotPasswordPage() {
         <div className="mt-5 space-y-3">
           <AlertBanner
             type="success"
-            title="Recovery code sent"
-            message={`A recovery code has been sent to ${recoveryInfo.email}. Continue below to reset your password.`}
+            title="Recovery challenge active"
+            message={recoveryInfo.message}
           />
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/6 p-4">
             <div className="text-xs">
-              <p className="font-semibold text-navy">
-                Ready to update your password
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-navy">
+                  Ready to update your password
+                </p>
+                {challenge && (
+                  <span className="inline-flex items-center gap-1 font-mono font-semibold text-navy">
+                    <Clock className="h-3.5 w-3.5 text-primary" />
+                    {expiresRemaining > 0
+                      ? `Expires in ${formatCountdown(expiresRemaining)}`
+                      : "Expired"}
+                  </span>
+                )}
+              </div>
               <p className="mt-0.5 text-navy/65">
-                Continue to the reset form with your recovery code.
+                Target: <strong>{recoveryInfo.identifier}</strong>
               </p>
             </div>
             <Link
-              href={`/reset-password?email=${encodeURIComponent(
-                recoveryInfo.email
+              href={`/reset-password?identifier=${encodeURIComponent(
+                recoveryInfo.identifier
               )}&code=${encodeURIComponent(recoveryInfo.code)}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-card transition hover:bg-primary/90"
             >
@@ -115,24 +196,46 @@ export default function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
         <TextInput
-          label="Registered email address"
-          type="email"
+          label="Phone Number (+251) or Email"
+          type="text"
           required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="owner@accisure.com"
-          leftIcon={<Mail className="h-4 w-4" />}
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          onBlur={handleNormalizeBlur}
+          placeholder="+251911000000 or owner@accisure.com"
+          leftIcon={<Phone className="h-4 w-4" />}
+          helperText={
+            normalizedPhone
+              ? `Normalized Ethiopian phone: ${normalizedPhone}`
+              : "Ethiopian mobile numbers are normalized to +251."
+          }
         />
 
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          fullWidth
-          rightIcon={<ArrowRight className="h-4 w-4" />}
-        >
-          Send recovery code
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {recoveryInfo && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={resendRemaining > 0}
+              onClick={submitRecovery}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              {resendRemaining > 0
+                ? `Resend (${resendRemaining}s)`
+                : "Resend OTP"}
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            className="flex-1"
+            rightIcon={<ArrowRight className="h-4 w-4" />}
+          >
+            Send recovery OTP
+          </Button>
+        </div>
       </form>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-navy/10 pt-4 text-xs text-navy/65">
@@ -143,7 +246,7 @@ export default function ForgotPasswordPage() {
           href="/reset-password"
           className="font-semibold text-navy hover:text-primary"
         >
-          Already have a code? Reset password
+          Already have an OTP? Reset password
         </Link>
       </div>
     </AuthPageShell>

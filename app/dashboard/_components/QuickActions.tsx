@@ -2,10 +2,16 @@ import type { ComponentType } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   CarFront,
+  CheckCheck,
   DollarSign,
+  FilePlus2,
+  Gavel,
+  Scale,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import type { Permission } from "@/app/lib/auth-types";
@@ -20,6 +26,14 @@ export interface DashboardQuickAction {
 }
 
 export const STAFF_CRM_QUICK_ACTIONS: DashboardQuickAction[] = [
+  {
+    id: "register-accident",
+    label: "Register accident",
+    description: "Create an accident record on behalf of a customer",
+    href: "/accidents/new",
+    requiredPermission: "accident:create",
+    icon: FilePlus2,
+  },
   {
     id: "customers",
     label: "Customers",
@@ -59,6 +73,46 @@ export const STAFF_CRM_QUICK_ACTIONS: DashboardQuickAction[] = [
     href: "/police",
     requiredPermission: "police:view",
     icon: ShieldAlert,
+  },
+  {
+    id: "tenders",
+    label: "Salvage tenders",
+    description: "Publish total-loss salvage lots and review bids",
+    href: "/tenders",
+    requiredPermission: "tender:view",
+    icon: Gavel,
+  },
+  {
+    id: "recovery",
+    label: "Subrogation & recovery",
+    description: "Track third-party recovery demands and counterparties",
+    href: "/operations/recovery",
+    requiredPermission: "recovery:view",
+    icon: Scale,
+  },
+  {
+    id: "settlements",
+    label: "Settlement approvals",
+    description: "Review and approve checker settlement queues",
+    href: "/operations/settlements",
+    requiredPermission: "settlement:approve",
+    icon: CheckCheck,
+  },
+  {
+    id: "premium-rules",
+    label: "Premium rules",
+    description: "Configure underwriting rate tables and deductibles",
+    href: "/operations/premium-rules",
+    requiredPermission: "premium-rule:manage",
+    icon: SlidersHorizontal,
+  },
+  {
+    id: "analytics",
+    label: "Management analytics",
+    description: "Inspect executive loss-ratio and SLA metrics",
+    href: "/operations/analytics",
+    requiredPermission: "analytics:view",
+    icon: BarChart3,
   },
 ];
 

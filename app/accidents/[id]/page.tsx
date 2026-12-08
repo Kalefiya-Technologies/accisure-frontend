@@ -305,7 +305,7 @@ function AccidentDetailContent() {
               ))}
             </section>
           ) : null}
-          {hasPermission("authority:refer") ? (
+          {hasPermission("police:refer") ? (
             <section className={`${panel} grid gap-3 p-5 md:grid-cols-2`}>
               <h2 className="md:col-span-2 text-sm font-semibold text-midnight">
                 Authority referral

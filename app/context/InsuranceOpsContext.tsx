@@ -16,6 +16,7 @@ import {
   addAccidentAttachment,
   addClaimAttachment,
   addCustomerDocument,
+  appealRejectedClaim,
   assignClaimOfficer,
   cancelPolicy,
   cancelPremium,
@@ -379,6 +380,7 @@ const mutationReducers = {
   assignClaimOfficer,
   recordClaimReview,
   recordClaimDecision,
+  appealRejectedClaim,
 };
 
 type DropState<Arguments extends readonly unknown[]> =

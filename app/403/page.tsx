@@ -30,7 +30,10 @@ export default function AccessDeniedPage() {
             <>
               {" "}
               Your current session role is{" "}
-              <strong className="text-navy">{currentUser.role}</strong>.
+              <strong className="text-navy">
+                {currentUser.roles?.length ? currentUser.roles.join(" · ") : currentUser.role}
+              </strong>
+              .
             </>
           )}
         </p>

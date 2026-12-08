@@ -1,0 +1,175 @@
+"use client";
+
+import {
+  EMPTY_WORKFLOW,
+  createAiAssessment,
+  createFraudCase,
+  createGarage,
+  createPremiumRule,
+  createRecoveryCase,
+  createRepairJob,
+  createSettlement,
+  normalizeWorkflow,
+  recordEvidenceReview as recordEvidenceReviewCore,
+  recordRecoveryPayment,
+  setAiAssessorDecision,
+  setFraudOutcome,
+  setGarageStatus,
+  setRecoveryStatus,
+  setSettlementStatus,
+  updateRepairJob,
+  type GarageStatus,
+  type RecoveryStatus,
+  type RepairStatus,
+  type SettlementStatus,
+  type StaffWorkflowState,
+} from "./staff-workflow-core";
+
+export { EMPTY_WORKFLOW };
+
+const KEY = "accisure.staffWorkflow.v1";
+const listeners = new Set<() => void>();
+let cached = "";
+let state = EMPTY_WORKFLOW;
+
+function read(): StaffWorkflowState {
+  if (typeof window === "undefined") return EMPTY_WORKFLOW;
+  const raw = window.localStorage.getItem(KEY);
+  if (!raw) return EMPTY_WORKFLOW;
+  if (raw === cached) return state;
+  try {
+    state = normalizeWorkflow(JSON.parse(raw));
+    cached = raw;
+    return state;
+  } catch {
+    return EMPTY_WORKFLOW;
+  }
+}
+
+function write(next: StaffWorkflowState) {
+  if (typeof window === "undefined") return;
+  cached = JSON.stringify(next);
+  state = next;
+  window.localStorage.setItem(KEY, cached);
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeWorkflow(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function readWorkflow() {
+  return read();
+}
+
+function apply(
+  result: { ok: boolean; state: StaffWorkflowState; id?: string; error?: string }
+) {
+  if (result.ok) write(result.state);
+  return result;
+}
+
+export function saveGarage(
+  actorId: string,
+  input: Parameters<typeof createGarage>[2]
+) {
+  return apply(createGarage(read(), actorId, input));
+}
+
+export function changeGarageStatus(garageId: string, status: GarageStatus) {
+  return apply(setGarageStatus(read(), garageId, status));
+}
+
+export function saveRepairJob(
+  actorId: string,
+  input: Parameters<typeof createRepairJob>[2]
+) {
+  return apply(createRepairJob(read(), actorId, input));
+}
+
+export function changeRepairJob(
+  repairId: string,
+  updates: Parameters<typeof updateRepairJob>[2]
+) {
+  return apply(updateRepairJob(read(), repairId, updates));
+}
+
+export function saveSettlement(
+  actorId: string,
+  input: Parameters<typeof createSettlement>[2]
+) {
+  return apply(createSettlement(read(), actorId, input));
+}
+
+export function changeSettlementStatus(
+  settlementId: string,
+  status: SettlementStatus,
+  actorId: string
+) {
+  return apply(setSettlementStatus(read(), settlementId, status, actorId));
+}
+
+export function saveRecoveryCase(
+  actorId: string,
+  input: Parameters<typeof createRecoveryCase>[2]
+) {
+  return apply(createRecoveryCase(read(), actorId, input));
+}
+
+export function addRecoveryPayment(recoveryId: string, amount: number) {
+  return apply(recordRecoveryPayment(read(), recoveryId, amount));
+}
+
+export function changeRecoveryStatus(
+  recoveryId: string,
+  status: RecoveryStatus
+) {
+  return apply(setRecoveryStatus(read(), recoveryId, status));
+}
+
+export function savePremiumRule(
+  actorId: string,
+  input: Parameters<typeof createPremiumRule>[2]
+) {
+  return apply(createPremiumRule(read(), actorId, input));
+}
+
+export function saveFraudCase(
+  actorId: string,
+  input: Parameters<typeof createFraudCase>[2]
+) {
+  return apply(createFraudCase(read(), actorId, input));
+}
+
+export function changeFraudOutcome(
+  caseId: string,
+  outcome: Parameters<typeof setFraudOutcome>[2],
+  notes?: string
+) {
+  return apply(setFraudOutcome(read(), caseId, outcome, notes));
+}
+
+export function saveAiAssessment(
+  actorId: string,
+  input: Parameters<typeof createAiAssessment>[2]
+) {
+  return apply(createAiAssessment(read(), actorId, input));
+}
+
+export function changeAiAssessorDecision(
+  assessmentId: string,
+  decision: Parameters<typeof setAiAssessorDecision>[2],
+  notes: string
+) {
+  return apply(setAiAssessorDecision(read(), assessmentId, decision, notes));
+}
+
+export function recordEvidenceReview(
+  actorId: string,
+  input: Parameters<typeof recordEvidenceReviewCore>[2]
+) {
+  return apply(recordEvidenceReviewCore(read(), actorId, input));
+}
+
+export type { RepairStatus, StaffWorkflowState };

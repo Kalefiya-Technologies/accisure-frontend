@@ -3,13 +3,48 @@ export type UserRole =
   | "System Administrator"
   | "Insurance Officer"
   | "Insurance Staff"
+  | "Underwriter"
   | "Damage Assessor"
   | "Fraud Investigator"
+  | "Settlement Approver"
   | "Garage Manager"
   | "Payment Administrator"
+  | "Recovery Officer"
+  | "Tender Officer"
+  | "Customer Service"
+  | "Auditor"
+  | "Management"
   | "Traffic Police";
 
 export type AccountStatus = "Active" | "Pending" | "Suspended";
+
+export type AuthAccountState = AccountStatus | "Locked";
+
+export type OtpPurpose = "verification" | "login" | "recovery";
+
+export type OtpChallengeStatus =
+  | "sent"
+  | "verified"
+  | "invalid"
+  | "expired"
+  | "rate-limited";
+
+export interface OtpChallenge {
+  code: string;
+  identifier: string;
+  purpose: OtpPurpose;
+  expiresAt: string;
+  resendAvailableAt: string;
+  resendCount: number;
+  maxResends: number;
+  attempts: number;
+  maxAttempts: number;
+}
+
+export interface LoginAttemptState {
+  count: number;
+  lockedUntil: string | null;
+}
 
 export type Permission =
   | "dashboard:view"
@@ -32,6 +67,7 @@ export type Permission =
   | "premium:record-payment"
   | "premium:waive"
   | "premium:cancel"
+  | "premium-rule:manage"
   | "accident:view"
   | "accident:create"
   | "accident:edit"
@@ -52,6 +88,12 @@ export type Permission =
   | "quotation:manage"
   | "payment:view"
   | "payment:process"
+  | "settlement:approve"
+  | "recovery:view"
+  | "recovery:manage"
+  | "tender:view"
+  | "tender:manage"
+  | "analytics:view"
   | "notification:view"
   | "report:view"
   | "user:manage"
@@ -86,6 +128,9 @@ export interface UserAccount {
   insurerId?: string;
   status: AccountStatus;
   emailVerified: boolean;
+  phoneVerified?: boolean;
+  totpEnabled?: boolean;
+  totpSecret?: string;
   createdAt: string;
   isSeed?: boolean;
 }

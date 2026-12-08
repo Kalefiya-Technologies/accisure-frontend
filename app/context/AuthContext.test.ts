@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./AuthContext";
 import type { AdminCreateAccountPayload } from "./AuthContext";
+import { generateTotpCode } from "@/app/lib/auth-core";
 import type { UserAccount } from "@/app/lib/auth-types";
 
 const storageKey = "accisure_auth_store_v2";
@@ -50,7 +51,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("AuthProvider store actions", () => {
   it("finds only Vehicle Owner accounts by normalized email and returns a safe projection", () => {
@@ -172,7 +176,7 @@ describe("AuthProvider store actions", () => {
     const email = staffPayload.email;
     const registration = auth.registerCustomer(staffPayload);
     const verificationCode = new URL(registration.redirectTo!, "https://example.test").searchParams.get("code")!;
-    expect(auth.login(email, password).redirectTo).toBe("/verify-email");
+    expect(auth.login(email, password).redirectTo).toBe("/verify-otp");
     expect(auth.verifyEmail(email, verificationCode).ok).toBe(true);
     expect(auth.verifyEmail(email, verificationCode).ok).toBe(false);
     expect(saved()).toMatchObject({ currentUserId: null, pendingEmail: null });
@@ -206,7 +210,7 @@ describe("AuthProvider store actions", () => {
   });
 
   it.each([
-    [false, "/verify-email"],
+    [false, "/verify-otp"],
     [true, "/account-pending"],
   ])("holds a pending login with emailVerified=%s", (emailVerified, redirectTo) => {
     const auth = getActions();
@@ -259,5 +263,120 @@ describe("AuthProvider store actions", () => {
       roles: ["System Administrator"],
       customPermissions: [],
     });
+  });
+
+  it("normalizes Ethiopian +251 phone numbers on registration and login", () => {
+    const auth = getActions();
+    const reg = auth.registerCustomer({
+      ...staffPayload,
+      email: "ethiopia@example.com",
+      phone: "0911 223 344",
+    });
+    expect(reg.ok).toBe(true);
+    expect(saved().accounts[0].phone).toBe("+251911223344");
+    expect(reg.redirectTo).toContain("/verify-otp");
+
+    const code = reg.otpChallenge?.code ?? "";
+    expect(auth.verifyOtp("0911223344", code, "verification").ok).toBe(true);
+    expect(auth.login("0911-223-344", password).ok).toBe(true);
+    expect(saved().currentUserId).toBe(saved().accounts[0].id);
+  });
+
+  it("locks an account for 15 minutes after 5 failed login attempts", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T10:00:00.000Z"));
+    const auth = getActions();
+
+    for (let i = 1; i <= 4; i += 1) {
+      const attempt = auth.login("+251911201401", "WrongPassword!");
+      expect(attempt.ok).toBe(false);
+      expect(attempt.accountState).toBeUndefined();
+      expect(attempt.remainingAttempts).toBe(5 - i);
+    }
+
+    const fifth = auth.login("0911201401", "WrongPassword!");
+    expect(fifth.ok).toBe(false);
+    expect(fifth.accountState).toBe("Locked");
+    expect(fifth.lockDurationMinutes).toBe(15);
+
+    // Valid password is still blocked during the 15-minute lockout window
+    const blockedValid = auth.login("owner@accisure.com", password);
+    expect(blockedValid.ok).toBe(false);
+    expect(blockedValid.accountState).toBe("Locked");
+
+    // Advance 15 minutes and confirm login succeeds
+    vi.advanceTimersByTime(15 * 60 * 1000 + 1000);
+    expect(auth.login("+251911201401", password).ok).toBe(true);
+  });
+
+  it("enforces OTP expiry, resend cooldown, rate-limit, and OTP-based login", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T10:00:00.000Z"));
+    const auth = getActions();
+
+    const issued = auth.requestOtp("0911201401", "login");
+    expect(issued.ok).toBe(true);
+    expect(issued.otpChallenge?.status).toBe("sent");
+    const firstCode = issued.recoveryCode!;
+
+    // Resend before 60s cooldown is rate-limited
+    const tooSoon = auth.resendOtp("+251911201401", "login");
+    expect(tooSoon.ok).toBe(false);
+    expect(tooSoon.otpChallenge?.status).toBe("rate-limited");
+
+    // Advance past 5-minute OTP expiry -> verify returns expired
+    vi.advanceTimersByTime(5 * 60 * 1000 + 1000);
+    const expiredRes = auth.verifyOtp("+251911201401", firstCode, "login");
+    expect(expiredRes.ok).toBe(false);
+    expect(expiredRes.otpChallenge?.status).toBe("expired");
+
+    // Resend fresh OTP after expiry and sign in
+    const reissued = auth.resendOtp("+251911201401", "login");
+    expect(reissued.ok).toBe(true);
+    const loginRes = auth.verifyOtp("+251911201401", reissued.recoveryCode!, "login");
+    expect(loginRes.ok).toBe(true);
+    expect(loginRes.redirectTo).toBe("/dashboard");
+    expect(saved().currentUserId).toBe("USR-1001");
+  });
+
+  it("supports optional staff TOTP two-factor authentication and locks after 5 failed TOTP codes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T10:00:00.000Z"));
+    const auth = getActions();
+
+    // Vehicle Owner cannot configure staff TOTP
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
+    expect(auth.beginTotpSetup().ok).toBe(false);
+
+    // Staff user enables TOTP
+    expect(auth.login("officer@accisure.com", password).ok).toBe(true);
+    const setup = auth.beginTotpSetup();
+    expect(setup.ok).toBe(true);
+    const validTotp = generateTotpCode(setup.secret!, Date.now());
+    expect(auth.enableTotp(setup.secret!, validTotp).ok).toBe(true);
+    auth.logout();
+
+    // Login prompts for TOTP without creating an active session yet
+    const step1 = auth.login("+251911201402", password);
+    expect(step1.ok).toBe(false);
+    expect(step1.requiresTotp).toBe(true);
+    expect(saved().currentUserId).toBeNull();
+
+    // Valid TOTP completes staff login
+    const step2 = auth.verifyTotpLogin("+251911201402", validTotp);
+    expect(step2.ok).toBe(true);
+    expect(saved().currentUserId).toBe("USR-1002");
+
+    // 5 failed TOTP attempts lock the staff account for 15 minutes
+    auth.logout();
+    expect(auth.login("officer@accisure.com", password).requiresTotp).toBe(true);
+    const badCode = validTotp === "000000" ? "111111" : "000000";
+    for (let i = 1; i <= 4; i += 1) {
+      expect(auth.verifyTotpLogin("officer@accisure.com", badCode).ok).toBe(false);
+    }
+    const lockedTotp = auth.verifyTotpLogin("officer@accisure.com", badCode);
+    expect(lockedTotp.ok).toBe(false);
+    expect(lockedTotp.accountState).toBe("Locked");
+    expect(lockedTotp.lockDurationMinutes).toBe(15);
   });
 });
