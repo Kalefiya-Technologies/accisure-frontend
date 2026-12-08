@@ -7,8 +7,9 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { StatusBadge } from "@/app/components/ui";
 
 export default function AccountPendingPage() {
-  const { pendingEmail, currentUser } = useAuth();
-  const displayEmail = pendingEmail ?? currentUser?.email ?? "your account";
+  const { pendingEmail, pendingIdentifier, currentUser } = useAuth();
+  const displayIdentifier =
+    pendingIdentifier ?? pendingEmail ?? currentUser?.phone ?? currentUser?.email ?? "your account";
 
   return (
     <AuthPageShell maxWidth="sm">
@@ -25,8 +26,8 @@ export default function AccountPendingPage() {
             Account activation pending
           </h1>
           <p className="text-sm leading-relaxed text-navy/75">
-            Access for <strong>{displayEmail}</strong> is on hold until your
-            email is verified or an administrator activates your account.
+            Access for <strong>{displayIdentifier}</strong> is on hold until your
+            OTP verification is completed or an administrator activates your account.
           </p>
         </div>
 
@@ -36,9 +37,9 @@ export default function AccountPendingPage() {
             <div>
               <p className="font-semibold text-navy">What to do next</p>
               <p className="mt-1">
-                If you just registered, verify your email with the 6-digit code
-                we sent you. If an administrator recently updated your account,
-                contact support.
+                If you just registered, complete OTP verification using the 6-digit
+                code sent to your +251 phone or email. If an administrator recently
+                updated your account status, contact support.
               </p>
             </div>
           </div>
@@ -46,11 +47,11 @@ export default function AccountPendingPage() {
 
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
-            href="/verify-email"
+            href="/verify-otp"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
           >
             <MailCheck className="h-4 w-4" />
-            Verify email address
+            Verify OTP
           </Link>
           <Link
             href="/login"

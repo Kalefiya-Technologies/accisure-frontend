@@ -10,6 +10,34 @@ export type UserRole =
 
 export type AccountStatus = "Active" | "Pending" | "Suspended";
 
+export type AuthAccountState = AccountStatus | "Locked";
+
+export type OtpPurpose = "verification" | "login" | "recovery";
+
+export type OtpChallengeStatus =
+  | "sent"
+  | "verified"
+  | "invalid"
+  | "expired"
+  | "rate-limited";
+
+export interface OtpChallenge {
+  code: string;
+  identifier: string;
+  purpose: OtpPurpose;
+  expiresAt: string;
+  resendAvailableAt: string;
+  resendCount: number;
+  maxResends: number;
+  attempts: number;
+  maxAttempts: number;
+}
+
+export interface LoginAttemptState {
+  count: number;
+  lockedUntil: string | null;
+}
+
 export type Permission =
   | "dashboard:view"
   | "customer:view"
@@ -73,6 +101,9 @@ export interface UserAccount {
   customPermissions?: Permission[];
   status: AccountStatus;
   emailVerified: boolean;
+  phoneVerified?: boolean;
+  totpEnabled?: boolean;
+  totpSecret?: string;
   createdAt: string;
   isSeed?: boolean;
 }

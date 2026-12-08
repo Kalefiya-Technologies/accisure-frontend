@@ -11,6 +11,7 @@ import {
   UserRole,
   useAuth,
 } from "@/app/context/AuthContext";
+import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -202,8 +203,13 @@ function AdminUsersContent() {
     e.preventDefault();
     setInviteError(null);
 
+    const normalizedPhone = normalizeEthiopianPhone(phone);
     if (!firstName.trim() || !lastName.trim() || !email.trim() || !phone.trim()) {
       setInviteError("All required account fields must be completed.");
+      return;
+    }
+    if (!normalizedPhone) {
+      setInviteError("Enter a valid Ethiopian phone number in +251 format (e.g. +251911000000).");
       return;
     }
     if (password.length < 8) {
@@ -215,7 +221,7 @@ function AdminUsersContent() {
       firstName,
       lastName,
       email,
-      phone,
+      phone: normalizedPhone,
       password,
       role,
     });
@@ -608,12 +614,16 @@ function AdminUsersContent() {
                   placeholder="user@example.com"
                 />
                 <TextInput
-                  label="Phone"
+                  label="Phone (+251)"
                   type="tel"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+1 (555) 000-0000"
+                  onBlur={() => {
+                    const normalized = normalizeEthiopianPhone(phone);
+                    if (normalized) setPhone(normalized);
+                  }}
+                  placeholder="+251911000000"
                 />
               </div>
 
