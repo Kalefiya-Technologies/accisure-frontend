@@ -20,10 +20,11 @@ export function AuthPageShell({ children, maxWidth = "md" }: AuthPageShellProps)
           <BrandLogo href="/" />
           <Link
             href="/"
-            className={`inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusRing}`}
+            aria-label="Back to website"
+            title="Back to website"
+            className={`inline-flex size-10 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 ${focusRing}`}
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Back to website
           </Link>
         </div>
       </header>

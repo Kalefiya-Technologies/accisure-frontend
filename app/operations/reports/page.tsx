@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { BarChart3, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type { OperationsSectionPayload } from "@/app/api/operations/route";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -11,24 +11,9 @@ import {
   PageHeader,
   Pagination,
   SearchInput,
-  SelectDropdown,
-  StatusBadge,
   Button,
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
-import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
-import { useNotifications } from "@/app/context/NotificationContext";
-import {
-  DEFAULT_ADMIN_GOVERNANCE_STATE,
-  readAdminGovernance,
-  subscribeAdminGovernance,
-} from "@/app/lib/admin-governance";
-import {
-  derivePremiumStatus,
-  isActiveOwnership,
-  isPolicyEffective,
-} from "@/app/lib/insurance-ops-core";
-import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   EMPTY_WORKFLOW,
   readWorkflow,
@@ -47,31 +32,12 @@ interface DepartmentReportRow {
   status: string;
 }
 
-const DEPARTMENT_OPTIONS = [
-  { value: "All", label: "All Departments" },
-  { value: "Customer Operations", label: "Customer Operations" },
-  { value: "Vehicle Registry", label: "Vehicle Registry" },
-  { value: "Insurance Operations", label: "Insurance Operations" },
-  { value: "Finance & Billing", label: "Finance & Billing" },
-  { value: "Claims & Incidents", label: "Claims & Incidents" },
-  { value: "Administration", label: "Administration" },
-  { value: "Communication", label: "Communication" },
-];
-
 export default function OperationalReportsPage() {
-  const { accounts, effectivePermissions } = useAuth();
-  const { state: opsState } = useInsuranceOps();
-  const { notifications, unreadCount } = useNotifications();
-  const today = useTodayDateOnly();
+  const { effectivePermissions } = useAuth();
   const workflow = useSyncExternalStore(
     subscribeWorkflow,
     readWorkflow,
     () => EMPTY_WORKFLOW
-  );
-  const governance = useSyncExternalStore(
-    subscribeAdminGovernance,
-    readAdminGovernance,
-    () => DEFAULT_ADMIN_GOVERNANCE_STATE
   );
 
   const [backendRecords, setBackendRecords] = useState<
@@ -79,7 +45,6 @@ export default function OperationalReportsPage() {
   >([]);
   const [refreshTick, setRefreshTick] = useState(0);
   const [query, setQuery] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("All");
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -98,142 +63,37 @@ export default function OperationalReportsPage() {
         if (payload?.records) setBackendRecords(payload.records);
       })
       .catch(() => {
-        // Keep local cross-department report fallback on network error
+        // Live export below still works without the catalog request.
       });
     return () => controller.abort();
   }, [effectivePermissions, refreshTick]);
 
-  const localDepartmentReports = useMemo<DepartmentReportRow[]>(() => {
-    const verifiedCustomers = opsState.customers.filter(
-      (c) => c.verificationStatus === "Verified"
-    ).length;
-    const pendingCustomers = opsState.customers.filter(
-      (c) => c.verificationStatus === "Pending review"
-    ).length;
-    const activeVehicles = opsState.vehicles.filter((v) =>
-      isActiveOwnership(v, today)
-    ).length;
-    const effectivePolicies = opsState.policies.filter((p) =>
-      isPolicyEffective(p, today)
-    ).length;
-
-    let premiumsDue = 0;
-    let premiumsOverdue = 0;
-    let premiumsPaid = 0;
-    for (const p of opsState.premiums) {
-      const status = derivePremiumStatus(p, opsState.paymentTransactions, today);
-      if (status === "Due") premiumsDue += 1;
-      else if (status === "Overdue") premiumsOverdue += 1;
-      else if (status === "Paid") premiumsPaid += 1;
-    }
-
-    const activeAccounts = accounts.filter((a) => a.status === "Active").length;
-    const suspendedAccounts = accounts.filter(
-      (a) => a.status === "Suspended"
-    ).length;
-
-    return [
-      {
-        id: "RPT-CUST-01",
-        department: "Customer Operations",
-        reportName: "Policyholder Verification & Onboarding Summary",
-        details: `${verifiedCustomers} verified · ${pendingCustomers} pending review`,
-        scope: "Customer Operations",
-        generated: today,
-        summary: `${opsState.customers.length} total`,
-        status: pendingCustomers > 0 ? "Action Needed" : "Healthy",
-      },
-      {
-        id: "RPT-VEH-01",
-        department: "Vehicle Registry",
-        reportName: "Active Vehicle Ownerships & Verification Report",
-        details: `${activeVehicles} active ownerships across ${opsState.vehicles.length} records`,
-        scope: "Vehicle Registry",
-        generated: today,
-        summary: `${activeVehicles} active`,
-        status: "Healthy",
-      },
-      {
-        id: "RPT-POL-01",
-        department: "Insurance Operations",
-        reportName: "Policy Portfolio & Effective Coverage Report",
-        details: `${effectivePolicies} effective policies out of ${opsState.policies.length} total`,
-        scope: "Insurance Operations",
-        generated: today,
-        summary: `${effectivePolicies} effective`,
-        status: effectivePolicies > 0 ? "Active" : "Pending",
-      },
-      {
-        id: "RPT-FIN-01",
-        department: "Finance & Billing",
-        reportName: "Premium Billing, Collections & Payment Report",
-        details: `${premiumsPaid} paid · ${premiumsDue} due · ${premiumsOverdue} overdue`,
-        scope: "Finance & Billing",
-        generated: today,
-        summary: `${opsState.paymentTransactions.length} txns`,
-        status: premiumsOverdue > 0 ? "Attention" : "On Track",
-      },
-      {
-        id: "RPT-CLM-01",
-        department: "Claims & Incidents",
-        reportName: "Claim References & Incident Intake Report",
-        details: `${opsState.claims.length} claims · ${opsState.accidents.length} accidents`,
-        scope: "Claims & Incidents",
-        generated: today,
-        summary: `${opsState.claims.length} open`,
-        status: "Active",
-      },
-      {
-        id: "RPT-ADM-01",
-        department: "Administration",
-        reportName: "User Access, Roles & Security Audit Report",
-        details: `${activeAccounts} active · ${suspendedAccounts} deactivated · ${governance.auditRecords.length} audit logs`,
-        scope: "Administration",
-        generated: today,
-        summary: `${accounts.length} accounts`,
-        status: "Healthy",
-      },
-      {
-        id: "RPT-COM-01",
-        department: "Communication",
-        reportName: "Notification Delivery & Unread Alert Report",
-        details: `${notifications.length} total alerts · ${unreadCount} unread`,
-        scope: "Communication",
-        generated: today,
-        summary: `${unreadCount} unread`,
-        status: unreadCount > 0 ? "Pending" : "Clear",
-      },
-    ];
-  }, [opsState, accounts, governance.auditRecords.length, notifications.length, unreadCount, today]);
-
-  const combinedRows = useMemo<DepartmentReportRow[]>(() => {
-    const mappedBackend: DepartmentReportRow[] = backendRecords.map((r) => ({
-      id: r.id,
-      department: r.ownerOrActor || "Backend",
-      reportName: r.primary,
-      details: r.secondary,
-      scope: r.ownerOrActor,
-      generated: r.date,
-      summary: r.metric,
-      status: r.status,
-    }));
-    return [...mappedBackend, ...localDepartmentReports];
-  }, [backendRecords, localDepartmentReports]);
+  const rows = useMemo<DepartmentReportRow[]>(
+    () =>
+      backendRecords.map((r) => ({
+        id: r.id,
+        department: r.ownerOrActor || "Operations",
+        reportName: r.primary,
+        details: r.secondary,
+        scope: r.ownerOrActor,
+        generated: r.date,
+        summary: r.metric,
+        status: r.status,
+      })),
+    [backendRecords]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return combinedRows.filter((row) => {
-      const matchesDept =
-        departmentFilter === "All" || row.department === departmentFilter;
-      const matchesQuery =
-        !q ||
+    if (!q) return rows;
+    return rows.filter(
+      (row) =>
         row.id.toLowerCase().includes(q) ||
         row.reportName.toLowerCase().includes(q) ||
         row.details.toLowerCase().includes(q) ||
-        row.department.toLowerCase().includes(q);
-      return matchesDept && matchesQuery;
-    });
-  }, [combinedRows, query, departmentFilter]);
+        row.department.toLowerCase().includes(q)
+    );
+  }, [rows, query]);
 
   const pageSize = 8;
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -290,11 +150,6 @@ export default function OperationalReportsPage() {
         </span>
       ),
     },
-    {
-      key: "status",
-      header: "Status",
-      render: (r) => <StatusBadge status={r.status} showIcon={false} />,
-    },
   ];
 
   return (
@@ -303,13 +158,7 @@ export default function OperationalReportsPage() {
         <div className="space-y-5">
           <PageHeader
             title="Operational Reporting"
-            description="Cross-departmental operational reports covering customer onboarding, vehicles, policies, billing, claims, administration, and communications."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                <BarChart3 className="h-3.5 w-3.5" />
-                {combinedRows.length} department reports
-              </span>
-            }
+            description="Export accidents, claims, financial, and repair records created by staff. Catalog rows appear only when a backend report exists."
             actions={
               <Button
                 variant="outline"
@@ -322,37 +171,23 @@ export default function OperationalReportsPage() {
             }
           />
 
-          <div className="grid gap-3 rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs md:grid-cols-12 md:items-end">
-            <div className="md:col-span-8">
-              <label className="mb-1.5 block text-xs font-semibold text-navy">
-                Filter Operational Reports
-              </label>
-              <SearchInput
-                value={query}
-                onChange={(v) => {
-                  setQuery(v);
-                  setPage(1);
-                }}
-                placeholder="Search report ID, department, or metric..."
-              />
-            </div>
-            <div className="md:col-span-4">
-              <SelectDropdown
-                label="Department"
-                value={departmentFilter}
-                onChange={(e) => {
-                  setDepartmentFilter(e.target.value);
-                  setPage(1);
-                }}
-                options={DEPARTMENT_OPTIONS}
-              />
-            </div>
+          <div className="rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs">
+            <SearchInput
+              value={query}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(1);
+              }}
+              placeholder="Search saved reports..."
+            />
           </div>
 
           <DataTable
             data={paged}
             columns={columns}
             keyExtractor={(r) => r.id}
+            emptyTitle="No saved reports"
+            emptyDescription="Department catalog rows are not preloaded. Export below uses live operational records."
           />
 
           {filtered.length > pageSize && (

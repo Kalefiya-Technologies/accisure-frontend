@@ -113,7 +113,7 @@ export default function DashboardPage() {
       <AppShell breadcrumbs={[{ label: "Main Dashboard" }]}>
         <div className="space-y-6">
           <PageHeader
-            title={`Welcome back, ${currentUser?.firstName ?? "Member"}`}
+            title="Welcome back"
             description={
               currentUser?.roles.join(" · ") ?? "AcciSure staff portal"
             }

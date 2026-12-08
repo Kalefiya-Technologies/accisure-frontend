@@ -8,7 +8,6 @@ import {
   Button,
   ConfirmDialog,
   DatePicker,
-  SelectDropdown,
   TextArea,
   TextInput,
 } from "@/app/components/ui";
@@ -17,6 +16,12 @@ import type {
   IdType,
   OpsActionResult,
 } from "@/app/lib/insurance-ops-types";
+import {
+  mergeExtractedIdentification,
+  type FilledIdentificationField,
+  type IdentificationScanMeta,
+} from "@/app/lib/identification-scan";
+import { IdentificationScanPanel } from "@/app/customers/_components/IdentificationScan";
 
 export interface CustomerFormValues {
   firstName: string;
@@ -32,6 +37,7 @@ export interface CustomerFormValues {
   city: string;
   identificationType: IdType;
   identificationNumber: string;
+  identificationScan?: IdentificationScanMeta;
 }
 
 export interface CustomerFormPayload {
@@ -48,6 +54,7 @@ export interface CustomerFormPayload {
   city: string;
   identificationType: IdType;
   identificationNumber: string;
+  identificationScan?: IdentificationScanMeta;
 }
 
 interface DuplicateReview {
@@ -83,13 +90,6 @@ const EMPTY_VALUES: CustomerFormValues = {
   identificationNumber: "",
 };
 
-const ID_TYPE_OPTIONS = [
-  { value: "National ID", label: "National ID" },
-  { value: "Passport", label: "Passport" },
-  { value: "Driver License", label: "Driver License" },
-  { value: "Other", label: "Other" },
-];
-
 export function customerToFormValues(customer: Customer): CustomerFormValues {
   return {
     firstName: customer.firstName,
@@ -123,6 +123,7 @@ function toPayload(values: CustomerFormValues): CustomerFormPayload {
     city: values.city.trim(),
     identificationType: values.identificationType,
     identificationNumber: values.identificationNumber.trim(),
+    identificationScan: values.identificationScan,
   };
 }
 
@@ -140,12 +141,18 @@ export function CustomerForm({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingPayload, setPendingPayload] =
     useState<CustomerFormPayload | null>(null);
+  const [filledFromScan, setFilledFromScan] = useState<
+    FilledIdentificationField[]
+  >([]);
 
   function setField<Key extends keyof CustomerFormValues>(
     key: Key,
     value: CustomerFormValues[Key]
   ) {
     setValues((current) => ({ ...current, [key]: value }));
+    setFilledFromScan((current) =>
+      current.filter((field) => field !== key)
+    );
     setError(null);
     setDuplicates([]);
     setConfirmOpen(false);
@@ -254,7 +261,36 @@ export function CustomerForm({
           />
         )}
 
-        <section className="space-y-4">
+        <IdentificationScanPanel
+          identificationType={values.identificationType}
+          onIdentificationTypeChange={(type) =>
+            setField("identificationType", type)
+          }
+          scan={values.identificationScan ?? null}
+          filledFields={filledFromScan}
+          onCaptured={(extracted, meta) => {
+            const merged = mergeExtractedIdentification(values, extracted);
+            setValues({ ...merged.values, identificationScan: meta });
+            setFilledFromScan(merged.filled);
+            setError(null);
+          }}
+          onClear={() => {
+            setField("identificationScan", undefined);
+            setFilledFromScan([]);
+          }}
+        />
+
+        <TextInput
+          label="Identification number"
+          required
+          value={values.identificationNumber}
+          onChange={(event) =>
+            setField("identificationNumber", event.target.value)
+          }
+          helperText="Filled from the scan when the ID number can be read. Used in duplicate checks."
+        />
+
+        <section className="space-y-4 border-t border-slate-200 pt-5">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Personal information
@@ -346,39 +382,6 @@ export function CustomerForm({
               className="md:col-span-2"
               value={values.address}
               onChange={(event) => setField("address", event.target.value)}
-            />
-          </div>
-        </section>
-
-        <section className="space-y-4 border-t border-slate-200 pt-5">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Identification
-            </h2>
-            <p className="text-sm text-slate-600">
-              Identification numbers are included in duplicate checks.
-            </p>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <SelectDropdown
-              label="Identification type"
-              required
-              value={values.identificationType}
-              options={ID_TYPE_OPTIONS}
-              onChange={(event) =>
-                setField(
-                  "identificationType",
-                  event.target.value as IdType
-                )
-              }
-            />
-            <TextInput
-              label="Identification number"
-              required
-              value={values.identificationNumber}
-              onChange={(event) =>
-                setField("identificationNumber", event.target.value)
-              }
             />
           </div>
         </section>

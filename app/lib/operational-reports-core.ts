@@ -337,47 +337,5 @@ export function buildLiveOperationRecords(
       href: item.href,
     }));
   }
-  if (section === "reports" || section === "analytics") {
-    return [
-      {
-        id: "RPT-ACC",
-        primary: "Accident report",
-        secondary: `${ops.accidents.length} records`,
-        ownerOrActor: "Operations",
-        date: "",
-        metric: String(ops.accidents.length),
-        status: "Live",
-      },
-      {
-        id: "RPT-CLM",
-        primary: "Claim report",
-        secondary: `${ops.claims.length} records`,
-        ownerOrActor: "Claims",
-        date: "",
-        metric: String(ops.claims.length),
-        status: "Live",
-      },
-      {
-        id: "RPT-FIN",
-        primary: "Financial report",
-        secondary: `${ops.premiums.length} premiums`,
-        ownerOrActor: "Finance",
-        date: "",
-        metric: String(ops.paymentTransactions.length),
-        status: "Live",
-      },
-      {
-        id: "RPT-RPR",
-        primary: "Repair report",
-        secondary: `${workflow.repairs.length} jobs`,
-        ownerOrActor: "Garage",
-        date: "",
-        metric: String(
-          workflow.repairs.filter((job) => job.status === "Completed").length
-        ),
-        status: "Live",
-      },
-    ];
-  }
   return [];
 }

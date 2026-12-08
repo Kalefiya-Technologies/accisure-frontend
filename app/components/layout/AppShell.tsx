@@ -420,10 +420,9 @@ function AppWorkspace({
                 <button type="button" ref={profile}
                   aria-label={`Profile menu for ${fullName}`} aria-expanded={popover === "profile"}
                   aria-controls={popover === "profile" ? `${id}-profile` : undefined}
-                  className={`flex h-10 items-center gap-2 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
                   onClick={() => setPopover(popover === "profile" ? null : "profile")}>
                   <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full bg-navy text-xs font-bold text-card">{initials}</span>
-                  <span className="hidden max-w-40 truncate sm:block">{fullName}</span>
                   <ChevronDown aria-hidden="true" className="size-4 text-navy/70" />
                 </button>
               )}
@@ -431,8 +430,7 @@ function AppWorkspace({
               {popover === "profile" && currentUser && (
                 <div id={`${id}-profile`} className={`absolute top-full right-4 mt-2 w-64 max-w-[calc(100vw-2rem)] p-2 shadow-lg sm:right-6 lg:right-8 ${panel}`}>
                   <div className="border-b border-border px-3 py-2">
-                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{fullName}</p>
-                    <p className="wrap-anywhere text-xs text-navy/70">{currentUser.email}</p>
+                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{currentUser.email}</p>
                     <p className="mt-1 text-xs text-navy/70">{currentUser.roles.join(" · ")}</p>
                   </div>
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>

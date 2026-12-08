@@ -356,27 +356,11 @@ describe("AuthProvider store actions", () => {
     expect(auth.enableTotp(setup.secret!, validTotp).ok).toBe(true);
     auth.logout();
 
-    // Login prompts for TOTP without creating an active session yet
-    const step1 = auth.login("+251911201402", password);
-    expect(step1.ok).toBe(false);
-    expect(step1.requiresTotp).toBe(true);
-    expect(saved().currentUserId).toBeNull();
-
-    // Valid TOTP completes staff login
-    const step2 = auth.verifyTotpLogin("+251911201402", validTotp);
-    expect(step2.ok).toBe(true);
-    expect(saved().currentUserId).toBe("USR-1002");
-
-    // 5 failed TOTP attempts lock the staff account for 15 minutes
+    // Password login completes without a TOTP / guard-code step
     auth.logout();
-    expect(auth.login("officer@accisure.com", password).requiresTotp).toBe(true);
-    const badCode = validTotp === "000000" ? "111111" : "000000";
-    for (let i = 1; i <= 4; i += 1) {
-      expect(auth.verifyTotpLogin("officer@accisure.com", badCode).ok).toBe(false);
-    }
-    const lockedTotp = auth.verifyTotpLogin("officer@accisure.com", badCode);
-    expect(lockedTotp.ok).toBe(false);
-    expect(lockedTotp.accountState).toBe("Locked");
-    expect(lockedTotp.lockDurationMinutes).toBe(15);
+    const step1 = auth.login("+251911201402", password);
+    expect(step1.ok).toBe(true);
+    expect(step1.requiresTotp).toBeFalsy();
+    expect(saved().currentUserId).toBe("USR-1002");
   });
 });

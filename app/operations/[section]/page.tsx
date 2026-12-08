@@ -2,8 +2,6 @@ import React, { Suspense } from "react";
 import { OperationsSectionClient } from "./OperationsSectionClient";
 import { PageLoader } from "@/app/components/ui";
 
-export const dynamicParams = true;
-
 export function generateStaticParams() {
   return [
     { section: "customers" },
@@ -23,16 +21,23 @@ export function generateStaticParams() {
   ];
 }
 
-export default async function OperationsSectionPage({
+async function OperationsSectionDetails({
   params,
 }: {
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
+  return <OperationsSectionClient section={section} />;
+}
 
+export default function OperationsSectionPage({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
   return (
     <Suspense fallback={<PageLoader label="Loading operational module..." />}>
-      <OperationsSectionClient section={section} />
+      <OperationsSectionDetails params={params} />
     </Suspense>
   );
 }

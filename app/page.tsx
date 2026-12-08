@@ -112,12 +112,6 @@ export default function HomePage() {
                 Sign in to portal
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                href="/how-it-works"
-                className="inline-flex items-center gap-2 rounded-lg border border-card/25 bg-card/10 px-5 py-3.5 text-sm font-semibold text-card backdrop-blur-sm transition hover:bg-card/20"
-              >
-                See how it works
-              </Link>
             </div>
           </div>
         </div>
@@ -279,12 +273,6 @@ export default function HomePage() {
             >
               Sign in to portal
               <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/contact"
-              className="inline-flex items-center gap-2 rounded-lg border border-navy/15 bg-card px-5 py-3.5 text-sm font-semibold text-navy transition hover:border-navy/30"
-            >
-              Talk to specialists
             </Link>
           </div>
         </div>

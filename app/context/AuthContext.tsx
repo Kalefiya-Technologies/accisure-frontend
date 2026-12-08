@@ -771,26 +771,6 @@ function finalizeAuthenticatedSession(
     };
   }
 
-  // Could requirement: Staff two-factor authentication using TOTP.
-  if (account.totpEnabled && account.totpSecret && isStaffAccount(account)) {
-    const labelIdentifier = normalizeEthiopianPhone(account.phone) ?? account.email;
-    writeStore({
-      ...state,
-      currentUserId: null,
-      pendingEmail: null,
-      pendingIdentifier: null,
-      pendingAuthPurpose: null,
-      pendingTotpUserId: account.id,
-      pendingTotpIdentifier: labelIdentifier,
-      loginAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
-    });
-    return {
-      ok: false,
-      requiresTotp: true,
-      info: "Enter the 6-digit TOTP code from your authenticator app to complete staff sign-in.",
-    };
-  }
-
   writeStore({
     ...state,
     currentUserId: account.id,

@@ -32,6 +32,23 @@ import {
 } from "@/app/lib/staff-workflow-store";
 import { ReportsModule } from "@/app/operations/_components/ReportsModule";
 
+const SECTION_PERMISSION: Record<string, Permission> = {
+  customers: "customer:view",
+  policies: "policy:view",
+  accidents: "accident:view",
+  assessments: "assessment:view",
+  investigations: "investigation:view",
+  garages: "garage:view",
+  finance: "payment:view",
+  communication: "notification:view",
+  reports: "report:view",
+  "premium-rules": "premium-rule:manage",
+  settlements: "settlement:approve",
+  recovery: "recovery:view",
+  audit: "audit:view",
+  analytics: "analytics:view",
+};
+
 const CREATE_ACTIONS: Partial<
   Record<string, { label: string; permission: Permission; href: string }>
 > = {
@@ -209,7 +226,9 @@ export function OperationsSectionClient({ section }: { section: string }) {
   ];
 
   return (
-    <RoleGuard requiredPermission="dashboard:view">
+    <RoleGuard
+      requiredPermission={SECTION_PERMISSION[section] ?? "dashboard:view"}
+    >
       <AppShell breadcrumbs={[{ label: data?.breadcrumb ?? section }]}>
         {(loading && !data) || !opsHydrated ? (
           <PageLoader label="Loading operational module..." />
