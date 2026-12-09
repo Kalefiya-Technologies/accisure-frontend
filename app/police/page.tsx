@@ -229,7 +229,7 @@ export default function PoliceInvestigationsPage() {
               keyExtractor={(row) => row.id}
               onRowClick={(row) => router.push(`/police/${row.id}`)}
               emptyTitle="No police investigations"
-              emptyDescription="Cases appear here after insurance staff refer an accident to Traffic Police."
+              emptyDescription="Cases appear here after an insurance officer refers an accident to Traffic Police."
             />
 
             <Pagination

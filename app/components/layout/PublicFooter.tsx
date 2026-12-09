@@ -9,9 +9,9 @@ export function PublicFooter() {
           <div className="space-y-5 lg:col-span-5">
             <BrandLogo href="/" variant="light" />
             <p className="max-w-md text-sm leading-relaxed text-card/65">
-              Motor accident assurance for drivers who want clarity after an
-              incident — from first report through certified repair and
-              settlement.
+              AcciSure is the platform. Insurance companies are its customers,
+              and each company runs its own insurance business in a separate
+              workspace.
             </p>
           </div>
 
@@ -50,7 +50,12 @@ export function PublicFooter() {
             <ul className="space-y-2.5 text-sm text-card/75">
               <li>
                 <Link href="/login" className="transition hover:text-card">
-                  Operations portal
+                  Insurance company sign in
+                </Link>
+              </li>
+              <li>
+                <Link href="/register/insurer" className="transition hover:text-card">
+                  Register an insurance company
                 </Link>
               </li>
               <li>
@@ -67,7 +72,7 @@ export function PublicFooter() {
             </h3>
             <ul className="space-y-2.5 text-sm text-card/75">
               <li>+1 (800) 555-0194</li>
-              <li>claims@accisure.com</li>
+              <li>platform@accisure.com</li>
               <li>400 Harbor View Plaza, Suite 900</li>
             </ul>
           </div>
@@ -75,7 +80,7 @@ export function PublicFooter() {
 
         <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-card/10 pt-6 text-xs text-card/50 sm:flex-row sm:items-center">
           <span>
-            &copy; 2026 AcciSure Motor Assurance Technologies Inc.
+            &copy; 2026 AcciSure platform
           </span>
           <div className="flex items-center gap-5">
             <Link href="/privacy-policy" className="transition hover:text-card">

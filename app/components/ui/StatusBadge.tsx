@@ -39,6 +39,7 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   // Policy / premium
   Draft: { tone: "info", icon: Clock },
   Expired: { tone: "neutral", icon: Clock },
+  Withdrawn: { tone: "neutral", icon: XCircle },
   Cancelled: { tone: "neutral", icon: XCircle },
   Due: { tone: "warning", icon: Clock },
   Overdue: { tone: "warning", icon: AlertCircle },
@@ -73,6 +74,12 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Unread: { tone: "info" },
   Read: { tone: "neutral" },
   // Repair statuses
+  Requested: { tone: "info", icon: ClipboardCheck },
+  "Tender Open": { tone: "accent", icon: Clock },
+  "Under Evaluation": { tone: "warning", icon: Clock },
+  Awarded: { tone: "success", icon: CheckCircle2 },
+  Selected: { tone: "success", icon: CheckCircle2 },
+  "Not selected": { tone: "neutral", icon: XCircle },
   Completed: { tone: "success", icon: CheckCircle2 },
   "In Progress": { tone: "info", icon: Wrench },
   Scheduled: { tone: "accent", icon: Clock },

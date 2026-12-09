@@ -35,7 +35,6 @@ import {
 const ALL_ROLES: UserRole[] = [
   "Vehicle Owner",
   "Insurance Officer",
-  "Insurance Staff",
   "Underwriter",
   "Damage Assessor",
   "Fraud Investigator",
@@ -48,7 +47,7 @@ const ALL_ROLES: UserRole[] = [
   "Auditor",
   "Management",
   "Traffic Police",
-  "System Administrator",
+  "Platform Administrator",
 ];
 
 const ROLE_OPTIONS = [
@@ -581,8 +580,9 @@ function AdminUsersContent() {
                     Provision Staff or Partner Account
                   </h2>
                   <p className="text-xs text-navy/65">
-                    Authorized System Administrators can create staff, garage,
-                    or operational accounts directly.
+                    Authorized Platform Administrators can create insurer staff
+                    accounts. This does not give the Platform Administrator
+                    access to insurer claims, customers, or payments.
                   </p>
                 </div>
                 <button

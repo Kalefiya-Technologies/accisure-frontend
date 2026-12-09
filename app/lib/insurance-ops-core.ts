@@ -2007,7 +2007,7 @@ export function isOpenClaimStatus(status: ClaimStatus): boolean {
   return OPEN_CLAIM_STATUSES.includes(status);
 }
 
-function hasStaffClaimScope(permissions: string[]): boolean {
+function hasStaffClaimScope(permissions: readonly string[]): boolean {
   return [
     "claim:create",
     "claim:edit",
@@ -2015,6 +2015,15 @@ function hasStaffClaimScope(permissions: string[]): boolean {
     "claim:approve",
     "claim:assign",
   ].some((permission) => permissions.includes(permission));
+}
+
+/** Fraud investigators work the claims referred to investigation, not the full claims book. */
+export function seesOnlyReferredClaims(permissions: readonly string[]): boolean {
+  return (
+    permissions.includes("claim:view") &&
+    permissions.includes("investigation:manage") &&
+    !hasStaffClaimScope(permissions)
+  );
 }
 
 export function linkedCustomerIdForAccount(
@@ -2032,6 +2041,12 @@ export function canCallerViewClaim(
 ): boolean {
   if (!actorHasPermission(actor, "claim:view")) return false;
   if (hasStaffClaimScope(actor.permissions)) return true;
+  if (seesOnlyReferredClaims(actor.permissions)) {
+    return (
+      claim.status === "Investigation Pending" ||
+      claim.assignedOfficerAccountId === actor.accountId
+    );
+  }
   const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
   return linkedCustomerId !== undefined && claim.customerId === linkedCustomerId;
 }

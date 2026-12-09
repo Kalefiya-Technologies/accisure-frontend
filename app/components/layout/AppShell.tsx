@@ -14,7 +14,7 @@ import { focusRing, panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
-import { normalizePermission } from "@/app/lib/auth-core";
+import { homePathForRoles, normalizePermission } from "@/app/lib/auth-core";
 import type { Permission } from "@/app/lib/auth-types";
 import type { DashboardNotification, NavigationGroupConfig } from "@/app/lib/dashboard-types";
 
@@ -37,6 +37,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   tenders: Gavel, recovery: Scale, "premium-rules": SlidersHorizontal,
   settlements: CheckCheck, audit: FileText, analytics: BarChart3,
   notifications: Bell, reports: BarChart3, users: Users, security: KeyRound, alert: AlertTriangle,
+  control: SlidersHorizontal,
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
@@ -46,13 +47,14 @@ const sidebarNavLink = `flex min-h-10 items-center gap-3 rounded-md border-l-2 p
 const textLink = `rounded-sm font-medium text-navy underline-offset-4 hover:underline ${focusRing}`;
 
 function Sidebar({
-  groups, pathname, collapsed = false, onNavigate, control,
+  groups, pathname, collapsed = false, onNavigate, control, homeHref,
 }: {
   groups: NavigationGroupConfig[];
   pathname: string;
   collapsed?: boolean;
   onNavigate?: () => void;
   control: ReactNode;
+  homeHref: string;
 }) {
   const activeHref = groups.flatMap(({ items }) => items)
     .reduce<string | undefined>((best, { href }) => {
@@ -74,9 +76,9 @@ function Sidebar({
     >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
         <Link
-          href="/dashboard"
+          href={homeHref}
           onNavigate={onNavigate}
-          aria-label="AcciSure Motor Assurance"
+          aria-label="AcciSure platform"
           className={`inline-flex items-center rounded-sm ${focusRing}`}
           title="AcciSure"
         >
@@ -179,6 +181,10 @@ function AppWorkspace({
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [readOverrides, setReadOverrides] = useState<ReadonlySet<string>>(() => new Set());
 
+  const homeHref = currentUser
+    ? homePathForRoles(currentUser.roles?.length ? currentUser.roles : [])
+    : "/login";
+
   const request = useMemo(() => currentUser && navigationGroupsOverride === undefined ? {
     userId: currentUser.id,
     fullName: `${currentUser.firstName} ${currentUser.lastName}`,
@@ -277,12 +283,19 @@ function AppWorkspace({
     router.replace("/login");
   }
 
+  const platformHome = homeHref === "/platform";
+  const shellTitle = platformHome
+    ? "AcciSure Platform"
+    : homeHref === "/insurer-application"
+      ? "Insurer application"
+      : "Insurer workspace";
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Guest";
   const initials = currentUser ? `${currentUser.firstName[0] ?? ""}${currentUser.lastName[0] ?? ""}`.toUpperCase() : "AS";
   const segments = pathname.split("/").filter(Boolean);
+  const onHome = pathname === homeHref;
   const trail = [
-    { label: "Portal", href: "/dashboard" },
-    ...(breadcrumbs?.length ? breadcrumbs : segments.map((segment, index) => ({
+    { label: platformHome ? "System control" : shellTitle, href: onHome ? undefined : homeHref },
+    ...(onHome ? [] : breadcrumbs?.length ? breadcrumbs : segments.map((segment, index) => ({
       label: segment.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
       href: index < segments.length - 1 ? `/${segments.slice(0, index + 1).join("/")}` : undefined,
     }))),
@@ -295,7 +308,7 @@ function AppWorkspace({
       </a>
       <aside className={`hidden shrink-0 border-r border-border lg:block ${sidebarCollapsed ? "w-[4.5rem]" : "w-64"}`}>
         <div className="sticky top-0 h-dvh">
-          <Sidebar groups={groups} pathname={pathname} collapsed={sidebarCollapsed} control={
+          <Sidebar groups={groups} pathname={pathname} homeHref={homeHref} collapsed={sidebarCollapsed} control={
             <button type="button" ref={desktopToggle} className={sidebarIconButton}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed}
               onClick={() => setSidebarCollapsed((value) => !value)}>
@@ -315,7 +328,7 @@ function AppWorkspace({
           if (desktopToggle.current?.offsetWidth) desktopToggle.current.focus();
           else mobileTrigger.current?.focus();
         }}>
-        <Sidebar groups={groups} pathname={pathname} onNavigate={() => drawer.current?.close()} control={
+        <Sidebar groups={groups} pathname={pathname} homeHref={homeHref} onNavigate={() => drawer.current?.close()} control={
           <button type="button" className={sidebarIconButton} aria-label="Close navigation" onClick={() => drawer.current?.close()}>
             <X aria-hidden="true" className="size-5" />
           </button>
@@ -336,7 +349,14 @@ function AppWorkspace({
                 }}>
                 <Menu aria-hidden="true" className="size-5" />
               </button>
-              <span className="truncate text-sm font-semibold text-navy">Assurance Portal</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate text-sm font-semibold text-navy">{shellTitle}</span>
+                {currentUser && (
+                  <span className="truncate text-xs font-medium text-navy/60">
+                    {currentUser.roles.join(" · ")}
+                  </span>
+                )}
+              </span>
             </div>
 
             <div ref={topControls} className="flex shrink-0 items-center gap-2">
@@ -455,7 +475,11 @@ function AppWorkspace({
         </main>
         <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-            <span>AcciSure Assurance Portal</span>
+            <span>
+              {platformHome
+                ? "AcciSure manages insurance companies. This account does not run their insurance business."
+                : "This workspace is one insurance company's own business."}
+            </span>
             <div className="flex flex-wrap gap-4">
               <Link href="/privacy-policy" className={textLink}>Privacy policy</Link>
               <Link href="/terms" className={textLink}>Terms &amp; conditions</Link>
@@ -465,7 +489,7 @@ function AppWorkspace({
       </div>
 
       <ConfirmDialog open={confirmLogout} title="Log out of AcciSure?"
-        description="This will end your current portal session." confirmLabel="Logout"
+        description="This will end your current session." confirmLabel="Logout"
         intent="danger" onConfirm={finishLogout} onCancel={() => setConfirmLogout(false)} />
     </div>
   );

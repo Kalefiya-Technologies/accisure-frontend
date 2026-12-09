@@ -240,14 +240,19 @@ export default function RegisterPage() {
         </Button>
       </form>
 
-      <div className="mt-6 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
-        Already have an account?{" "}
-        <Link
-          href="/login"
-          className="font-semibold text-primary hover:underline"
-        >
-          Sign In
-        </Link>
+      <div className="mt-6 space-y-2 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
+        <p>
+          Already have an account?{" "}
+          <Link href="/login" className="font-semibold text-primary hover:underline">
+            Sign In
+          </Link>
+        </p>
+        <p>
+          Representing an insurance company?{" "}
+          <Link href="/register/insurer" className="font-semibold text-primary hover:underline">
+            Register an insurer application
+          </Link>
+        </p>
       </div>
     </AuthPageShell>
   );

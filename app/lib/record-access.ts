@@ -3,7 +3,10 @@ export function isBasicPortalRole(roles?: string[]): boolean {
   const list = roles ?? [];
   const portal = list.includes("Traffic Police") || list.includes("Authority");
   const staff = list.some(
-    (role) => !["Traffic Police", "Authority", "Vehicle Owner"].includes(role)
+    (role) =>
+      !["Traffic Police", "Authority", "Vehicle Owner", "Insurer Applicant"].includes(
+        role
+      )
   );
   return portal && !staff;
 }

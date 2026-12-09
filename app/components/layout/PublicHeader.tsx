@@ -56,7 +56,7 @@ export function PublicHeader() {
               href="/login"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Sign in to portal
+              Insurance company sign in
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -105,7 +105,7 @@ export function PublicHeader() {
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card"
               >
-                Sign in to portal
+                Insurance company sign in
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>

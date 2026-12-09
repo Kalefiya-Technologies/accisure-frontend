@@ -7,7 +7,6 @@ import {
   createGarage,
   createPremiumRule,
   createRecoveryCase,
-  createRepairJob,
   createSettlement,
   normalizeWorkflow,
   recordEvidenceReview as recordEvidenceReviewCore,
@@ -17,13 +16,22 @@ import {
   setGarageStatus,
   setRecoveryStatus,
   setSettlementStatus,
-  updateRepairJob,
   type GarageStatus,
   type RecoveryStatus,
   type RepairStatus,
   type SettlementStatus,
   type StaffWorkflowState,
 } from "./staff-workflow-core";
+import {
+  awardGarageQuote,
+  beginQuoteEvaluation,
+  completeRepair,
+  createRepairRequest,
+  publishRepairTender,
+  recordRepairProgress,
+  startRepairWork,
+  submitGarageQuote,
+} from "./repair-operations-core";
 
 export { EMPTY_WORKFLOW };
 
@@ -81,18 +89,49 @@ export function changeGarageStatus(garageId: string, status: GarageStatus) {
   return apply(setGarageStatus(read(), garageId, status));
 }
 
-export function saveRepairJob(
+export function saveRepairRequest(
   actorId: string,
-  input: Parameters<typeof createRepairJob>[2]
+  input: Parameters<typeof createRepairRequest>[2]
 ) {
-  return apply(createRepairJob(read(), actorId, input));
+  return apply(createRepairRequest(read(), actorId, input));
 }
 
-export function changeRepairJob(
-  repairId: string,
-  updates: Parameters<typeof updateRepairJob>[2]
+export function openRepairTender(repairId: string, actorId: string) {
+  return apply(publishRepairTender(read(), repairId, actorId));
+}
+
+export function submitRepairQuote(
+  actorId: string,
+  input: Parameters<typeof submitGarageQuote>[2]
 ) {
-  return apply(updateRepairJob(read(), repairId, updates));
+  return apply(submitGarageQuote(read(), actorId, input));
+}
+
+export function startRepairEvaluation(repairId: string) {
+  return apply(beginQuoteEvaluation(read(), repairId));
+}
+
+export function approveRepairGarage(
+  repairId: string,
+  quoteId: string,
+  actorId: string
+) {
+  return apply(awardGarageQuote(read(), repairId, quoteId, actorId));
+}
+
+export function beginAssignedRepair(repairId: string) {
+  return apply(startRepairWork(read(), repairId));
+}
+
+export function saveRepairProgress(repairId: string, notes: string) {
+  return apply(recordRepairProgress(read(), repairId, notes));
+}
+
+export function finishRepair(
+  repairId: string,
+  input: Parameters<typeof completeRepair>[2]
+) {
+  return apply(completeRepair(read(), repairId, input));
 }
 
 export function saveSettlement(

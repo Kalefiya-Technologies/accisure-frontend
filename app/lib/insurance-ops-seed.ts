@@ -109,7 +109,7 @@ export const INSURANCE_OPS_SEED: InsuranceOpsState = {
   verificationHistory: [],
   activityEvents: [],
   insuranceCompanies: [
-    { id: "insurer-demo-001", name: "AcciSure Mutual" },
+    { id: "insurer-demo-001", name: "Harbor Mutual" },
     { id: "insurer-demo-002", name: "Northstar General" },
   ],
   accidents: [

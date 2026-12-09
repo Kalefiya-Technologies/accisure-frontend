@@ -19,6 +19,7 @@ import {
   readWorkflow,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
+import { seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
 import { ReportsModule } from "@/app/operations/_components/ReportsModule";
 
 interface DepartmentReportRow {
@@ -34,6 +35,7 @@ interface DepartmentReportRow {
 
 export default function OperationalReportsPage() {
   const { effectivePermissions } = useAuth();
+  const investigationReports = seesOnlyReferredClaims(effectivePermissions);
   const workflow = useSyncExternalStore(
     subscribeWorkflow,
     readWorkflow,
@@ -154,11 +156,19 @@ export default function OperationalReportsPage() {
 
   return (
     <RoleGuard requiredPermission="report:view">
-      <AppShell breadcrumbs={[{ label: "Reporting" }]}>
+      <AppShell
+        breadcrumbs={[
+          { label: investigationReports ? "Investigation Reports" : "Reporting" },
+        ]}
+      >
         <div className="space-y-5">
           <PageHeader
-            title="Operational Reporting"
-            description="Export accidents, claims, financial, and repair records created by staff. Catalog rows appear only when a backend report exists."
+            title={investigationReports ? "Investigation Reports" : "Operational Reporting"}
+            description={
+              investigationReports
+                ? "Review flagged claims, investigation outcomes, and referral history for cases assigned to the fraud desk."
+                : "Export accidents, claims, financial, and repair records created by staff. Catalog rows appear only when a backend report exists."
+            }
             actions={
               <Button
                 variant="outline"

@@ -28,10 +28,10 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function LoginForm() {
+export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, getLockoutStatus, rememberedEmail } = useAuth();
+  const { login, logout, getLockoutStatus, rememberedEmail } = useAuth();
   const { showToast } = useToast();
 
   const initialStateParam = searchParams.get("state");
@@ -47,7 +47,7 @@ function LoginForm() {
   const [nowMs, setNowMs] = useState(0);
   const [formError, setFormError] = useState<string | null>(
     initialStateParam === "suspended"
-      ? "This account has been suspended and cannot access protected screens. Contact a System Administrator."
+      ? "This account has been suspended and cannot access protected screens. Contact a Platform Administrator."
       : null
   );
   const [fieldErrors, setFieldErrors] = useState<{
@@ -124,6 +124,18 @@ function LoginForm() {
       return;
     }
 
+    const openedPlatform = result.redirectTo === "/platform";
+    if (entry === "public" && openedPlatform) {
+      logout();
+      setFormError("This page is for insurer and vehicle owner accounts.");
+      return;
+    }
+    if (entry === "platform" && !openedPlatform) {
+      logout();
+      setFormError("This entry is only for the Platform Administrator.");
+      return;
+    }
+
     showToast({
       type: "success",
       title: "Signed in to AcciSure",
@@ -137,10 +149,12 @@ function LoginForm() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-3xl tracking-tight text-navy">
-            Welcome back
+            {entry === "platform" ? "Platform Administrator" : "Insurance company sign in"}
           </h1>
           <p className="text-sm text-navy/65">
-            Enter your email and password to sign in.
+            {entry === "platform"
+              ? "AcciSure manages insurance companies as its customers. This entry does not open a company's workspace."
+              : "An insurance company signs in to its own workspace. A new company registers before it can apply for that workspace."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -180,14 +194,14 @@ function LoginForm() {
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
         <TextInput
-          label="Email"
+          label={entry === "platform" ? "Email" : "Official company email"}
           type="email"
           required
           autoComplete="username"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           onBlur={handleNormalizeBlur}
-          placeholder="you@example.com"
+          placeholder={entry === "platform" ? "name@organization.com" : "company@insurer.com"}
           leftIcon={<Mail className="h-4 w-4" />}
           error={fieldErrors.identifier}
         />
@@ -225,27 +239,40 @@ function LoginForm() {
           disabled={isLocked}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          Sign In
+          {entry === "platform" ? "Sign in" : "Sign in to company workspace"}
         </Button>
       </form>
 
-      <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-navy/10 pt-5 text-xs sm:flex-row">
-        <span className="text-navy/65">New to AcciSure?</span>
-        <Link
-          href="/register"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-navy/15 bg-page px-4 py-2 font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-        >
-          <UserPlus className="h-3.5 w-3.5 text-primary" />
-          Create Account
-        </Link>
-      </div>
+      {entry === "public" && (
+        <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
+          <h2 className="text-sm font-semibold text-navy">Register an insurance company</h2>
+          <p className="text-sm text-navy/65">
+            This is company registration, not a personal account. The company
+            applies for its own workspace and then manages its own insurance business.
+          </p>
+          <Link
+            href="/register/insurer"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+          >
+            <UserPlus className="h-4 w-4 text-primary" />
+            Register an insurance company
+          </Link>
+          <p className="text-xs text-navy/55">
+            A vehicle owner can{" "}
+            <Link href="/register" className="font-semibold text-primary hover:underline">
+              register personally
+            </Link>
+            .
+          </p>
+        </section>
+      )}
     </>
   );
 }
 
 export default function LoginPage() {
   return (
-    <AuthPageShell maxWidth="sm">
+    <AuthPageShell maxWidth="md">
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <LoginForm />
       </Suspense>

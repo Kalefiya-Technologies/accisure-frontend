@@ -20,7 +20,7 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
-import { listVisibleClaims } from "@/app/lib/insurance-ops-core";
+import { listVisibleClaims, seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
 import {
   CLAIM_STATUS_OPTIONS,
   buildClaimListRows,
@@ -51,6 +51,7 @@ function ClaimsListContent() {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission, accounts } =
     useAuth();
+  const assignedOnly = seesOnlyReferredClaims(effectivePermissions);
   const { state, isHydrated } = useInsuranceOps();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
@@ -240,8 +241,12 @@ function ClaimsListContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Claims"
-        description="Register and review insurance claims. Claim approval is separate from settlement and payment."
+        title={assignedOnly ? "Assigned Claims" : "Claims"}
+        description={
+          assignedOnly
+            ? "Claims referred to you for fraud investigation. Other claims stay with the insurance officer."
+            : "Register and review insurance claims. Claim approval is separate from settlement and payment."
+        }
         badge={
           <StatusBadge
             status={`${filteredRows.length} records`}
@@ -331,9 +336,18 @@ function ClaimsListContent() {
 }
 
 export default function ClaimsListPage() {
+  const { effectivePermissions } = useAuth();
+  const assignedOnly = seesOnlyReferredClaims(effectivePermissions);
   return (
     <RoleGuard requiredPermission="claim:view">
-      <AppShell breadcrumbs={[{ label: "Claims", href: "/claims/list" }]}>
+      <AppShell
+        breadcrumbs={[
+          {
+            label: assignedOnly ? "Assigned Claims" : "Claims",
+            href: "/claims/list",
+          },
+        ]}
+      >
         <Suspense fallback={<PageLoader label="Loading claims..." />}>
           <ClaimsListContent />
         </Suspense>

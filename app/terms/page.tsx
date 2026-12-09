@@ -5,12 +5,12 @@ const TERMS_SECTIONS = [
   {
     id: "acceptance",
     title: "1. Acceptance of Terms",
-    body: "By registering an AcciSure customer account or accessing the AcciSure portal, you agree to comply with these Terms & Conditions and all applicable motor insurance regulations.",
+    body: "By registering an insurance company on the AcciSure platform, or by signing in to a company workspace, you agree to these Terms & Conditions.",
   },
   {
     id: "eligibility",
     title: "2. Account Registration & Role Governance",
-    body: "Public self-registration is reserved exclusively for Vehicle Owners. Every account requires a unique email address and verified email confirmation prior to portal activation. Insurance Staff and Garage Manager accounts are provisioned solely by authorized System Administrators.",
+    body: "Vehicle owners and insurance-company representatives may create their own accounts. A representative account can prepare and track an insurer application only after official email verification. It does not become an insurer workspace account. Approval and activation remain separate steps. Insurance staff accounts are provisioned by the approved insurer after activation.",
   },
   {
     id: "accuracy",
@@ -20,7 +20,7 @@ const TERMS_SECTIONS = [
   {
     id: "suspension",
     title: "4. Account Activation & Suspension",
-    body: "AcciSure reserves the right to suspend accounts exhibiting suspicious activity, policy breaches, or security risks. Suspended accounts are immediately blocked from signing in or accessing protected portal routes.",
+    body: "AcciSure may suspend accounts that show suspicious activity or security risks. Suspended accounts cannot sign in to the platform or a company workspace.",
   },
   {
     id: "repairs",

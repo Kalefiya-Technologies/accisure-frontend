@@ -2,14 +2,12 @@ import { createId } from "@/app/lib/insurance-ops-core";
 
 export type GarageStatus = "Pending" | "Approved" | "Deactivated";
 export type RepairStatus =
-  | "Assigned"
-  | "Estimate Submitted"
-  | "Estimate Approved"
-  | "Changes Requested"
+  | "Requested"
+  | "Tender Open"
+  | "Under Evaluation"
+  | "Awarded"
   | "In Progress"
-  | "On Hold"
-  | "Completed"
-  | "Rework";
+  | "Completed";
 export type SettlementKind = "Repair-based" | "Cash in lieu";
 export type SettlementStatus =
   | "Draft"
@@ -52,15 +50,38 @@ export interface Garage {
 export interface RepairJob {
   id: string;
   claimId: string;
-  garageId: string;
+  assessmentId: string;
   vehicle: string;
   owner: string;
+  damageSummary: string;
+  garageId: string;
+  awardedQuoteId: string;
+  awardedBy: string;
+  awardedAt: string;
   estimateAmount: string;
+  tenderPublishedAt: string;
+  tenderPublishedBy: string;
   status: RepairStatus;
   progressNotes: string;
+  completionReport: string;
+  finalInvoice: string;
+  supportingEvidence: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
+}
+
+export interface GarageQuote {
+  id: string;
+  repairId: string;
+  garageId: string;
+  repairCost: string;
+  spareParts: string;
+  laborCost: string;
+  estimatedCompletionTime: string;
+  repairApproach: string;
+  submittedAt: string;
+  submittedBy: string;
 }
 
 export interface Settlement {
@@ -145,6 +166,7 @@ export interface StaffWorkflowState {
   version: 1;
   garages: Garage[];
   repairs: RepairJob[];
+  garageQuotes: GarageQuote[];
   settlements: Settlement[];
   recoveries: RecoveryCase[];
   premiumRules: PremiumRule[];
@@ -157,6 +179,7 @@ export const EMPTY_WORKFLOW: StaffWorkflowState = {
   version: 1,
   garages: [],
   repairs: [],
+  garageQuotes: [],
   settlements: [],
   recoveries: [],
   premiumRules: [],
@@ -227,54 +250,6 @@ export function setGarageStatus(
       garages: state.garages.map((entry) =>
         entry.id === garageId
           ? { ...entry, status, updatedAt: nowIso() }
-          : entry
-      ),
-    },
-  };
-}
-
-export function createRepairJob(
-  state: StaffWorkflowState,
-  actorId: string,
-  input: Pick<RepairJob, "claimId" | "garageId" | "vehicle" | "owner">
-): WorkflowResult {
-  const missing =
-    requireText(input.claimId, "Claim") ||
-    requireText(input.vehicle, "Vehicle");
-  if (missing) return { ok: false, error: missing, state };
-  const timestamp = nowIso();
-  const job: RepairJob = {
-    ...input,
-    id: createId("repair"),
-    estimateAmount: "",
-    status: "Assigned",
-    progressNotes: "",
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    createdBy: actorId,
-  };
-  return {
-    ok: true,
-    id: job.id,
-    state: { ...state, repairs: [...state.repairs, job] },
-  };
-}
-
-export function updateRepairJob(
-  state: StaffWorkflowState,
-  repairId: string,
-  updates: Partial<Pick<RepairJob, "estimateAmount" | "status" | "progressNotes">>
-): WorkflowResult {
-  const existing = state.repairs.find((entry) => entry.id === repairId);
-  if (!existing) return { ok: false, error: "Repair job not found.", state };
-  return {
-    ok: true,
-    id: repairId,
-    state: {
-      ...state,
-      repairs: state.repairs.map((entry) =>
-        entry.id === repairId
-          ? { ...entry, ...updates, updatedAt: nowIso() }
           : entry
       ),
     },
@@ -588,12 +563,104 @@ export function recordEvidenceReview(
   };
 }
 
+function workflowText(value: unknown) {
+  return typeof value === "string" ? value : "";
+}
+
+function migrateRepairStatus(status: unknown, garageId: string): RepairStatus {
+  switch (status) {
+    case "Requested":
+    case "Tender Open":
+    case "Under Evaluation":
+    case "Awarded":
+    case "In Progress":
+    case "Completed":
+      return status;
+    case "Assigned":
+      return garageId ? "Awarded" : "Requested";
+    case "Estimate Submitted":
+    case "Changes Requested":
+      return "Under Evaluation";
+    case "Estimate Approved":
+      return "Awarded";
+    case "On Hold":
+    case "Rework":
+      return "In Progress";
+    default:
+      return "Requested";
+  }
+}
+
+function normalizeRepair(raw: unknown): RepairJob | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<RepairJob> & { status?: unknown };
+  const id = workflowText(value.id);
+  const claimId = workflowText(value.claimId);
+  if (!id || !claimId) return null;
+  const garageId = workflowText(value.garageId);
+  return {
+    id,
+    claimId,
+    assessmentId: workflowText(value.assessmentId),
+    vehicle: workflowText(value.vehicle),
+    owner: workflowText(value.owner),
+    damageSummary: workflowText(value.damageSummary),
+    garageId,
+    awardedQuoteId: workflowText(value.awardedQuoteId),
+    awardedBy: workflowText(value.awardedBy),
+    awardedAt: workflowText(value.awardedAt),
+    estimateAmount: workflowText(value.estimateAmount),
+    tenderPublishedAt: workflowText(value.tenderPublishedAt),
+    tenderPublishedBy: workflowText(value.tenderPublishedBy),
+    status: migrateRepairStatus(value.status, garageId),
+    progressNotes: workflowText(value.progressNotes),
+    completionReport: workflowText(value.completionReport),
+    finalInvoice: workflowText(value.finalInvoice),
+    supportingEvidence: workflowText(value.supportingEvidence),
+    createdAt: workflowText(value.createdAt),
+    updatedAt: workflowText(value.updatedAt),
+    createdBy: workflowText(value.createdBy),
+  };
+}
+
+function normalizeGarageQuote(raw: unknown): GarageQuote | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<GarageQuote>;
+  const id = workflowText(value.id);
+  const repairId = workflowText(value.repairId);
+  const garageId = workflowText(value.garageId);
+  if (!id || !repairId || !garageId) return null;
+  return {
+    id,
+    repairId,
+    garageId,
+    repairCost: workflowText(value.repairCost),
+    spareParts: workflowText(value.spareParts),
+    laborCost: workflowText(value.laborCost),
+    estimatedCompletionTime: workflowText(value.estimatedCompletionTime),
+    repairApproach: workflowText(value.repairApproach),
+    submittedAt: workflowText(value.submittedAt),
+    submittedBy: workflowText(value.submittedBy),
+  };
+}
+
 export function normalizeWorkflow(raw: unknown): StaffWorkflowState {
   const value = raw as Partial<StaffWorkflowState> | null;
   return {
     version: 1,
     garages: Array.isArray(value?.garages) ? value.garages : [],
-    repairs: Array.isArray(value?.repairs) ? value.repairs : [],
+    repairs: Array.isArray(value?.repairs)
+      ? value.repairs.flatMap((entry) => {
+          const repair = normalizeRepair(entry);
+          return repair ? [repair] : [];
+        })
+      : [],
+    garageQuotes: Array.isArray(value?.garageQuotes)
+      ? value.garageQuotes.flatMap((entry) => {
+          const quote = normalizeGarageQuote(entry);
+          return quote ? [quote] : [];
+        })
+      : [],
     settlements: Array.isArray(value?.settlements) ? value.settlements : [],
     recoveries: Array.isArray(value?.recoveries) ? value.recoveries : [],
     premiumRules: Array.isArray(value?.premiumRules) ? value.premiumRules : [],

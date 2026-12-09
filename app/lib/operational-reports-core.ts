@@ -102,7 +102,7 @@ export function buildReportRows(
       name: `${repair.vehicle} · ${repair.owner}`,
       status: repair.status,
       date: repair.createdAt.slice(0, 10),
-      metric: repair.estimateAmount || "No estimate",
+      metric: repair.estimateAmount || "Not awarded",
     }));
 }
 

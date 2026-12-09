@@ -1,3 +1,5 @@
+import { isInsurerWorkspaceRole } from "@/app/lib/auth-core";
+import type { UserRole } from "@/app/lib/auth-types";
 import type {
   Accident,
   AccidentInvolvedVehicle,
@@ -6,8 +8,10 @@ import type {
 } from "@/app/lib/insurance-ops-types";
 
 const PLATFORM_INSURER = "ALL_INSURERS";
+const PLATFORM_DENY_SCOPE = "__platform_no_insurer_scope__";
 const EXTERNAL_ROLES = new Set([
   "Vehicle Owner",
+  "Insurer Applicant",
   "Garage Manager",
   "Traffic Police",
   "Authority",
@@ -60,12 +64,19 @@ function resolvedActor(actor: ScopeActor): ScopeActor {
   };
 }
 
-/** Insurer id that limits this staff member. External users and platform admins are unscoped. */
+/** Insurer id that limits this staff member. Platform-only actors match no insurer. */
 export function staffInsurerId(actor: ScopeActor): string | undefined {
   const resolved = resolvedActor(actor);
   const roles = resolved.roles ?? [];
-  if (roles.includes("System Administrator")) return undefined;
+  const platformOnly =
+    roles.length > 0 &&
+    roles.every((role) => role === "Platform Administrator" || role === "System Administrator");
+  if (platformOnly) return PLATFORM_DENY_SCOPE;
   const insurerId = resolved.insurerId?.trim();
+  const workspaceStaff = roles.some((role) => isInsurerWorkspaceRole(role as UserRole));
+  if (workspaceStaff && (!insurerId || insurerId === PLATFORM_INSURER)) {
+    return PLATFORM_DENY_SCOPE;
+  }
   if (!insurerId || insurerId === PLATFORM_INSURER) return undefined;
   if (roles.length > 0 && roles.every((role) => EXTERNAL_ROLES.has(role))) {
     return undefined;

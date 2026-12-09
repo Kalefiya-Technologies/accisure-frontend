@@ -115,7 +115,7 @@ export default function DashboardPage() {
           <PageHeader
             title="Welcome back"
             description={
-              currentUser?.roles.join(" · ") ?? "AcciSure staff portal"
+              currentUser?.roles.join(" · ") ?? "Company workspace"
             }
             badge={
               currentUser ? (

@@ -20,7 +20,7 @@ export default function ClaimAssignmentPage() {
         (account) =>
           account.status === "Active" &&
           (account.roles?.some((role) =>
-            ["Insurance Officer", "Insurance Staff", "System Administrator"].includes(
+            ["Insurance Officer"].includes(
               role
             )
           ) ||
@@ -47,7 +47,7 @@ export default function ClaimAssignmentPage() {
     if (!account) return [];
     if (
       account.roles?.some((role) =>
-        ["Insurance Officer", "Insurance Staff", "System Administrator"].includes(
+        ["Insurance Officer"].includes(
           role
         )
       )

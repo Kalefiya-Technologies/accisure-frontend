@@ -24,9 +24,8 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 These are mock sign-ins for local development. All use `Password123!`.
 
-- System Administrator: `admin@accisure.com`
+- Platform Administrator: `admin@accisure.com`
 - Insurance Officer: `officer@accisure.com`
-- Insurance Staff: `staff@accisure.com`
 - Damage Assessor: `assessor@accisure.com`
 - Fraud Investigator: `investigator@accisure.com`
 - Garage Manager: `garage@accisure.com`
@@ -35,7 +34,7 @@ These are mock sign-ins for local development. All use `Password123!`.
 - Vehicle Owner (pending email verification): `pending@accisure.com`
 - Vehicle Owner (suspended): `suspended@accisure.com`
 
-Public registration creates a Vehicle Owner portal login only. An active login does not mean the customer has insurance coverage.
+Public registration creates either a Vehicle Owner login or an Insurer Applicant login. An applicant can track an insurer application only. An active login does not open an insurer workspace or mean the customer has insurance coverage.
 
 ## Learn More
 

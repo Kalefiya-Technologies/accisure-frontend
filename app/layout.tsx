@@ -33,9 +33,9 @@ const ethiopic = Noto_Sans_Ethiopic({
 });
 
 export const metadata: Metadata = {
-  title: "AcciSure | Motor Accident Assurance & Smart Claims Platform",
+  title: "AcciSure | Multi-insurer platform",
   description:
-    "Modern motor insurance technology: instant accident intake, certified garage repairs, and transparent claims assurance.",
+    "AcciSure manages insurance companies as its customers. Each insurance company manages its own insurance business in a separate workspace.",
 };
 
 export default function RootLayout({

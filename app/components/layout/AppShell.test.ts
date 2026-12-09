@@ -136,6 +136,6 @@ test("centers the auth form slot and honors both supported widths", () => {
   };
   expect(render("sm")).toContain("max-w-md");
   expect(render("md")).toContain("max-w-xl");
-  expect(render("sm")).toContain("AcciSure Motor Assurance");
+  expect(render("sm")).toContain("AcciSure platform");
   expect(render("sm")).toContain("<form>Example form</form>");
 });

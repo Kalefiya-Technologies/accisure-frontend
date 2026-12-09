@@ -4,8 +4,13 @@ import { createContext, useContext, useMemo, useSyncExternalStore } from "react"
 import type { ReactNode } from "react";
 import {
   buildTotpUri,
+  applicantRoleChangeAllowed,
   canAccessProtectedApp,
   customerRegistrationRole,
+  isInsurerWorkspaceRole,
+  migrateLegacyPlatformRole,
+  PLATFORM_ADMIN_PERMISSIONS,
+  platformAccessChangeAllowed,
   generateTotpSecret,
   homePathForRoles,
   isStaffAccount,
@@ -59,6 +64,7 @@ export interface RegistrationPayload {
   email: string;
   phone: string;
   password: string;
+  companyLegalName?: string;
 }
 
 export interface AdminCreateAccountPayload extends RegistrationPayload {
@@ -141,6 +147,7 @@ interface AuthContextValue {
     identifier: string
   ) => { locked: boolean; lockedUntil: string | null; remainingSeconds: number };
   registerCustomer: (payload: RegistrationPayload) => AuthActionResult;
+  registerInsurerApplicant: (payload: RegistrationPayload) => AuthActionResult;
   createAccountByAdmin: (payload: AdminCreateAccountPayload) => AuthActionResult;
   updateAccountAccess: (
     accountId: string,
@@ -187,6 +194,7 @@ function demoAccount(
     ...profile,
     password: DEMO_PASSWORD,
     roles: [profile.role],
+    insurerId: isInsurerWorkspaceRole(profile.role) ? "insurer-demo-001" : undefined,
     customPermissions: [],
     status,
     emailVerified: status !== "Pending",
@@ -194,12 +202,6 @@ function demoAccount(
     isSeed: true,
   };
 }
-
-const LEGACY_STAFF_DEMO = demoAccount({
-  id: "USR-DEMO-STAFF", firstName: "Avery", lastName: "Shah",
-  email: "staff@accisure.com", phone: "+251911201408",
-  role: "Insurance Staff", createdAt: "2026-10-22",
-});
 
 const SEED_ACCOUNTS: UserAccount[] = [
   demoAccount({
@@ -220,7 +222,7 @@ const SEED_ACCOUNTS: UserAccount[] = [
   demoAccount({
     id: "USR-1004", firstName: "David", lastName: "Kerr",
     email: "admin@accisure.com", phone: "+251911201400",
-    role: "System Administrator", createdAt: "2026-08-01",
+    role: "Platform Administrator", createdAt: "2026-08-01",
   }),
   demoAccount({
     id: "USR-1005", firstName: "Nadia", lastName: "Chen",
@@ -287,7 +289,6 @@ const SEED_ACCOUNTS: UserAccount[] = [
     email: "management@accisure.com", phone: "+1 (555) 201-4417",
     role: "Management", createdAt: "2026-10-15",
   }),
-  LEGACY_STAFF_DEMO,
 ];
 
 const INITIAL_STORE: AuthStoreState = {
@@ -342,15 +343,52 @@ function challengeKeyFor(
   return `${purpose}:${account ? account.id : resolveIdentifierString(identifier)}`;
 }
 
+function normalizeStoredRole(role: string): UserRole {
+  if (role === "Insurance Staff") return "Insurance Officer";
+  return migrateLegacyPlatformRole(role as UserRole);
+}
+
+function isRemovedStaffDemo(account: { id: string; email: string }) {
+  return account.id === "USR-DEMO-STAFF" || emailKey(account.email) === "staff@accisure.com";
+}
+
+function settleStoredRoles(roles: UserRole[]): UserRole[] {
+  const unique = [...new Set(roles)];
+  const hasPlatform = unique.includes("Platform Administrator");
+  const hasWorkspace = unique.some(isInsurerWorkspaceRole);
+  if (hasPlatform && hasWorkspace) {
+    return unique.filter((role) => role !== "Platform Administrator");
+  }
+  return unique;
+}
+
 function restoreAccounts(saved: UserAccount[]): UserAccount[] {
-  const accounts = saved.map((account) => {
-    const roles = Array.isArray(account.roles) && account.roles.length ? account.roles : [account.role];
-    return {
+  const accounts = saved.flatMap((account) => {
+    if (isRemovedStaffDemo(account)) return [];
+    const storedRoles =
+      Array.isArray(account.roles) && account.roles.length
+        ? account.roles.map((role) => normalizeStoredRole(role))
+        : [normalizeStoredRole(account.role)];
+    const roles = settleStoredRoles(storedRoles);
+    const platformOnly = roles.length > 0 && roles.every((role) => role === "Platform Administrator");
+    const allowedPlatform = new Set<Permission>(PLATFORM_ADMIN_PERMISSIONS);
+    const customPermissions = Array.isArray(account.customPermissions)
+      ? account.customPermissions
+      : [];
+    const insurerId =
+      account.insurerId ??
+      (account.isSeed && roles.some((role) => isInsurerWorkspaceRole(role))
+        ? "insurer-demo-001"
+        : undefined);
+    return [{
       ...account,
       role: roles[0],
       roles,
-      customPermissions: Array.isArray(account.customPermissions) ? account.customPermissions : [],
-    };
+      insurerId,
+      customPermissions: platformOnly
+        ? customPermissions.filter((permission) => allowedPlatform.has(permission))
+        : customPermissions,
+    }];
   });
   for (const seed of SEED_ACCOUNTS) {
     if (
@@ -365,11 +403,6 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
       });
     }
   }
-  if (!accounts.some(({ id, email }) =>
-    id === LEGACY_STAFF_DEMO.id || emailKey(email) === LEGACY_STAFF_DEMO.email
-  )) {
-    accounts.push({ ...LEGACY_STAFF_DEMO, customPermissions: [] });
-  }
   return accounts;
 }
 
@@ -381,15 +414,21 @@ function readStore(): AuthStoreState {
     if (cached?.raw === raw) return cached.state;
 
     const saved = JSON.parse(raw) as Partial<AuthStoreState>;
+    const accounts = Array.isArray(saved.accounts) ? restoreAccounts(saved.accounts) : SEED_ACCOUNTS;
     const state: AuthStoreState = {
-      accounts: Array.isArray(saved.accounts) ? restoreAccounts(saved.accounts) : SEED_ACCOUNTS,
-      currentUserId: saved.currentUserId ?? null,
+      accounts,
+      currentUserId: accounts.some(({ id }) => id === saved.currentUserId)
+        ? saved.currentUserId ?? null
+        : null,
       pendingEmail: saved.pendingEmail ?? null,
       pendingIdentifier: saved.pendingIdentifier ?? saved.pendingEmail ?? null,
       pendingAuthPurpose: saved.pendingAuthPurpose ?? null,
       pendingTotpUserId: saved.pendingTotpUserId ?? null,
       pendingTotpIdentifier: saved.pendingTotpIdentifier ?? null,
-      rememberedEmail: saved.rememberedEmail ?? null,
+      rememberedEmail:
+        saved.rememberedEmail && emailKey(saved.rememberedEmail) === "staff@accisure.com"
+          ? null
+          : saved.rememberedEmail ?? null,
       verificationCodes: saved.verificationCodes ?? {},
       recoveryRequests: saved.recoveryRequests ?? {},
       otpChallenges: saved.otpChallenges ?? {},
@@ -435,7 +474,7 @@ function authorized(state: AuthStoreState, ...permissions: Permission[]): boolea
 
 function canProvisionAccounts(state: AuthStoreState): boolean {
   const user = activeUser(state);
-  return !!user && user.roles.includes("System Administrator") &&
+  return !!user && user.roles.includes("Platform Administrator") &&
     resolveEffectivePermissions(user).includes("user:manage");
 }
 
@@ -445,7 +484,7 @@ function replaceAccount(state: AuthStoreState, next: UserAccount) {
 
 function nextAccountId(accounts: UserAccount[]): string {
   const assignedIds = new Set(accounts.map(({ id }) => id));
-  let number = 1001 + accounts.filter(({ id }) => id !== LEGACY_STAFF_DEMO.id).length;
+  let number = 1001 + accounts.length;
   while (assignedIds.has(`USR-${number}`)) number += 1;
   return `USR-${number}`;
 }
@@ -711,7 +750,7 @@ function finalizeAuthenticatedSession(
     return {
       ok: false,
       accountState: "Suspended",
-      error: `${access.error} Contact a System Administrator.`,
+      error: `${access.error} Contact a Platform Administrator.`,
     };
   }
 
@@ -926,6 +965,60 @@ function verifyOtpInternal(
   };
 }
 
+function registerPendingAccount(
+  payload: RegistrationPayload,
+  role: UserRole
+): AuthActionResult {
+  const state = readStore();
+  const key = emailKey(payload.email);
+  if (!isValidEmail(key)) return failure("Enter a valid email address.");
+  if (findAccount(state, key)) {
+    return failure("An account with this email address already exists. Sign in or recover your password instead.");
+  }
+
+  const normalizedPhone = normalizeEthiopianPhone(payload.phone);
+  if (normalizedPhone) {
+    const duplicatePhone = state.accounts.some(
+      (existing) => normalizeEthiopianPhone(existing.phone) === normalizedPhone
+    );
+    if (duplicatePhone) {
+      return failure("An account with this +251 phone number already exists. Sign in or recover your password instead.");
+    }
+  }
+
+  const account: UserAccount = {
+    ...accountProfile(state, payload),
+    role,
+    roles: [role],
+    customPermissions: [],
+    status: "Pending",
+    emailVerified: false,
+    companyLegalName: payload.companyLegalName?.trim() || undefined,
+  };
+
+  const now = Date.now();
+  const targetIdentifier = normalizedPhone ?? key;
+  const challenge = createChallengeRecord(targetIdentifier, "verification", now, 0);
+  const cKey = challengeKeyFor("verification", account, targetIdentifier);
+
+  writeStore({
+    ...state,
+    accounts: [account, ...state.accounts],
+    pendingEmail: key,
+    pendingIdentifier: targetIdentifier,
+    pendingAuthPurpose: "verification",
+    verificationCodes: { ...state.verificationCodes, [key]: challenge.code },
+    otpChallenges: { ...state.otpChallenges, [cKey]: challenge },
+  });
+  return {
+    ok: true,
+    accountState: "Pending",
+    otpChallenge: toChallengeSummary(challenge, "sent", now, true),
+    redirectTo: `/verify-otp?identifier=${encodeURIComponent(targetIdentifier)}&purpose=verification&code=${challenge.code}`,
+    info: "Registration submitted. Enter the 6-digit OTP to verify and activate your account.",
+  };
+}
+
 // Actions read the latest store at call time, before React necessarily rerenders.
 const actions = {
   findVehicleOwnerByEmail(email) {
@@ -1125,66 +1218,31 @@ const actions = {
   },
 
   registerCustomer(payload) {
-    const state = readStore();
-    const key = emailKey(payload.email);
-    if (!isValidEmail(key)) return failure("Enter a valid email address.");
-    if (findAccount(state, key)) {
-      return failure("An account with this email address already exists. Sign in or recover your password instead.");
-    }
+    return registerPendingAccount(payload, customerRegistrationRole());
+  },
 
-    const normalizedPhone = normalizeEthiopianPhone(payload.phone);
-    if (normalizedPhone) {
-      const duplicatePhone = state.accounts.some(
-        (existing) => normalizeEthiopianPhone(existing.phone) === normalizedPhone
-      );
-      if (duplicatePhone) {
-        return failure("An account with this +251 phone number already exists. Sign in or recover your password instead.");
-      }
-    }
-
-    const role = customerRegistrationRole();
-    const account: UserAccount = {
-      ...accountProfile(state, payload),
-      role,
-      roles: [role],
-      customPermissions: [],
-      status: "Pending",
-      emailVerified: false,
-    };
-
-    const now = Date.now();
-    const targetIdentifier = normalizedPhone ?? key;
-    const challenge = createChallengeRecord(targetIdentifier, "verification", now, 0);
-    const cKey = challengeKeyFor("verification", account, targetIdentifier);
-
-    writeStore({
-      ...state,
-      accounts: [account, ...state.accounts],
-      pendingEmail: key,
-      pendingIdentifier: targetIdentifier,
-      pendingAuthPurpose: "verification",
-      verificationCodes: { ...state.verificationCodes, [key]: challenge.code },
-      otpChallenges: { ...state.otpChallenges, [cKey]: challenge },
-    });
-    return {
-      ok: true,
-      accountState: "Pending",
-      otpChallenge: toChallengeSummary(challenge, "sent", now, true),
-      redirectTo: `/verify-otp?identifier=${encodeURIComponent(targetIdentifier)}&purpose=verification&code=${challenge.code}`,
-      info: "Registration submitted. Enter the 6-digit OTP to verify and activate your account.",
-    };
+  registerInsurerApplicant(payload) {
+    return registerPendingAccount(payload, "Insurer Applicant");
   },
 
   createAccountByAdmin(payload) {
     const state = readStore();
     if (!canProvisionAccounts(state)) {
-      return failure("Only System Administrators can provision staff or user accounts.");
+      return failure("Only Platform Administrators can provision staff or user accounts.");
     }
 
     const key = emailKey(payload.email);
     if (!isValidEmail(key)) return failure("Enter a valid email address.");
     if (findAccount(state, key)) return failure("An account with this email address already exists.");
-    const roles = payload.roles?.length ? [...payload.roles] : [payload.role];
+    const roles = [...new Set((payload.roles?.length ? payload.roles : [payload.role]).map(migrateLegacyPlatformRole))];
+    const platformChange = platformAccessChangeAllowed(roles, payload.customPermissions ?? []);
+    if (!platformChange.ok) return failure(platformChange.error);
+    const applicantChange = applicantRoleChangeAllowed(
+      [],
+      roles,
+      payload.customPermissions ?? []
+    );
+    if (!applicantChange.ok) return failure(applicantChange.error);
     const account: UserAccount = {
       ...accountProfile(state, payload),
       role: roles[0],
@@ -1204,6 +1262,15 @@ const actions = {
       return failure("You are not authorized to modify user roles or permissions.");
     }
     if (!roles.length) return failure("At least one role must remain assigned to the user.");
+    const nextRoles = [...new Set(roles.map(migrateLegacyPlatformRole))];
+    const platformChange = platformAccessChangeAllowed(nextRoles, customPermissions);
+    if (!platformChange.ok) return failure(platformChange.error);
+    const applicantChange = applicantRoleChangeAllowed(
+      state.accounts.find(({ id }) => id === accountId)?.roles ?? [],
+      nextRoles,
+      customPermissions
+    );
+    if (!applicantChange.ok) return failure(applicantChange.error);
     const account = state.accounts.find(({ id }) => id === accountId);
     if (!account) return failure("No account found for that ID.");
     const customerRole = customerRegistrationRole();
@@ -1215,15 +1282,15 @@ const actions = {
       !existingCustomPermissions.has(normalizePermission(permission)),
     );
     if ((grantsStaffRole || grantsCustomPermission) && !canProvisionAccounts(state)) {
-      return failure("Only System Administrators can grant staff or administrator roles or new custom permissions.");
+      return failure("Only Platform Administrators can grant staff or administrator roles or new custom permissions.");
     }
 
     writeStore({
       ...state,
       accounts: replaceAccount(state, {
         ...account,
-        role: roles[0],
-        roles: [...roles],
+        role: nextRoles[0],
+        roles: nextRoles,
         customPermissions: [...customPermissions],
       }),
     });
@@ -1356,7 +1423,7 @@ const actions = {
   updateAccountStatus(accountId, status) {
     const state = readStore();
     if (!authorized(state, "user:manage")) {
-      return failure("Only System Administrators can activate or suspend accounts.");
+      return failure("Only Platform Administrators can activate or suspend accounts.");
     }
     const account = state.accounts.find(({ id }) => id === accountId);
     if (!account) return failure("No account found for that ID.");

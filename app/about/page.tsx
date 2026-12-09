@@ -19,7 +19,7 @@ const CORE_VALUES = [
   {
     title: "Driver-first accountability",
     description:
-      "When an accident happens, our role is to restore mobility quickly and coordinate certified repairs without friction.",
+      "Each insurance company restores its own customers. AcciSure keeps that work inside the company's workspace.",
   },
   {
     title: "Verified quality standards",
@@ -34,7 +34,7 @@ const STAKEHOLDERS = [
     text: "Submit incidents in minutes and follow every status milestone live.",
   },
   {
-    role: "Insurance staff",
+    role: "Insurance officers",
     text: "Review verified damage packets with full SLA visibility.",
   },
   {
@@ -53,14 +53,12 @@ export default function AboutPage() {
             About AcciSure
           </p>
           <h1 className="mt-4 font-display text-4xl tracking-tight text-navy sm:text-5xl lg:text-6xl">
-            Motor accident assurance, rebuilt around trust and speed.
+            One platform for many insurance companies.
           </h1>
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-navy/75">
-            AcciSure was founded by automotive engineers, claims specialists,
-            and software architects who saw how broken post-accident recovery
-            had become. We bring vehicle owners, insurance adjusters, and
-            certified repair garages together on a single, transparent
-            platform.
+            AcciSure manages insurance companies as its customers. Each company
+            uses its own workspace for policyholders, claims, repairs, and
+            payments. The platform does not replace that company.
           </p>
         </div>
       </section>
@@ -192,10 +190,11 @@ export default function AboutPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-14 sm:px-6 lg:px-8">
           <div className="max-w-xl">
             <h2 className="font-display text-3xl tracking-tight text-navy sm:text-4xl">
-              Ready for a calmer claims experience?
+              Register your insurance company.
             </h2>
             <p className="mt-2 text-sm text-navy/70">
-              Explore our services or create your customer account today.
+              Become an AcciSure customer and manage your own insurance business
+              in a separate workspace.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -209,7 +208,7 @@ export default function AboutPage() {
               href="/login"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Sign in to portal
+              Insurance company sign in
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

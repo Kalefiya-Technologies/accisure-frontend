@@ -5,7 +5,9 @@ import {
   customerRegistrationRole,
   generateTotpCode,
   generateTotpSecret,
+  applicantRoleChangeAllowed,
   homePathForRoles,
+  loginEntryForRoles,
   isStaffAccount,
   isValidEmail,
   isValidEthiopianPhone,
@@ -30,7 +32,62 @@ describe("homePathForRoles", () => {
       "/operations/investigations"
     );
     expect(homePathForRoles(["Garage Manager"])).toBe("/repairs");
-    expect(homePathForRoles(["System Administrator"])).toBe("/dashboard");
+    expect(homePathForRoles(["Platform Administrator"])).toBe("/platform");
+    expect(homePathForRoles(["System Administrator"])).toBe("/platform");
+    expect(homePathForRoles(["Insurer Applicant"])).toBe("/insurer-application");
+    expect(homePathForRoles(["Insurance Officer"])).toBe("/dashboard");
+  });
+});
+
+describe("login entry", () => {
+  it("keeps the platform administrator on the private entry", () => {
+    expect(loginEntryForRoles(["Platform Administrator"])).toBe("platform");
+    expect(loginEntryForRoles(["System Administrator"])).toBe("platform");
+    expect(loginEntryForRoles(["Insurance Officer"])).toBe("public");
+    expect(loginEntryForRoles(["Vehicle Owner"])).toBe("public");
+    expect(loginEntryForRoles(["Insurer Applicant"])).toBe("public");
+  });
+});
+
+describe("Insurer Applicant access", () => {
+  it("keeps an applicant on application permissions only", () => {
+    const permissions = resolveEffectivePermissions({
+      role: "Insurer Applicant",
+      roles: ["Insurer Applicant"],
+    });
+
+    expect(permissions).toEqual([
+      "insurer-application:view",
+      "insurer-application:edit",
+      "profile:password",
+    ]);
+    expect(permissions).not.toContain("dashboard:view");
+    expect(permissions).not.toContain("claim:approve");
+    expect(permissions).not.toContain("user:manage");
+    expect(
+      isStaffAccount({ role: "Insurer Applicant", roles: ["Insurer Applicant"] })
+    ).toBe(false);
+  });
+
+  it("refuses to turn an applicant account into an insurer workspace account", () => {
+    expect(
+      applicantRoleChangeAllowed(
+        ["Insurer Applicant"],
+        ["Insurer Applicant", "Insurance Officer"],
+        []
+      )
+    ).toEqual({
+      ok: false,
+      error:
+        "An applicant account cannot receive insurer workspace access. Approval and activation are separate steps.",
+    });
+    expect(
+      applicantRoleChangeAllowed([], ["Insurer Applicant"], [])
+    ).toEqual({
+      ok: false,
+      error:
+        "Insurer applicant accounts are created only through insurer registration.",
+    });
   });
 });
 
@@ -66,7 +123,6 @@ describe("resolveEffectivePermissions", () => {
 
   const operationsGrantsFor = (
     role:
-      | "Insurance Staff"
       | "Insurance Officer"
       | "Payment Administrator"
       | "System Administrator"
@@ -75,23 +131,7 @@ describe("resolveEffectivePermissions", () => {
       operationsPermissions.includes(permission)
     );
 
-  it("grants Insurance Staff the locked customer, vehicle, policy, and premium permissions", () => {
-    expect(operationsGrantsFor("Insurance Staff")).toEqual([
-      "customer:view",
-      "customer:create",
-      "customer:edit",
-      "customer:verify",
-      "vehicle:view",
-      "vehicle:create",
-      "vehicle:edit",
-      "policy:view",
-      "policy:create",
-      "policy:edit",
-      "premium:view",
-    ]);
-  });
-
-  it("grants Insurance Officer all Staff permissions plus officer operations", () => {
+  it("grants Insurance Officer the full operations permissions", () => {
     expect(operationsGrantsFor("Insurance Officer")).toEqual(
       operationsPermissions
     );
@@ -106,10 +146,20 @@ describe("resolveEffectivePermissions", () => {
     ]);
   });
 
-  it("grants System Administrator the union of all operations permissions", () => {
-    expect(operationsGrantsFor("System Administrator")).toEqual(
-      operationsPermissions
-    );
+  it("keeps Platform Administrator out of insurer operations", () => {
+    const permissions = resolveEffectivePermissions({
+      role: "Platform Administrator",
+      roles: ["Platform Administrator"],
+      customPermissions: ["claim:approve", "customer:view", "payment:process", "report:view"],
+    });
+    expect(permissions).toEqual([
+      "platform:view",
+      "user:manage",
+      "role:manage",
+      "notification:view",
+      "profile:password",
+    ]);
+    expect(operationsGrantsFor("Insurance Officer")).toEqual(operationsPermissions);
   });
 
   it("merges role permissions without duplicates", () => {
@@ -157,18 +207,16 @@ describe("resolveEffectivePermissions", () => {
       roles: ["Insurance Officer"],
     });
     const admin = resolveEffectivePermissions({
-      role: "System Administrator",
-      roles: ["System Administrator"],
+      role: "Platform Administrator",
+      roles: ["Platform Administrator"],
     });
     expect(officer).toEqual(
       expect.arrayContaining(["police:refer", "police:view"])
     );
     expect(officer).not.toContain("police:investigate");
-    expect(admin).toEqual(
-      expect.arrayContaining(["police:refer", "police:view"])
-    );
-    expect(admin).not.toContain("police:record-report");
-    expect(admin).not.toContain("police:investigate");
+    expect(admin).not.toContain("police:refer");
+    expect(admin).not.toContain("police:view");
+    expect(admin).not.toContain("claim:view");
   });
 
   it("grants specialized permissions to the added spec roles", () => {
@@ -291,9 +339,9 @@ describe("Ethiopian +251 phone normalization", () => {
       kind: "phone",
       value: "+251911223344",
     });
-    expect(normalizeAuthIdentifier(" Staff@AcciSure.com ")).toEqual({
+    expect(normalizeAuthIdentifier(" Officer@AcciSure.com ")).toEqual({
       kind: "email",
-      value: "staff@accisure.com",
+      value: "officer@accisure.com",
     });
     expect(normalizeAuthIdentifier("not-an-id")).toBeNull();
   });

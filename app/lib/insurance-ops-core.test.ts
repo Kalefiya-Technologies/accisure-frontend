@@ -5,6 +5,7 @@ import {
   addCustomerDocument,
   addCalendarMonths,
   canCallerViewClaim,
+  seesOnlyReferredClaims,
   cancelPolicy,
   cancelPremium,
   assignClaimOfficer,
@@ -1167,7 +1168,7 @@ describe("createClaim and claim visibility", () => {
     expect(claim.accidentDate).toBe("2026-11-20");
     expect(claim.customerId).toBe("customer-demo-001");
     expect(claim.coverageSnapshot.policyNumber).toBe("POL-ACC-1001");
-    expect(claim.coverageSnapshot.insurerName).toBe("AcciSure Mutual");
+    expect(claim.coverageSnapshot.insurerName).toBe("Harbor Mutual");
     expect(claim.decisions).toEqual([
       expect.objectContaining({
         action: "registered",
@@ -1250,6 +1251,23 @@ describe("createClaim and claim visibility", () => {
       })
     ).toBe(false);
     expect(listVisibleClaims(created.state, ownerViewer)).toHaveLength(1);
+    const investigator = {
+      accountId: "USR-FRAUD",
+      name: "Fraud Investigator",
+      permissions: ["claim:view", "investigation:view", "investigation:manage"],
+    };
+    expect(seesOnlyReferredClaims(investigator.permissions)).toBe(true);
+    expect(canCallerViewClaim(created.state, claim, investigator)).toBe(false);
+    const referred = {
+      ...created.state,
+      claims: [{ ...claim, status: "Investigation Pending" as const }],
+    };
+    expect(canCallerViewClaim(referred, referred.claims[0], investigator)).toBe(true);
+    const assigned = {
+      ...created.state,
+      claims: [{ ...claim, assignedOfficerAccountId: investigator.accountId }],
+    };
+    expect(canCallerViewClaim(assigned, assigned.claims[0], investigator)).toBe(true);
     expect(isOpenClaimStatus("Submitted")).toBe(true);
     expect(isOpenClaimStatus("Closed")).toBe(false);
     expect(

@@ -1,8 +1,9 @@
 export type UserRole =
   | "Vehicle Owner"
+  | "Insurer Applicant"
+  | "Platform Administrator"
   | "System Administrator"
   | "Insurance Officer"
-  | "Insurance Staff"
   | "Underwriter"
   | "Damage Assessor"
   | "Fraud Investigator"
@@ -100,6 +101,9 @@ export type Permission =
   | "role:manage"
   | "audit:view"
   | "profile:password"
+  | "platform:view"
+  | "insurer-application:view"
+  | "insurer-application:edit"
   | "police:view"
   | "police:refer"
   | "police:investigate"
@@ -126,6 +130,8 @@ export interface UserAccount {
   customPermissions?: Permission[];
   /** Optional tenant scope for insurer-limited staff views. */
   insurerId?: string;
+  /** Insurance company being registered by an Insurer Applicant. */
+  companyLegalName?: string;
   status: AccountStatus;
   emailVerified: boolean;
   phoneVerified?: boolean;

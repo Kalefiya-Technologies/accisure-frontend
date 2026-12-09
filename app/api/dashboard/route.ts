@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { validateDateRange } from "@/app/lib/date-utils";
+import { seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
 import type {
   DashboardChartConfig,
   DashboardConfigResponse,
@@ -21,6 +22,32 @@ interface DashboardRequestBody {
 }
 
 const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
+  {
+    id: "platform-admin",
+    label: "System control",
+    items: [
+      {
+        id: "nav-platform",
+        label: "System control",
+        href: "/platform",
+        iconKey: "control",
+        requiredPermission: "platform:view",
+      },
+    ],
+  },
+  {
+    id: "insurer-application",
+    label: "Insurer Application",
+    items: [
+      {
+        id: "nav-insurer-application",
+        label: "Application",
+        href: "/insurer-application",
+        iconKey: "policies",
+        requiredPermission: "insurer-application:view",
+      },
+    ],
+  },
   {
     id: "main-dashboard",
     label: "Main Dashboard",
@@ -471,11 +498,11 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     id: "garage-assigned",
     label: "Assigned Repairs",
     value: 0,
-    subtitle: "Repair jobs assigned to garage",
+    subtitle: "Tenders awarded to a garage",
     tone: "info",
     iconKey: "repairs",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=awarded",
     targetPermission: "repair:manage",
   },
   {
@@ -486,7 +513,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "warning",
     iconKey: "file-plus",
     requiredPermission: "quotation:manage",
-    href: "/repairs",
+    href: "/repairs?section=quotes",
     targetPermission: "repair:manage",
   },
   {
@@ -497,7 +524,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "accent",
     iconKey: "activity",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=active",
     targetPermission: "repair:manage",
   },
   {
@@ -508,7 +535,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "success",
     iconKey: "check",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=completed",
     targetPermission: "repair:manage",
   },
 
@@ -638,7 +665,7 @@ const CHART_DEFINITIONS: DashboardChartConfig[] = [
   {
     id: "chart-repairs-by-status",
     title: "Repairs by Status",
-    subtitle: "Assigned, pending quotation, active, and completed repairs",
+    subtitle: "Requests, open tenders, active work, and completed repairs",
     type: "donut",
     requiredPermission: "repair:manage",
     points: [],
@@ -822,8 +849,8 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
   {
     id: "qa-view-assignments",
     label: "View Assignments",
-    description: "Review repair jobs assigned to your workshop",
-    href: "/repairs",
+    description: "Review repair jobs awarded to your workshop",
+    href: "/repairs?section=awarded",
     iconKey: "repairs",
     tone: "info",
     requiredPermission: "repair:manage",
@@ -831,21 +858,21 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
   {
     id: "qa-submit-quotation",
     label: "Submit Quotation",
-    description: "Prepare and submit repair cost estimates for approval",
-    href: "/repairs?action=submit-quotation",
+    description: "Submit repair cost, parts, labor, time, and approach for an open tender",
+    href: "/repairs?section=tenders",
     iconKey: "file-plus",
     tone: "warning",
     requiredPermission: "quotation:manage",
     requiresConfirmation: true,
     confirmTitle: "Proceed to Quotation Submission?",
     confirmDescription:
-      "Submitted repair quotations are routed to the insurer for cost approval.",
+      "Submitted quotations are compared by the insurance company before a garage is approved.",
   },
   {
     id: "qa-update-repair-progress",
     label: "Update Repair Progress",
-    description: "Update workshop bay milestones and completion status",
-    href: "/repairs?action=update-progress",
+    description: "Record repair progress, then submit the completion report, invoice, and evidence",
+    href: "/repairs?section=active",
     iconKey: "activity",
     tone: "success",
     requiredPermission: "repair:manage",
@@ -925,7 +952,7 @@ const RECORDS_SECTION_DEFINITIONS: Omit<DashboardRecordsSection, "records">[] =
       requiredPermission: "repair:manage",
       emptyTitle: "No recent repairs",
       emptyDescription:
-        "Assigned garage repair records for the selected date range will appear here.",
+        "Repair requests, quotations, and workshop jobs for the selected date range will appear here.",
     },
     {
       id: "records-payments",
@@ -958,9 +985,17 @@ function buildAuthorizedDashboardShell(
   const to = body.to?.trim() ?? "";
   const timezone = body.timezone?.trim() || "UTC";
 
+  const investigatorDesk = seesOnlyReferredClaims(body.permissions ?? []);
   const navigationGroups = ALL_NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => hasPerm(item.requiredPermission)),
+    items: group.items
+      .filter((item) => hasPerm(item.requiredPermission))
+      .map((item) => {
+        if (!investigatorDesk) return item;
+        if (item.id === "nav-claims") return { ...item, label: "Assigned Claims" };
+        if (item.id === "nav-reports") return { ...item, label: "Investigation Reports" };
+        return item;
+      }),
   })).filter((group) => group.items.length > 0);
 
   const summaryCards = SUMMARY_CARD_DEFINITIONS.filter((card) =>

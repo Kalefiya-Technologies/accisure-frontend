@@ -10,49 +10,49 @@ const CLAIM_STEPS = [
     step: "01",
     title: "Report the incident",
     description:
-      "Share what happened and upload photos so your insurer can open the case quickly.",
+      "The policyholder reports the incident to their insurance company on the platform.",
     icon: Camera,
   },
   {
     step: "02",
     title: "Coverage review",
     description:
-      "Your policy and documents are checked so missing pieces are caught early.",
+      "The insurance company checks its own policy and documents in its workspace.",
     icon: FileCheck2,
   },
   {
     step: "03",
     title: "Repair coordination",
     description:
-      "Certified garages reserve a bay, order parts, and keep milestones visible.",
+      "The company coordinates repair with the garages it uses.",
     icon: Wrench,
   },
   {
     step: "04",
     title: "Settlement & handover",
     description:
-      "Receive payout or drive out with documented repair assurance.",
+      "The company settles the claim for its own customer.",
     icon: ShieldCheck,
   },
 ] as const;
 
 const SERVICE_BANDS = [
   {
-    title: "Comprehensive motor protection",
+    title: "Company policies",
     description:
-      "Collision, weather, theft, and liability coverage with digital policy cards and roadside dispatch when you need it.",
+      "Each insurance company manages its own policies in its workspace.",
     href: "/services",
   },
   {
-    title: "Evidence-led claim review",
+    title: "Company claims",
     description:
-      "Upload scene photos once. Severity and estimate checks move faster so adjusters spend time on decisions, not paperwork.",
+      "Claim review, evidence, and decisions stay inside that company's workspace.",
     href: "/services",
   },
   {
-    title: "Certified garage network",
+    title: "Company repairs",
     description:
-      "OEM-aligned body shops and calibration centers with live bay progress and direct settlement.",
+      "The company coordinates its own repairs and settlements. AcciSure does not decide the claim.",
     href: "/services",
   },
 ] as const;
@@ -61,13 +61,13 @@ const BENEFITS = [
   {
     title: "Status you can trust",
     description:
-      "Every claim shows the stage, next action, and who owns it — no black-box waiting.",
+      "Inside a company workspace, each claim shows its stage and the person responsible.",
     icon: Timer,
   },
   {
     title: "Role-verified access",
     description:
-      "Owners, adjusters, and garages only see the records they are authorized to handle.",
+      "A company sees its own records. It does not see another company's business.",
     icon: Lock,
   },
   {
@@ -85,7 +85,7 @@ export default function HomePage() {
       <section className="relative isolate min-h-[88vh] overflow-hidden bg-navy text-card">
         <Image
           src={heroVehicleImg}
-          alt="Modern vehicle protected by AcciSure motor assurance"
+          alt="Vehicle on the AcciSure platform"
           priority
           className="animate-hero-media absolute inset-0 h-full w-full object-cover"
         />
@@ -98,19 +98,26 @@ export default function HomePage() {
               AcciSure
             </p>
             <h1 className="max-w-xl text-2xl font-semibold leading-snug text-card/95 sm:text-3xl">
-              Clarity after an accident — from first report to verified repair.
+              AcciSure manages insurance companies.
             </h1>
             <p className="max-w-lg text-base leading-relaxed text-card/70">
-              Motor assurance, claims, and certified repairs — coordinated in one
-              secure operations portal for staff and partners.
+              Insurance companies are AcciSure&apos;s customers. Each company
+              manages its own policyholders, claims, repairs, and payments in a
+              separate workspace.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <Link
                 href="/login"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-sm font-semibold text-card transition hover:bg-primary/90"
               >
-                Sign in to portal
+                Insurance company sign in
                 <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/register/insurer"
+                className="inline-flex items-center gap-2 rounded-lg border border-card/30 px-6 py-3.5 text-sm font-semibold text-card transition hover:bg-card/10"
+              >
+                Register an insurance company
               </Link>
             </div>
           </div>
@@ -128,8 +135,8 @@ export default function HomePage() {
               Four clear steps from scene to resolution
             </h2>
             <p className="text-sm leading-relaxed text-navy/65 sm:text-base">
-              Policyholders, adjusters, and garages stay aligned at every
-              milestone.
+              Inside its workspace, an insurance company takes a claim from the
+              first report through repair and settlement.
             </p>
           </div>
 
@@ -174,10 +181,10 @@ export default function HomePage() {
       <section className="reveal-on-scroll mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-3">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-            Protection suite
+            On the platform
           </p>
           <h2 className="font-display text-3xl tracking-tight text-navy sm:text-4xl">
-            Coverage and repair support built for modern drivers
+            What an insurance company runs in its workspace
           </h2>
         </div>
 
@@ -220,14 +227,14 @@ export default function HomePage() {
           <div className="flex flex-col justify-center space-y-8 px-4 py-16 sm:px-8 lg:px-12">
             <div className="space-y-3">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                Why drivers stay
+                Separate workspaces
               </p>
               <h2 className="font-display text-3xl tracking-tight sm:text-4xl">
-                Accountability, precision, and human-first care
+                Each company keeps its own records
               </h2>
               <p className="max-w-md text-sm leading-relaxed text-card/65">
-                Traditional claims force you to chase updates across phone trees.
-                AcciSure keeps the path visible and the people responsible.
+                AcciSure does not act as one insurance company. A company sees
+                its own policyholders and claims, and not another company's.
               </p>
             </div>
             <ul className="space-y-6">
@@ -259,11 +266,11 @@ export default function HomePage() {
         <div className="flex flex-col items-start justify-between gap-8 border-t border-navy/10 pt-14 lg:flex-row lg:items-end">
           <div className="max-w-xl space-y-3">
             <h2 className="font-display text-3xl tracking-tight text-navy sm:text-4xl">
-              Protect every journey with AcciSure
+              Join the AcciSure platform
             </h2>
             <p className="text-sm leading-relaxed text-navy/65 sm:text-base">
-              Authorized staff and partners sign in to run policies, claims, and
-              repairs from the operations portal.
+              An insurance company signs in to its own workspace and manages its
+              own insurance business there.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -271,7 +278,7 @@ export default function HomePage() {
               href="/login"
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Sign in to portal
+              Insurance company sign in
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

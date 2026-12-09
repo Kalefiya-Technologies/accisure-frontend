@@ -42,7 +42,7 @@ const TIMELINE_STAGES = [
   {
     phase: "03",
     duration: "1 – 4 hr SLA",
-    actor: "Insurance staff",
+    actor: "Insurance officer",
     title: "Specialist verification",
     description:
       "When human review is required — multi-vehicle liability or complex repairs — an adjuster works from a complete packet.",
@@ -59,7 +59,7 @@ const TIMELINE_STAGES = [
     actor: "Certified garage",
     title: "Bay scheduling & progress",
     description:
-      "Partner garages confirm parts, reserve a bay, and update milestones directly in the portal.",
+      "The company's garages confirm parts, reserve a bay, and update milestones in that company's workspace.",
     deliverables: [
       "Scheduled → In Progress → Completed",
       "Calibration and safety verification",
@@ -70,7 +70,7 @@ const TIMELINE_STAGES = [
   {
     phase: "05",
     duration: "Sign-off",
-    actor: "Owner & AcciSure",
+    actor: "Vehicle owner and insurer",
     title: "Settlement & handover",
     description:
       "Receive payout or collect your vehicle with digital documentation and a durable claim record.",
@@ -93,11 +93,11 @@ export default function HowItWorksPage() {
               How it works
             </p>
             <h1 className="font-display text-4xl tracking-tight text-navy sm:text-5xl">
-              A transparent timeline from accident to resolution
+              How a company handles a claim in its workspace
             </h1>
             <p className="text-base leading-relaxed text-navy/65">
-              Every step stays visible across drivers, specialists, and certified
-              repair partners — so you always know what happens next.
+              The insurance company runs this path for its own customers. AcciSure
+              is the platform that keeps each company's work separate.
             </p>
           </div>
         </div>
@@ -147,10 +147,10 @@ export default function HowItWorksPage() {
         <div className="mt-14 flex flex-col items-start justify-between gap-6 border-t border-navy/10 pt-10 sm:flex-row sm:items-end">
           <div className="space-y-2">
             <h3 className="font-display text-2xl text-navy">
-              Ready to register or open the portal?
+              Register your insurance company on the platform.
             </h3>
             <p className="text-sm text-navy/65">
-              Create an account or sign in to manage claims and repairs.
+              The company then signs in to its own workspace.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -158,7 +158,7 @@ export default function HowItWorksPage() {
               href="/login"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              Sign in to portal
+              Insurance company sign in
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

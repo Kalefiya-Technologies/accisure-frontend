@@ -21,7 +21,7 @@ export function BrandLogo({
     <Link
       href={href}
       onNavigate={onNavigate}
-      aria-label="AcciSure Motor Assurance"
+      aria-label="AcciSure platform"
       title="AcciSure"
       className={`group inline-flex items-center rounded-sm ${focusRing}`}
     >
