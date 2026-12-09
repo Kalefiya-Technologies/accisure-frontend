@@ -258,11 +258,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
             Register an insurance company
           </Link>
           <p className="text-xs text-navy/55">
-            A vehicle owner can{" "}
-            <Link href="/register" className="font-semibold text-primary hover:underline">
-              register personally
-            </Link>
-            .
+            Vehicle owners use a separate personal registration page.
           </p>
         </section>
       )}

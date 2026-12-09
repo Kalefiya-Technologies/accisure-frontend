@@ -132,9 +132,10 @@ export default function RegisterInsurerApplicantPage() {
           Register an insurance company
         </h1>
         <p className="text-sm leading-relaxed text-navy/65">
-          This registers the insurance company as an AcciSure customer. It is
-          not a personal account. After the official company email is verified,
-          the company can apply for its own workspace.
+          This registers the insurance company for its own workspace on
+          AcciSure. It is not a personal or vehicle-owner account. After the
+          official company email is verified, continue in that company's
+          workspace application.
         </p>
       </div>
 
@@ -281,19 +282,11 @@ export default function RegisterInsurerApplicantPage() {
         </Button>
       </form>
 
-      <div className="mt-6 flex flex-col gap-2 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
+      <div className="mt-6 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
         <p>
           Already registered?{" "}
           <Link href="/login" className="font-semibold text-primary hover:underline">
-            Sign in to the company application
-          </Link>
-        </p>
-        <p>
-          <Link
-            href="/register"
-            className="font-semibold text-navy/55 hover:text-primary"
-          >
-            Personal vehicle owner registration
+            Sign in to this company's workspace
           </Link>
         </p>
       </div>

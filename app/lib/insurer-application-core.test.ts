@@ -43,7 +43,7 @@ describe("createDraftApplication", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toBe(
-        "Verify your official email before starting an insurer application."
+        "Verify the official company email before starting the insurance company application."
       );
     }
     expect(result.applications).toEqual([]);
@@ -87,7 +87,7 @@ describe("createDraftApplication", () => {
 
     expect(second.ok).toBe(false);
     if (!second.ok) {
-      expect(second.error).toBe("You already have an open insurer application.");
+      expect(second.error).toBe("This insurance company already has an open application.");
     }
   });
 });
