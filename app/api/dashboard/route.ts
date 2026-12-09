@@ -210,6 +210,20 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         requiredPermission: "user:manage",
       },
       {
+        id: "nav-admin-insurer-apps",
+        label: "Insurer Applications",
+        href: "/admin/insurer-applications",
+        iconKey: "insurers",
+        requiredPermission: "user:manage",
+      },
+      {
+        id: "nav-admin-invitations",
+        label: "Onboarding Invitations",
+        href: "/admin/invitations",
+        iconKey: "invitations",
+        requiredPermission: "user:manage",
+      },
+      {
         id: "nav-profile",
         label: "Profile & Security",
         href: "/profile",

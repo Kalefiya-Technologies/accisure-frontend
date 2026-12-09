@@ -66,6 +66,10 @@ export interface AdminCreateAccountPayload extends RegistrationPayload {
   customPermissions?: Permission[];
 }
 
+export interface AcceptInvitedAccountPayload extends RegistrationPayload {
+  role: UserRole;
+}
+
 export interface OtpChallengeSummary {
   identifier: string;
   purpose: OtpPurpose;
@@ -141,6 +145,9 @@ interface AuthContextValue {
   ) => { locked: boolean; lockedUntil: string | null; remainingSeconds: number };
   registerCustomer: (payload: RegistrationPayload) => AuthActionResult;
   createAccountByAdmin: (payload: AdminCreateAccountPayload) => AuthActionResult;
+  acceptInvitedAccount: (
+    payload: AcceptInvitedAccountPayload
+  ) => AuthActionResult & { accountId?: string };
   updateAccountAccess: (
     accountId: string,
     roles: UserRole[],
@@ -1161,6 +1168,37 @@ const actions = {
     };
     writeStore({ ...state, accounts: [account, ...state.accounts] });
     return { ok: true, info: `Account provisioned for ${account.email} (${roles.join(", ")}).` };
+  },
+
+  acceptInvitedAccount(payload) {
+    const state = readStore();
+    const key = emailKey(payload.email);
+    if (!isValidEmail(key)) return failure("Enter a valid email address.");
+    if (findAccount(state, key)) {
+      return failure("An account with this email address already exists.");
+    }
+    const normalizedPhone = normalizeEthiopianPhone(payload.phone);
+    if (!normalizedPhone) {
+      return failure("Enter a valid Ethiopian phone number in +251 format.");
+    }
+    if (findAccount(state, normalizedPhone)) {
+      return failure("An account with this phone number already exists.");
+    }
+    const account: UserAccount = {
+      ...accountProfile(state, { ...payload, phone: normalizedPhone }),
+      role: payload.role,
+      roles: [payload.role],
+      customPermissions: [],
+      status: "Active",
+      emailVerified: true,
+      phoneVerified: true,
+    };
+    writeStore({ ...state, accounts: [account, ...state.accounts] });
+    return {
+      ok: true,
+      accountId: account.id,
+      info: `Account activated for ${account.email} (${payload.role}).`,
+    };
   },
 
   updateAccountAccess(accountId, roles, customPermissions) {

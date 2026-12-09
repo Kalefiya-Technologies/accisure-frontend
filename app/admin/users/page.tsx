@@ -2,7 +2,8 @@
 
 import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ShieldCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
+import Link from "next/link";
+import { Building2, MailCheck, ShieldCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
 import {
   ALL_GRANULAR_PERMISSIONS,
   AccountStatus,
@@ -377,14 +378,26 @@ function AdminUsersContent() {
               </span>
             }
             actions={
-              <Button
-                variant="primary"
-                size="md"
-                leftIcon={<UserPlus className="h-4 w-4" />}
-                onClick={() => setInviteOpen(true)}
-              >
-                Create Staff Account
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href="/admin/insurer-applications">
+                  <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
+                    Insurer Applications
+                  </Button>
+                </Link>
+                <Link href="/admin/invitations">
+                  <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
+                    Invitations
+                  </Button>
+                </Link>
+                <Button
+                  variant="primary"
+                  size="md"
+                  leftIcon={<UserPlus className="h-4 w-4" />}
+                  onClick={() => setInviteOpen(true)}
+                >
+                  Create Staff Account
+                </Button>
+              </div>
             }
           />
 
