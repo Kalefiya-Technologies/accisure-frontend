@@ -1,5 +1,13 @@
 export type WorkspaceStatus = "Active" | "Suspended";
 export type SubscriptionBillingStatus = "Current" | "Past Due" | "Trial";
+export type SubscriptionDisplayStatus = "Active" | "Trial" | "Past Due" | "Suspended";
+export type SubscriptionPlan = "Starter" | "Professional" | "Enterprise";
+
+export interface BillingHistoryEntry {
+  id: string;
+  at: string;
+  summary: string;
+}
 export type WorkspaceHealth =
   | "Active"
   | "Invitation Pending"
@@ -28,8 +36,13 @@ export interface PlatformCompanyWorkspace {
   health: WorkspaceHealth;
   subscriptionStatus: SubscriptionBillingStatus;
   administratorStatus: CompanyAdministratorStatus;
+  administratorName: string;
+  branches: string[];
   branchCount: number;
   employeeCount: number;
+  plan: SubscriptionPlan;
+  renewalDate: string;
+  billingHistory: BillingHistoryEntry[];
   createdAt: string;
   activatedAt?: string;
   updatedAt: string;
@@ -39,7 +52,7 @@ export interface PlatformCompanyWorkspace {
 
 export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v2";
 
-const DEFAULT_WORKSPACES: PlatformCompanyWorkspace[] = [
+const DEFAULT_WORKSPACES: Array<Partial<PlatformCompanyWorkspace> & Pick<PlatformCompanyWorkspace, "id" | "name" | "status" | "health" | "subscriptionStatus" | "administratorStatus" | "branchCount" | "employeeCount" | "createdAt" | "updatedAt" | "compliance">> = [
   {
     id: "insurer-demo-001",
     name: "Harbor Mutual",
@@ -191,7 +204,34 @@ function normalizeWorkspace(
     )
       ? (workspace.administratorStatus as CompanyAdministratorStatus)
       : "Not Invited",
-    branchCount: Number.isFinite(workspace.branchCount) ? Number(workspace.branchCount) : 0,
+    administratorName: workspace.administratorName?.trim() || "Company Administrator",
+    branches:
+      Array.isArray(workspace.branches) && workspace.branches.length > 0
+        ? workspace.branches.map(String)
+        : ["Head office"],
+    branchCount: Number.isFinite(workspace.branchCount)
+      ? Number(workspace.branchCount)
+      : Array.isArray(workspace.branches)
+        ? workspace.branches.length
+        : 1,
+    plan:
+      workspace.plan === "Starter" || workspace.plan === "Enterprise"
+        ? workspace.plan
+        : "Professional",
+    renewalDate: workspace.renewalDate || "2027-03-01",
+    billingHistory: Array.isArray(workspace.billingHistory)
+      ? workspace.billingHistory.map((entry) => ({
+          id: String(entry.id),
+          at: String(entry.at),
+          summary: String(entry.summary),
+        }))
+      : [
+          {
+            id: `${workspace.id}-opened`,
+            at: String(workspace.createdAt ?? new Date().toISOString()),
+            summary: "Subscription opened",
+          },
+        ],
     employeeCount: Number.isFinite(workspace.employeeCount)
       ? Number(workspace.employeeCount)
       : 0,
@@ -204,10 +244,9 @@ function normalizeWorkspace(
 }
 
 export function createPlatformWorkspaceSeed(): PlatformCompanyWorkspace[] {
-  return DEFAULT_WORKSPACES.map((workspace) => ({
-    ...workspace,
-    compliance: { ...workspace.compliance },
-  }));
+  return DEFAULT_WORKSPACES.map(
+    (workspace) => normalizeWorkspace({ ...workspace, compliance: { ...workspace.compliance } })!
+  );
 }
 
 export function readPlatformWorkspaces(): PlatformCompanyWorkspace[] {
@@ -307,6 +346,61 @@ export function recentlyActivatedCompanies(
     .filter((workspace) => Boolean(workspace.activatedAt))
     .sort((a, b) => (b.activatedAt ?? "").localeCompare(a.activatedAt ?? ""))
     .slice(0, limit);
+}
+
+export function displaySubscriptionStatus(
+  workspace: PlatformCompanyWorkspace
+): SubscriptionDisplayStatus {
+  if (workspace.status === "Suspended") return "Suspended";
+  if (workspace.subscriptionStatus === "Past Due") return "Past Due";
+  if (workspace.subscriptionStatus === "Trial") return "Trial";
+  return "Active";
+}
+
+const PLAN_CYCLE: SubscriptionPlan[] = ["Starter", "Professional", "Enterprise"];
+
+export function changeCompanyPlan(insurerId: string): PlatformCompanyWorkspace[] {
+  const next = readPlatformWorkspaces().map((workspace) => {
+    if (workspace.id !== insurerId) return workspace;
+    const index = PLAN_CYCLE.indexOf(workspace.plan);
+    const plan = PLAN_CYCLE[(index + 1) % PLAN_CYCLE.length] ?? "Professional";
+    return {
+      ...workspace,
+      plan,
+      updatedAt: new Date().toISOString(),
+      billingHistory: [
+        {
+          id: `bill-${Date.now()}`,
+          at: new Date().toISOString(),
+          summary: `Plan changed to ${plan}`,
+        },
+        ...workspace.billingHistory,
+      ],
+    };
+  });
+  writePlatformWorkspaces(next);
+  return next;
+}
+
+export function markCompanyPastDue(insurerId: string): PlatformCompanyWorkspace[] {
+  const next = readPlatformWorkspaces().map((workspace) => {
+    if (workspace.id !== insurerId) return workspace;
+    return {
+      ...workspace,
+      subscriptionStatus: "Past Due" as const,
+      updatedAt: new Date().toISOString(),
+      billingHistory: [
+        {
+          id: `bill-${Date.now()}`,
+          at: new Date().toISOString(),
+          summary: "Marked past due",
+        },
+        ...workspace.billingHistory,
+      ],
+    };
+  });
+  writePlatformWorkspaces(next);
+  return next;
 }
 
 export function searchPlatformWorkspaces(

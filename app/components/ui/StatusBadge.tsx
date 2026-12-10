@@ -101,6 +101,12 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   "Activation Incomplete": { tone: "warning", icon: AlertCircle },
   "Not Invited": { tone: "neutral", icon: Clock },
   "Not Started": { tone: "neutral", icon: Clock },
+  Open: { tone: "info", icon: AlertCircle },
+  "Waiting for Company": { tone: "warning", icon: Clock },
+  Resolved: { tone: "success", icon: CheckCircle2 },
+  Starter: { tone: "neutral", icon: CheckCircle2 },
+  Professional: { tone: "info", icon: CheckCircle2 },
+  Enterprise: { tone: "accent", icon: CheckCircle2 },
 };
 
 const TONE_CLASSES: Record<

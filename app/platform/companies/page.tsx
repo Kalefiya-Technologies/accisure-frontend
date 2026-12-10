@@ -143,8 +143,8 @@ function CompaniesContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Company Workspaces"
-        description="Manage insurance company workspaces. View overview, suspend or reactivate access — never open policies, claims or customers from here."
+        title="Insurance Companies"
+        description="Manage company workspaces. View details, suspend or reactivate access. Policies, claims and customers stay inside each company."
         badge={
           <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
             <Building2 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
@@ -188,7 +188,7 @@ function CompaniesContent() {
 export default function PlatformCompaniesPage() {
   return (
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
-      <AppShell breadcrumbs={[{ label: "Companies" }]}>
+      <AppShell breadcrumbs={[{ label: "Insurance Companies" }]}>
         <Suspense fallback={<PageLoader label="Loading companies…" />}>
           <CompaniesContent />
         </Suspense>

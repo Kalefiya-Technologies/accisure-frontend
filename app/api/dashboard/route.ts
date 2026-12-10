@@ -28,51 +28,51 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     items: [
       {
         id: "nav-platform",
-        label: "Platform Dashboard",
+        label: "Dashboard",
         href: "/platform",
         iconKey: "dashboard",
         requiredPermission: "platform:view",
       },
       {
         id: "nav-platform-companies",
-        label: "Companies",
+        label: "Insurance Companies",
         href: "/platform/companies",
         iconKey: "insurers",
         requiredPermission: "platform:view",
       },
       {
-        id: "nav-platform-applications",
-        label: "Applications",
-        href: "/admin/insurer-applications",
-        iconKey: "control",
-        requiredPermission: "user:manage",
+        id: "nav-platform-onboarding",
+        label: "Onboarding",
+        href: "/platform/onboarding",
+        iconKey: "invitations",
+        requiredPermission: "platform:view",
       },
       {
         id: "nav-platform-subscriptions",
-        label: "Subscriptions",
+        label: "Subscriptions & Billing",
         href: "/platform/subscriptions",
         iconKey: "finance",
         requiredPermission: "platform:view",
       },
       {
-        id: "nav-platform-employees",
-        label: "Employee Directory",
-        href: "/admin/users",
-        iconKey: "users",
-        requiredPermission: "user:manage",
+        id: "nav-platform-support",
+        label: "Support Center",
+        href: "/platform/support",
+        iconKey: "support",
+        requiredPermission: "platform:view",
       },
       {
-        id: "nav-platform-audit",
-        label: "Audit Logs",
-        href: "/platform/audit",
+        id: "nav-platform-compliance",
+        label: "Compliance & Audit",
+        href: "/platform/compliance",
         iconKey: "audit",
         requiredPermission: "platform:view",
       },
       {
-        id: "nav-platform-reports",
-        label: "Reports",
-        href: "/platform/reports",
-        iconKey: "reports",
+        id: "nav-platform-analytics",
+        label: "Platform Analytics",
+        href: "/platform/analytics",
+        iconKey: "analytics",
         requiredPermission: "platform:view",
       },
     ],
@@ -294,7 +294,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     items: [
       {
         id: "nav-notifications",
-        label: "Notifications Center",
+        label: "Notifications",
         href: "/operations/communication",
         iconKey: "notifications",
         requiredPermission: "notification:view",
@@ -333,11 +333,12 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     label: "Administration",
     items: [
       {
-        id: "nav-admin-invitations",
-        label: "Onboarding Invitations",
-        href: "/admin/invitations",
-        iconKey: "invitations",
+        id: "nav-company-employees",
+        label: "Employees",
+        href: "/admin/users",
+        iconKey: "users",
         requiredPermission: "user:manage",
+        hideOnPlatform: true,
       },
       {
         id: "nav-profile",
@@ -1032,6 +1033,7 @@ function buildAuthorizedDashboardShell(
     ...group,
     items: group.items
       .filter((item) => hasPerm(item.requiredPermission))
+      .filter((item) => !(hasPerm("platform:view") && item.hideOnPlatform))
       .map((item) => {
         if (!investigatorDesk) return item;
         if (item.id === "nav-claims") return { ...item, label: "Assigned Claims" };

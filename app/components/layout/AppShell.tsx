@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
   ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, Gavel, KeyRound,
-  LayoutDashboard, LogOut, MailCheck, Menu, PanelLeftClose, PanelLeftOpen, Scale, SearchCheck,
+  LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, PanelLeftClose, PanelLeftOpen, Scale, SearchCheck,
   ShieldAlert, ShieldCheck, SlidersHorizontal, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { ActionButton, Button, ConfirmDialog, StatusBadge, useToast } from "@/app/components/ui";
@@ -38,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   settlements: CheckCheck, audit: FileText, analytics: BarChart3,
   notifications: Bell, reports: BarChart3, users: Users, insurers: Building2,
   invitations: MailCheck, security: KeyRound, alert: AlertTriangle,
-  control: SlidersHorizontal,
+  support: LifeBuoy, control: SlidersHorizontal,
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;

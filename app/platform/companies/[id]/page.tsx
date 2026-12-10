@@ -20,6 +20,7 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { useAuth } from "@/app/context/AuthContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
   getPlatformWorkspace,
@@ -32,6 +33,7 @@ export default function PlatformCompanyDetailPage() {
   const params = useParams<{ id: string }>();
   const companyId = decodeURIComponent(params.id ?? "");
   const { showToast } = useToast();
+  const { accounts } = useAuth();
   const { state: onboarding } = usePlatformOnboarding();
   const [company, setCompany] = useState<PlatformCompanyWorkspace | undefined>();
 
@@ -53,7 +55,7 @@ export default function PlatformCompanyDetailPage() {
   if (!company) {
     return (
       <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
-        <AppShell breadcrumbs={[{ label: "Companies", href: "/platform/companies" }, { label: "Not found" }]}>
+        <AppShell breadcrumbs={[{ label: "Insurance Companies", href: "/platform/companies" }, { label: "Not found" }]}>
           <div className={`${panel} space-y-4 p-6`}>
             <h1 className="text-xl font-semibold text-navy">Company not found</h1>
             <p className="text-sm text-navy/70">
@@ -132,7 +134,7 @@ export default function PlatformCompanyDetailPage() {
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
       <AppShell
         breadcrumbs={[
-          { label: "Companies", href: "/platform/companies" },
+          { label: "Insurance Companies", href: "/platform/companies" },
           { label: company.name },
         ]}
       >
@@ -213,6 +215,70 @@ export default function PlatformCompanyDetailPage() {
                 </Link>
               )}
             </article>
+          </section>
+
+          <section className="grid gap-4 lg:grid-cols-2">
+            <article className={`${panel} p-5`}>
+              <h2 className="text-sm font-semibold text-navy">Company administrator</h2>
+              <p className="mt-2 text-sm text-navy">{company.administratorName}</p>
+              <div className="mt-2">
+                <StatusBadge status={company.administratorStatus} showDot />
+              </div>
+            </article>
+            <article className={`${panel} p-5`}>
+              <h2 className="text-sm font-semibold text-navy">Subscription status</h2>
+              <p className="mt-2 text-sm text-navy">{company.plan} plan · renews {company.renewalDate}</p>
+              <div className="mt-2">
+                <StatusBadge status={company.subscriptionStatus} showDot />
+              </div>
+            </article>
+            <article className={`${panel} p-5`}>
+              <h2 className="text-sm font-semibold text-navy">Branches</h2>
+              <ul className="mt-3 space-y-2 text-sm text-navy/80">
+                {company.branches.map((branch) => (
+                  <li key={branch}>{branch}</li>
+                ))}
+              </ul>
+            </article>
+            <article className={`${panel} p-5`}>
+              <h2 className="text-sm font-semibold text-navy">Employees</h2>
+              <p className="mt-1 text-xs text-navy/55">Read-only. Role assignment stays with the company.</p>
+              <ul className="mt-3 space-y-2">
+                {accounts
+                  .filter((account) => account.insurerId === company.id)
+                  .map((account) => (
+                    <li key={account.id} className="text-sm text-navy">
+                      {account.firstName} {account.lastName}
+                      <span className="ml-2 text-xs text-navy/55">{account.roles.join(", ")}</span>
+                    </li>
+                  ))}
+                {accounts.filter((account) => account.insurerId === company.id).length === 0 && (
+                  <li className="text-sm text-navy/60">
+                    {company.employeeCount} employees recorded on the workspace. Named staff appear after company accounts are linked.
+                  </li>
+                )}
+              </ul>
+            </article>
+          </section>
+
+          <section className={`${panel} p-5`}>
+            <h2 className="text-sm font-semibold text-navy">Audit history</h2>
+            <ul className="mt-3 space-y-2">
+              {onboarding.reviewHistory
+                .filter((entry) => entry.applicationId === application?.id)
+                .slice(0, 6)
+                .map((entry) => (
+                  <li key={entry.id} className="text-sm text-navy/80">
+                    <span className="font-medium text-navy">{entry.action}</span>
+                    <span className="ml-2 text-xs text-navy/50">
+                      {entry.actorName} · {new Date(entry.occurredAt).toLocaleString()}
+                    </span>
+                  </li>
+                ))}
+              {onboarding.reviewHistory.filter((entry) => entry.applicationId === application?.id).length === 0 && (
+                <li className="text-sm text-navy/60">No application audit events for this company yet.</li>
+              )}
+            </ul>
           </section>
 
           <section className={`${panel} p-5`}>

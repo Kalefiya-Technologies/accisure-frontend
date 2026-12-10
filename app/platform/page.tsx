@@ -313,6 +313,28 @@ export default function PlatformPage() {
               </ul>
             </article>
           </section>
+
+          <section className={`${panel} p-5`}>
+            <h2 className="text-sm font-semibold text-navy">Quick actions</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                ["Review applications", "/admin/insurer-applications"],
+                ["Insurance companies", "/platform/companies"],
+                ["Onboarding", "/platform/onboarding"],
+                ["Subscriptions", "/platform/subscriptions"],
+                ["Support Center", "/platform/support"],
+                ["Notifications", "/operations/communication"],
+              ].map(([label, href]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="rounded-md border border-navy/15 px-3 py-2 text-sm font-medium text-navy hover:bg-mist"
+                >
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
       </AppShell>
     </RoleGuard>

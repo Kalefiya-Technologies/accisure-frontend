@@ -134,6 +134,8 @@ export interface NavigationItemConfig {
   iconKey: string;
   requiredPermission: string;
   badge?: string;
+  /** Hide this item from Platform Administrators. */
+  hideOnPlatform?: boolean;
 }
 
 export interface NavigationGroupConfig {
