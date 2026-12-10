@@ -12,7 +12,11 @@ import {
   UserRole,
   useAuth,
 } from "@/app/context/AuthContext";
-import { isInsurerWorkspaceRole, normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import {
+  isInsurerWorkspaceRole,
+  isPlatformRole,
+  normalizeEthiopianPhone,
+} from "@/app/lib/auth-core";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
@@ -102,6 +106,15 @@ function AdminUsersContent() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
 
+  const directoryMode = useMemo(() => {
+    const roles = currentUser?.roles?.length
+      ? currentUser.roles
+      : currentUser
+        ? [currentUser.role]
+        : [];
+    return roles.length > 0 && roles.every(isPlatformRole);
+  }, [currentUser]);
+
   const [statusChangeTarget, setStatusChangeTarget] = useState<{
     account: UserAccount;
     nextStatus: AccountStatus;
@@ -116,7 +129,7 @@ function AdminUsersContent() {
 
   // Staff / User creation modal
   const [inviteOpen, setInviteOpen] = useState(
-    () => searchParams.get("action") === "create-user",
+    () => !directoryMode && searchParams.get("action") === "create-user",
   );
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -127,14 +140,20 @@ function AdminUsersContent() {
   const [password, setPassword] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  const nonSeedAccounts = useMemo(
-    () => accounts.filter((a) => !a.isSeed),
-    [accounts],
-  );
+  const directoryAccounts = useMemo(() => {
+    if (!directoryMode) {
+      return accounts.filter((a) => !a.isSeed);
+    }
+    return accounts.filter((a) => {
+      const roles = a.roles?.length ? a.roles : [a.role];
+      if (roles.every(isPlatformRole)) return false;
+      return Boolean(a.insurerId) || roles.some(isInsurerWorkspaceRole);
+    });
+  }, [accounts, directoryMode]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return nonSeedAccounts.filter((a) => {
+    return directoryAccounts.filter((a) => {
       const matchesRole =
         roleFilter === "All" || a.roles.includes(roleFilter as UserRole);
       const matchesStatus =
@@ -144,10 +163,14 @@ function AdminUsersContent() {
         a.id.toLowerCase().includes(q) ||
         a.firstName.toLowerCase().includes(q) ||
         a.lastName.toLowerCase().includes(q) ||
-        a.email.toLowerCase().includes(q);
+        a.email.toLowerCase().includes(q) ||
+        (a.insurerId &&
+          (insurerNameById.get(a.insurerId) ?? a.insurerId)
+            .toLowerCase()
+            .includes(q));
       return matchesRole && matchesStatus && matchesQuery;
     });
-  }, [nonSeedAccounts, query, roleFilter, statusFilter]);
+  }, [directoryAccounts, insurerNameById, query, roleFilter, statusFilter]);
 
   const pageSize = 6;
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -382,6 +405,11 @@ function AdminUsersContent() {
       header: "Actions",
       align: "right",
       render: (a) => {
+        if (directoryMode) {
+          return (
+            <span className="text-xs font-medium text-navy/55">View only</span>
+          );
+        }
         const isSelf = currentUser?.id === a.id;
         return (
           <div className="flex items-center justify-end gap-1.5">
@@ -397,6 +425,7 @@ function AdminUsersContent() {
               <ActionButton
                 intent="approve"
                 size="xs"
+                disabled={isSelf}
                 onClick={() =>
                   setStatusChangeTarget({ account: a, nextStatus: "Active" })
                 }
@@ -423,39 +452,65 @@ function AdminUsersContent() {
   ];
 
   return (
-    <RoleGuard requiredPermission="user:manage">
-      <AppShell breadcrumbs={[{ label: "Administration" }]}>
+    <RoleGuard
+      requiredPermission="user:manage"
+      signInPath={directoryMode ? "/platform/login" : "/login"}
+    >
+      <AppShell breadcrumbs={[{ label: directoryMode ? "Employees" : "Administration" }]}>
         <div className="space-y-5">
           <PageHeader
-            title="User, Role & Permission Administration"
-            description="Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
+            title={
+              directoryMode
+                ? "Employee Directory"
+                : "User, Role & Permission Administration"
+            }
+            description={
+              directoryMode
+                ? "Read-only view of company staff across insurer workspaces. Platform administrators can view employee, company and status — role assignment stays with the Company Administrator."
+                : "Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
+            }
             badge={
               <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Administration
+                {directoryMode ? "Read-only directory" : "Administration"}
               </span>
             }
             actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href="/admin/insurer-applications">
-                  <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
-                    Insurer Applications
+              directoryMode ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href="/platform/companies">
+                    <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
+                      Companies
+                    </Button>
+                  </Link>
+                  <Link href="/admin/invitations">
+                    <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
+                      Invitations
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href="/admin/insurer-applications">
+                    <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
+                      Insurer Applications
+                    </Button>
+                  </Link>
+                  <Link href="/admin/invitations">
+                    <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
+                      Invitations
+                    </Button>
+                  </Link>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    leftIcon={<UserPlus className="h-4 w-4" />}
+                    onClick={() => setInviteOpen(true)}
+                  >
+                    Create Staff Account
                   </Button>
-                </Link>
-                <Link href="/admin/invitations">
-                  <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
-                    Invitations
-                  </Button>
-                </Link>
-                <Button
-                  variant="primary"
-                  size="md"
-                  leftIcon={<UserPlus className="h-4 w-4" />}
-                  onClick={() => setInviteOpen(true)}
-                >
-                  Create Staff Account
-                </Button>
-              </div>
+                </div>
+              )
             }
           />
 
@@ -502,13 +557,17 @@ function AdminUsersContent() {
             columns={columns}
             keyExtractor={(a) => a.id}
             emptyTitle={
-              nonSeedAccounts.length === 0
-                ? "No registered user accounts"
+              directoryAccounts.length === 0
+                ? directoryMode
+                  ? "No company employees found"
+                  : "No registered user accounts"
                 : "No matching accounts"
             }
             emptyDescription={
-              nonSeedAccounts.length === 0
-                ? "Accounts created by administrators or registered through the portal will appear here."
+              directoryAccounts.length === 0
+                ? directoryMode
+                  ? "Employees appear here after they are provisioned inside a company workspace."
+                  : "Accounts created by administrators or registered through the portal will appear here."
                 : "Adjust your search or role filters to view user accounts."
             }
           />
@@ -642,7 +701,7 @@ function AdminUsersContent() {
         )}
 
         {/* Invite / Provision Staff Account Modal */}
-        {inviteOpen && (
+        {inviteOpen && !directoryMode && (
           <div
             className="fixed inset-0 z-40 flex items-center justify-center bg-navy/45 p-4 backdrop-blur-xs"
             onClick={() => setInviteOpen(false)}

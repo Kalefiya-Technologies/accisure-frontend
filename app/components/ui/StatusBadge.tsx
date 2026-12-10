@@ -92,6 +92,10 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Resent: { tone: "info", icon: Clock },
   Accepted: { tone: "success", icon: CheckCircle2 },
   Revoked: { tone: "error", icon: XCircle },
+  // Platform company subscriptions
+  Current: { tone: "success", icon: CheckCircle2 },
+  "Past Due": { tone: "error", icon: AlertCircle },
+  Trial: { tone: "info", icon: Clock },
 };
 
 const TONE_CLASSES: Record<

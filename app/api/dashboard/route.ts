@@ -24,13 +24,55 @@ interface DashboardRequestBody {
 const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
   {
     id: "platform-admin",
-    label: "System control",
+    label: "Platform",
     items: [
       {
         id: "nav-platform",
-        label: "System control",
+        label: "Platform Dashboard",
         href: "/platform",
+        iconKey: "dashboard",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-companies",
+        label: "Companies",
+        href: "/platform/companies",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-applications",
+        label: "Applications",
+        href: "/admin/insurer-applications",
         iconKey: "control",
+        requiredPermission: "user:manage",
+      },
+      {
+        id: "nav-platform-subscriptions",
+        label: "Subscriptions",
+        href: "/platform/subscriptions",
+        iconKey: "finance",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-employees",
+        label: "Employees",
+        href: "/admin/users",
+        iconKey: "users",
+        requiredPermission: "user:manage",
+      },
+      {
+        id: "nav-platform-audit",
+        label: "Audit Logs",
+        href: "/platform/audit",
+        iconKey: "audit",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-reports",
+        label: "Reports",
+        href: "/platform/reports",
+        iconKey: "reports",
         requiredPermission: "platform:view",
       },
     ],
@@ -290,20 +332,6 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     id: "administration",
     label: "Administration",
     items: [
-      {
-        id: "nav-admin-users",
-        label: "Users, Roles & Access",
-        href: "/admin/users",
-        iconKey: "users",
-        requiredPermission: "user:manage",
-      },
-      {
-        id: "nav-admin-insurer-apps",
-        label: "Insurer Applications",
-        href: "/admin/insurer-applications",
-        iconKey: "insurers",
-        requiredPermission: "user:manage",
-      },
       {
         id: "nav-admin-invitations",
         label: "Onboarding Invitations",

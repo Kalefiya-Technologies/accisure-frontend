@@ -278,10 +278,11 @@ function AppWorkspace({
   }
 
   function finishLogout() {
+    const nextLogin = homeHref === "/platform" ? "/platform/login" : "/login";
     setConfirmLogout(false);
     logout();
     showToast({ type: "info", title: "Signed out of AcciSure" });
-    router.replace("/login");
+    router.replace(nextLogin);
   }
 
   const platformHome = homeHref === "/platform";
@@ -295,7 +296,7 @@ function AppWorkspace({
   const segments = pathname.split("/").filter(Boolean);
   const onHome = pathname === homeHref;
   const trail = [
-    { label: platformHome ? "System control" : shellTitle, href: onHome ? undefined : homeHref },
+    { label: platformHome ? "Platform Dashboard" : shellTitle, href: onHome ? undefined : homeHref },
     ...(onHome ? [] : breadcrumbs?.length ? breadcrumbs : segments.map((segment, index) => ({
       label: segment.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
       href: index < segments.length - 1 ? `/${segments.slice(0, index + 1).join("/")}` : undefined,
