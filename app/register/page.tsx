@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Mail, Phone, User } from "lucide-react";
+import { ArrowRight, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
@@ -11,6 +11,7 @@ import {
   AlertBanner,
   Button,
   CheckboxField,
+  EthiopianPhoneInput,
   PasswordInput,
   TextInput,
   useToast,
@@ -160,24 +161,11 @@ export default function RegisterPage() {
             leftIcon={<Mail className="h-4 w-4" />}
             error={errors.email}
           />
-          <TextInput
-            label="Phone Number (+251)"
-            type="tel"
+          <EthiopianPhoneInput
+            label="Phone number"
             required
-            autoComplete="tel"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            onBlur={() => {
-              const normalized = normalizeEthiopianPhone(phone);
-              if (normalized) setPhone(normalized);
-            }}
-            placeholder="+251911000000"
-            helperText={
-              normalizeEthiopianPhone(phone)
-                ? `Normalized: ${normalizeEthiopianPhone(phone)}`
-                : "Ethiopian numbers (09XXXXXXXX / 07XXXXXXXX) normalize to +251."
-            }
-            leftIcon={<Phone className="h-4 w-4" />}
+            onChange={setPhone}
             error={errors.phone}
           />
         </div>

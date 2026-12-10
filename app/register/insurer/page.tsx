@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Mail, Phone, User } from "lucide-react";
+import { ArrowRight, Building2, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
@@ -12,6 +12,7 @@ import {
   AlertBanner,
   Button,
   CheckboxField,
+  EthiopianPhoneInput,
   PasswordInput,
   TextInput,
   useToast,
@@ -54,7 +55,7 @@ export default function RegisterInsurerApplicantPage() {
       nextErrors.companyPhone = "Company telephone is required.";
     } else if (!normalizedPhone) {
       nextErrors.companyPhone =
-        "Enter a valid Ethiopian company telephone in +251 format (e.g. +251911000000).";
+        "Enter a valid Ethiopian mobile number (09/07 or +251).";
     }
 
     const nameParts = representativeName.trim().split(/\s+/).filter(Boolean);
@@ -176,19 +177,11 @@ export default function RegisterInsurerApplicantPage() {
               leftIcon={<Mail className="h-4 w-4" />}
               error={errors.email}
             />
-            <TextInput
-              label="Company telephone (+251)"
-              type="tel"
+            <EthiopianPhoneInput
+              label="Company telephone"
               required
-              autoComplete="tel"
               value={companyPhone}
-              onChange={(event) => setCompanyPhone(event.target.value)}
-              onBlur={() => {
-                const normalized = normalizeEthiopianPhone(companyPhone);
-                if (normalized) setCompanyPhone(normalized);
-              }}
-              placeholder="+251"
-              leftIcon={<Phone className="h-4 w-4" />}
+              onChange={setCompanyPhone}
               error={errors.companyPhone}
             />
           </div>

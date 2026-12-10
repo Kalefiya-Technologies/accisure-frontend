@@ -47,6 +47,13 @@ export {
 } from "./FormControls";
 
 export {
+  EthiopianPhoneInput,
+  ETHIOPIAN_PHONE_FORMATS,
+  type EthiopianPhoneFormatId,
+  type EthiopianPhoneInputProps,
+} from "./EthiopianPhoneInput";
+
+export {
   FileUpload,
   type FileUploadProps,
   type UploadedFileItem,
