@@ -35,7 +35,11 @@ const PLATFORM_FEATURES = [
   "Settlement Management",
   "Garage Coordination",
   "Analytics & Reporting",
-  "Multi-Branch Support",
+  "Multi-Company Workspaces",
+  "Branch Management",
+  "Employee & Role Management",
+  "Audit & Compliance Tracking",
+  "Subscription Management",
 ] as const;
 
 function formatCountdown(seconds: number): string {
@@ -173,7 +177,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           <p className="text-sm leading-relaxed text-navy/65">
             {entry === "platform"
               ? "AcciSure manages insurance companies as its customers. This entry does not open a company's workspace."
-              : "Manage policies, claims, customers, surveyors, payments and repair operations from a unified insurance platform."}
+              : "AcciSure enables insurance companies to manage policies, claims, surveyors, garages, branches, settlements and reporting from a single digital workspace."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (

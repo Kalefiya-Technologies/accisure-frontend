@@ -1,6 +1,6 @@
 import React from "react";
 
-/** Shield hub with connected nodes — platform connectivity, not vehicle imagery. */
+/** Shield hub with connected nodes — protection + multi-insurer platform. */
 export function PlatformNetworkMark({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg
@@ -10,20 +10,22 @@ export function PlatformNetworkMark({ className = "h-5 w-5" }: { className?: str
       aria-hidden="true"
     >
       <path
-        d="M12 3.5 18.5 6.5V12c0 4.2-2.8 7.4-6.5 8.5C8.3 19.4 5.5 16.2 5.5 12V6.5L12 3.5Z"
-        className="fill-current opacity-90"
+        d="M12 2.75 19 6v5.75c0 4.55-3.05 8.05-7 9.25-3.95-1.2-7-4.7-7-9.25V6L12 2.75Z"
+        className="fill-current"
+        opacity="0.92"
       />
-      <circle cx="12" cy="11" r="1.6" className="fill-gold" />
-      <circle cx="7.5" cy="8.5" r="1.1" className="fill-white/90" />
-      <circle cx="16.5" cy="8.5" r="1.1" className="fill-white/90" />
-      <circle cx="8.5" cy="14.5" r="1.1" className="fill-white/90" />
-      <circle cx="15.5" cy="14.5" r="1.1" className="fill-white/90" />
       <path
-        d="M12 11 7.5 8.5M12 11 16.5 8.5M12 11 8.5 14.5M12 11 15.5 14.5"
+        d="M12 11.2 7.2 8.4M12 11.2 16.8 8.4M12 11.2 8.2 15.1M12 11.2 15.8 15.1"
         stroke="currentColor"
-        strokeOpacity="0.35"
-        strokeWidth="0.75"
+        strokeOpacity="0.28"
+        strokeWidth="1"
+        strokeLinecap="round"
       />
+      <circle cx="12" cy="11.2" r="2.05" className="fill-gold" />
+      <circle cx="7.2" cy="8.4" r="1.25" fill="white" fillOpacity="0.95" />
+      <circle cx="16.8" cy="8.4" r="1.25" fill="white" fillOpacity="0.95" />
+      <circle cx="8.2" cy="15.1" r="1.25" fill="white" fillOpacity="0.95" />
+      <circle cx="15.8" cy="15.1" r="1.25" fill="white" fillOpacity="0.95" />
     </svg>
   );
 }

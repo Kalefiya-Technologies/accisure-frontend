@@ -23,8 +23,8 @@ export function AuthPageShell({
   const formPanel = `w-full min-w-0 p-5 shadow-sm sm:p-8 ${maxWidth === "sm" ? "max-w-md" : "max-w-xl"} ${panel}`;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="flex min-h-dvh flex-col bg-[linear-gradient(165deg,#f4f7fa_0%,#eef3f8_42%,#fafbfd_100%)] text-slate-900">
+      <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <BrandLogo href="/" />
           <div className="flex items-center gap-3">
@@ -47,8 +47,8 @@ export function AuthPageShell({
 
       <main className="flex flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:py-12">
         {hero ? (
-          <div className="mx-auto grid w-full max-w-6xl gap-8 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:items-start md:gap-10">
-            <div className="min-w-0 md:sticky md:top-10 md:pt-2">{hero}</div>
+          <div className="mx-auto grid w-full max-w-6xl gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-start md:gap-10">
+            <div className="min-w-0 md:sticky md:top-8 md:pt-1">{hero}</div>
             <div className="flex min-w-0 justify-center md:justify-end">
               <div className={formPanel}>{children}</div>
             </div>
