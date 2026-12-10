@@ -170,10 +170,10 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
               ? "Platform Administrator"
               : "Access your AcciSure Workspace"}
           </h1>
-          <p className="text-sm leading-relaxed text-navy/65">
+          <p className="text-sm text-navy/65">
             {entry === "platform"
-              ? "AcciSure manages insurance companies as its customers. This entry is only for Platform Administrators and does not open a company workspace."
-              : "Use your approved company account to open your insurer workspace. From here your team can manage policies, claims, surveyors, garages, branches, settlements and reporting inside your own tenant environment."}
+              ? "Platform Administrator entry only."
+              : "Sign in to your company workspace."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -264,50 +264,32 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
 
       {entry === "public" && (
         <>
-          <section className="mt-6 border-t border-navy/10 pt-5">
-            <h2 className="text-sm font-semibold text-navy">What your workspace includes</h2>
-            <p className="mt-1 text-xs leading-relaxed text-navy/60">
-              After approval, company staff work inside a dedicated AcciSure
-              tenant with governance and operational modules designed for insurers.
-            </p>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
+            <ul className="grid gap-2 sm:grid-cols-2">
               {PLATFORM_FEATURES.map((feature) => (
                 <li
                   key={feature}
-                  className="flex items-start gap-2 text-sm text-navy/75"
+                  className="flex items-center gap-2 text-xs text-navy/70"
                 >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
                   <span>{feature}</span>
                 </li>
               ))}
             </ul>
-          </section>
-
-          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
-            <h2 className="text-sm font-semibold text-navy">New insurance company?</h2>
-            <p className="text-sm leading-relaxed text-navy/65">
-              Register the company first, verify the official email, submit
-              licensing documents for review, then activate your workspace after
-              approval. You can also check an existing application status at any
-              time.
-            </p>
             <Link
               href="/register/insurer"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
               <UserPlus className="h-4 w-4 text-primary" />
-              Register an insurance company
+              Register company
             </Link>
             <Link
               href="/insurer-apply?tab=status"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
               <ClipboardList className="h-4 w-4 text-primary" />
-              Check application status
+              Check status
             </Link>
-            <p className="text-xs text-navy/55">
-              Vehicle owners use a separate personal registration page.
-            </p>
           </section>
         </>
       )}
