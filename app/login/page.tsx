@@ -144,18 +144,25 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     const openedPlatform = result.redirectTo === "/platform";
     if (entry === "public" && openedPlatform) {
       logout();
-      setFormError("This page is for insurer and vehicle owner accounts.");
+      setFormError(
+        "Platform Administrator accounts must use Platform Login at /platform/login."
+      );
       return;
     }
     if (entry === "platform" && !openedPlatform) {
       logout();
-      setFormError("This entry is only for the Platform Administrator.");
+      setFormError(
+        "This is Platform Login only. Insurance company staff must use Company Login."
+      );
       return;
     }
 
     showToast({
       type: "success",
-      title: "Signed in to AcciSure",
+      title:
+        entry === "platform"
+          ? "Signed in to Platform Control"
+          : "Signed in to company workspace",
       message: "Welcome back.",
     });
     router.push(result.redirectTo ?? "/dashboard");
@@ -165,15 +172,18 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan">
+            {entry === "platform" ? "Platform login" : "Company login"}
+          </p>
           <h1 className="font-display text-3xl tracking-tight text-navy">
             {entry === "platform"
-              ? "Platform Administrator"
-              : "Access your AcciSure Workspace"}
+              ? "Platform Administrator sign in"
+              : "Company workspace sign in"}
           </h1>
           <p className="text-sm text-navy/65">
             {entry === "platform"
-              ? "Platform Administrator entry only."
-              : "Sign in to your company workspace."}
+              ? "Sign in to manage insurer onboarding, invitations and platform governance. This does not open a company workspace."
+              : "Sign in to your insurance company workspace to manage policies, claims, staff and operations."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -258,9 +268,26 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           disabled={isLocked}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          {entry === "platform" ? "Sign in" : "Sign in"}
+          {entry === "platform" ? "Sign in to platform" : "Sign in to workspace"}
         </Button>
       </form>
+
+      {entry === "platform" && (
+        <section className="mt-6 space-y-2 border-t border-navy/10 pt-5">
+          <h2 className="text-sm font-semibold text-navy">Who can sign in here?</h2>
+          <ul className="space-y-1.5">
+            {["Platform Administrator", "System Administrator"].map((role) => (
+              <li key={role} className="flex items-center gap-2 text-sm text-navy/75">
+                <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+                <span>{role}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-navy/55">
+            Insurance company staff must use Company Login.
+          </p>
+        </section>
+      )}
 
       {entry === "public" && (
         <>
@@ -311,6 +338,15 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
               <ClipboardList className="h-4 w-4 text-primary" />
               Check status
             </Link>
+            <p className="pt-1 text-center text-xs text-navy/55">
+              Platform staff?{" "}
+              <Link
+                href="/platform/login"
+                className="font-semibold text-primary hover:underline"
+              >
+                Platform login
+              </Link>
+            </p>
           </section>
         </>
       )}
@@ -323,10 +359,10 @@ export default function LoginPage() {
     <AuthPageShell
       maxWidth="md"
       hero={<LoginEcosystemHero />}
-      headerLabel="Workspace sign in"
+      headerLabel="Company login"
     >
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
-        <LoginForm />
+        <LoginForm entry="public" />
       </Suspense>
     </AuthPageShell>
   );
