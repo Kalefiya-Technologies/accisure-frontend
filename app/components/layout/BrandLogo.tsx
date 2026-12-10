@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { PlatformNetworkMark } from "@/app/components/auth/PlatformNetworkMark";
 import { focusRing } from "@/app/components/ui/styles";
 
 export function BrandLogo({
@@ -28,7 +28,7 @@ export function BrandLogo({
       <span
         className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition group-hover:opacity-90 ${markTone}`}
       >
-        <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+        <PlatformNetworkMark className="h-5 w-5" />
       </span>
     </Link>
   );

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Building2, CheckCircle2, FileUp, Search, ShieldCheck } from "lucide-react";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 import {
@@ -27,10 +28,17 @@ const MOTOR_CLASSES = [
 ];
 
 export default function InsurerApplyPage() {
+  const searchParams = useSearchParams();
   const { state, submitApplication, uploadAdditionalDocuments } = usePlatformOnboarding();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<"apply" | "status">("apply");
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "status") {
+      setTab("status");
+    }
+  }, [searchParams]);
 
   // New application form state
   const [companyName, setCompanyName] = useState("");

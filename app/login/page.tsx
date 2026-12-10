@@ -3,13 +3,21 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, KeyRound, Mail, UserPlus } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ClipboardList,
+  KeyRound,
+  Mail,
+  UserPlus,
+} from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import {
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
 } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
+import { LoginEcosystemHero } from "@/app/components/auth/LoginEcosystemHero";
 import {
   AlertBanner,
   Button,
@@ -20,6 +28,15 @@ import {
   TextInput,
   useToast,
 } from "@/app/components/ui";
+
+const PLATFORM_FEATURES = [
+  "Policy Administration",
+  "Claims Processing",
+  "Settlement Management",
+  "Garage Coordination",
+  "Analytics & Reporting",
+  "Multi-Branch Support",
+] as const;
 
 function formatCountdown(seconds: number): string {
   const safe = Math.max(0, seconds);
@@ -149,12 +166,14 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-3xl tracking-tight text-navy">
-            {entry === "platform" ? "Platform Administrator" : "Insurance company sign in"}
+            {entry === "platform"
+              ? "Platform Administrator"
+              : "Access your AcciSure Workspace"}
           </h1>
-          <p className="text-sm text-navy/65">
+          <p className="text-sm leading-relaxed text-navy/65">
             {entry === "platform"
               ? "AcciSure manages insurance companies as its customers. This entry does not open a company's workspace."
-              : "An insurance company signs in to its own workspace. A new company registers before it can apply for that workspace."}
+              : "Manage policies, claims, customers, surveyors, payments and repair operations from a unified insurance platform."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -194,7 +213,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
         <TextInput
-          label={entry === "platform" ? "Email" : "Official company email"}
+          label="Email"
           type="email"
           required
           autoComplete="username"
@@ -239,9 +258,26 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           disabled={isLocked}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          {entry === "platform" ? "Sign in" : "Sign in to company workspace"}
+          {entry === "platform" ? "Sign in" : "Sign in"}
         </Button>
       </form>
+
+      {entry === "public" && (
+        <section className="mt-6 border-t border-navy/10 pt-5">
+          <h2 className="text-sm font-semibold text-navy">Platform features</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {PLATFORM_FEATURES.map((feature) => (
+              <li
+                key={feature}
+                className="flex items-start gap-2 text-sm text-navy/75"
+              >
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-mint" aria-hidden="true" />
+                <span>{feature}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {entry === "public" && (
         <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
@@ -257,6 +293,13 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
             <UserPlus className="h-4 w-4 text-primary" />
             Register an insurance company
           </Link>
+          <Link
+            href="/insurer-apply?tab=status"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+          >
+            <ClipboardList className="h-4 w-4 text-primary" />
+            Check application status
+          </Link>
           <p className="text-xs text-navy/55">
             Vehicle owners use a separate personal registration page.
           </p>
@@ -268,7 +311,11 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
 
 export default function LoginPage() {
   return (
-    <AuthPageShell maxWidth="md">
+    <AuthPageShell
+      maxWidth="md"
+      hero={<LoginEcosystemHero />}
+      headerLabel="Workspace sign in"
+    >
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <LoginForm />
       </Suspense>

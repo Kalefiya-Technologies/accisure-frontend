@@ -139,3 +139,20 @@ test("centers the auth form slot and honors both supported widths", () => {
   expect(render("sm")).toContain("AcciSure platform");
   expect(render("sm")).toContain("<form>Example form</form>");
 });
+
+test("renders split auth layout when a hero panel is provided", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      AuthPageShell,
+      {
+        maxWidth: "md",
+        headerLabel: "Workspace sign in",
+        hero: createElement("aside", null, "Ecosystem preview"),
+        children: createElement("form", null, "Sign in"),
+      } satisfies AuthPageShellProps
+    )
+  );
+  expect(html).toContain("Ecosystem preview");
+  expect(html).toContain("Workspace sign in");
+  expect(html).toContain("max-w-6xl");
+});
