@@ -47,11 +47,13 @@ export {
 } from "./FormControls";
 
 export {
+  CountryPhoneInput,
   EthiopianPhoneInput,
-  ETHIOPIAN_PHONE_FORMATS,
-  type EthiopianPhoneFormatId,
+  PHONE_COUNTRIES,
+  type CountryPhoneInputProps,
   type EthiopianPhoneInputProps,
-} from "./EthiopianPhoneInput";
+  type PhoneCountryCode,
+} from "./CountryPhoneInput";
 
 export {
   FileUpload,

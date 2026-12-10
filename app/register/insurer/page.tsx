@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { normalizePhoneNumber } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { RegisterInsurerHero } from "@/app/components/auth/RegisterInsurerHero";
 import {
   AlertBanner,
   Button,
   CheckboxField,
-  EthiopianPhoneInput,
+  CountryPhoneInput,
   PasswordInput,
   TextInput,
   useToast,
@@ -50,12 +50,12 @@ export default function RegisterInsurerApplicantPage() {
       nextErrors.email = "Enter a valid official company email address.";
     }
 
-    const normalizedPhone = normalizeEthiopianPhone(companyPhone);
+    const normalizedPhone = normalizePhoneNumber(companyPhone);
     if (!companyPhone.trim()) {
       nextErrors.companyPhone = "Company telephone is required.";
     } else if (!normalizedPhone) {
       nextErrors.companyPhone =
-        "Enter a valid Ethiopian mobile number (09/07 or +251).";
+        "Enter a valid phone number with country code.";
     }
 
     const nameParts = representativeName.trim().split(/\s+/).filter(Boolean);
@@ -177,7 +177,7 @@ export default function RegisterInsurerApplicantPage() {
               leftIcon={<Mail className="h-4 w-4" />}
               error={errors.email}
             />
-            <EthiopianPhoneInput
+            <CountryPhoneInput
               label="Company telephone"
               required
               value={companyPhone}

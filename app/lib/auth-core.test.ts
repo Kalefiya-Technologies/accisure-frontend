@@ -13,6 +13,7 @@ import {
   isValidEthiopianPhone,
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
+  normalizePhoneNumber,
   normalizePermission,
   resolveEffectivePermissions,
   verifyTotpCode,
@@ -344,6 +345,16 @@ describe("Ethiopian +251 phone normalization", () => {
       value: "officer@accisure.com",
     });
     expect(normalizeAuthIdentifier("not-an-id")).toBeNull();
+  });
+});
+
+describe("normalizePhoneNumber", () => {
+  it("keeps Ethiopian local formats and accepts other country codes", () => {
+    expect(normalizePhoneNumber("0911223344")).toBe("+251911223344");
+    expect(normalizePhoneNumber("+14155552671")).toBe("+14155552671");
+    expect(normalizePhoneNumber("+44 7700 900123")).toBe("+447700900123");
+    expect(normalizePhoneNumber("911223344")).toBe("+251911223344");
+    expect(normalizePhoneNumber("5551234")).toBeNull();
   });
 });
 

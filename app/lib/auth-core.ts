@@ -479,6 +479,29 @@ export function isValidEthiopianPhone(raw: string): boolean {
   return normalizeEthiopianPhone(raw) !== null;
 }
 
+/**
+ * Normalizes phone numbers to E.164 when possible.
+ * Ethiopian local formats still resolve via normalizeEthiopianPhone;
+ * other numbers must already include an international country code.
+ */
+export function normalizePhoneNumber(raw: string): string | null {
+  const ethiopian = normalizeEthiopianPhone(raw);
+  if (ethiopian) return ethiopian;
+
+  const compact = raw.trim().replace(/[\s\-().]/g, "");
+  if (!compact) return null;
+
+  let digits = compact;
+  if (digits.startsWith("00")) digits = `+${digits.slice(2)}`;
+  if (!digits.startsWith("+")) return null;
+  if (!/^\+[1-9]\d{7,14}$/.test(digits)) return null;
+  return digits;
+}
+
+export function isValidPhoneNumber(raw: string): boolean {
+  return normalizePhoneNumber(raw) !== null;
+}
+
 export function normalizeAuthIdentifier(
   raw: string
 ): { kind: "phone" | "email"; value: string } | null {

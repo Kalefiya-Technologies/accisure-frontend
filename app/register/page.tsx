@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { normalizePhoneNumber } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
   CheckboxField,
-  EthiopianPhoneInput,
+  CountryPhoneInput,
   PasswordInput,
   TextInput,
   useToast,
@@ -49,12 +49,11 @@ export default function RegisterPage() {
       nextErrors.email = "Enter a valid email address.";
     }
 
-    const normalizedPhone = normalizeEthiopianPhone(phone);
+    const normalizedPhone = normalizePhoneNumber(phone);
     if (!phone.trim()) {
       nextErrors.phone = "Phone number is required.";
     } else if (!normalizedPhone) {
-      nextErrors.phone =
-        "Enter a valid Ethiopian phone number in +251 format (e.g. +251911000000 or 0911000000).";
+      nextErrors.phone = "Enter a valid phone number with country code.";
     }
 
     if (!password) {
@@ -161,7 +160,7 @@ export default function RegisterPage() {
             leftIcon={<Mail className="h-4 w-4" />}
             error={errors.email}
           />
-          <EthiopianPhoneInput
+          <CountryPhoneInput
             label="Phone number"
             required
             value={phone}

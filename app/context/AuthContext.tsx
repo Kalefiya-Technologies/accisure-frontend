@@ -21,6 +21,7 @@ import {
   MAX_FAILED_AUTH_ATTEMPTS,
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
+  normalizePhoneNumber,
   normalizePermission,
   OTP_EXPIRY_SECONDS,
   OTP_MAX_RESENDS,
@@ -502,7 +503,7 @@ function nextAccountId(accounts: UserAccount[]): string {
 
 function accountProfile(state: AuthStoreState, payload: RegistrationPayload) {
   // Select profile fields explicitly; never copy authorization or policy fields.
-  const normalizedPhone = normalizeEthiopianPhone(payload.phone) ?? payload.phone.trim();
+  const normalizedPhone = normalizePhoneNumber(payload.phone) ?? payload.phone.trim();
   return {
     id: nextAccountId(state.accounts),
     firstName: payload.firstName.trim(),
@@ -987,13 +988,13 @@ function registerPendingAccount(
     return failure("An account with this email address already exists. Sign in or recover your password instead.");
   }
 
-  const normalizedPhone = normalizeEthiopianPhone(payload.phone);
+  const normalizedPhone = normalizePhoneNumber(payload.phone);
   if (normalizedPhone) {
     const duplicatePhone = state.accounts.some(
-      (existing) => normalizeEthiopianPhone(existing.phone) === normalizedPhone
+      (existing) => normalizePhoneNumber(existing.phone) === normalizedPhone
     );
     if (duplicatePhone) {
-      return failure("An account with this +251 phone number already exists. Sign in or recover your password instead.");
+      return failure("An account with this phone number already exists. Sign in or recover your password instead.");
     }
   }
 
