@@ -6,7 +6,7 @@ import { focusRing, panel } from "@/app/components/ui/styles";
 
 export interface AuthPageShellProps {
   children: ReactNode;
-  maxWidth?: "sm" | "md";
+  maxWidth?: "sm" | "md" | "lg";
   /** Optional left-column marketing / ecosystem content for split auth layouts. */
   hero?: ReactNode;
   headerLabel?: string;
@@ -20,7 +20,9 @@ export function AuthPageShell({
   headerLabel,
 }: AuthPageShellProps) {
   const footerLink = `rounded-sm underline-offset-4 hover:underline ${focusRing}`;
-  const formPanel = `w-full min-w-0 p-5 shadow-sm sm:p-8 ${maxWidth === "sm" ? "max-w-md" : "max-w-xl"} ${panel}`;
+  const widthClass =
+    maxWidth === "sm" ? "max-w-md" : maxWidth === "lg" ? "max-w-2xl" : "max-w-xl";
+  const formPanel = `w-full min-w-0 p-5 shadow-sm sm:p-8 ${widthClass} ${panel}`;
 
   return (
     <div className="flex min-h-dvh flex-col bg-[linear-gradient(165deg,#f4f7fa_0%,#eef3f8_42%,#fafbfd_100%)] text-slate-900">

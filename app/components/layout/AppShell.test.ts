@@ -130,12 +130,13 @@ test("uses live notifications for an empty dashboard override and filters nonemp
 });
 
 test("centers the auth form slot and honors both supported widths", () => {
-  const render = (maxWidth: "sm" | "md") => {
+  const render = (maxWidth: "sm" | "md" | "lg") => {
     const props: AuthPageShellProps = { maxWidth, children: createElement("form", null, "Example form") };
     return renderToStaticMarkup(createElement(AuthPageShell, props));
   };
   expect(render("sm")).toContain("max-w-md");
   expect(render("md")).toContain("max-w-xl");
+  expect(render("lg")).toContain("max-w-2xl");
   expect(render("sm")).toContain("AcciSure platform");
   expect(render("sm")).toContain("<form>Example form</form>");
 });

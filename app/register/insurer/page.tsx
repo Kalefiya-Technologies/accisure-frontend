@@ -7,6 +7,7 @@ import { ArrowRight, Building2, Mail, Phone, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
+import { RegisterInsurerHero } from "@/app/components/auth/RegisterInsurerHero";
 import {
   AlertBanner,
   Button,
@@ -123,19 +124,22 @@ export default function RegisterInsurerApplicantPage() {
   }
 
   return (
-    <AuthPageShell maxWidth="md">
+    <AuthPageShell
+      maxWidth="lg"
+      hero={<RegisterInsurerHero />}
+      headerLabel="Company registration"
+    >
       <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-          Insurance company registration
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan">
+          Start company onboarding
         </p>
         <h1 className="font-display text-3xl tracking-tight text-navy">
-          Register an insurance company
+          Register your insurance company
         </h1>
         <p className="text-sm leading-relaxed text-navy/65">
-          This registers the insurance company for its own workspace on
-          AcciSure. It is not a personal or vehicle-owner account. After the
-          official company email is verified, continue in that company's
-          workspace application.
+          Create the company account that will own your AcciSure workspace.
+          This is not a personal or vehicle-owner registration. After email
+          verification, continue with licensing documents and platform review.
         </p>
       </div>
 
@@ -282,11 +286,20 @@ export default function RegisterInsurerApplicantPage() {
         </Button>
       </form>
 
-      <div className="mt-6 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
+      <div className="mt-6 space-y-2 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
         <p>
           Already registered?{" "}
           <Link href="/login" className="font-semibold text-primary hover:underline">
             Sign in to this company's workspace
+          </Link>
+        </p>
+        <p>
+          Submitted an application already?{" "}
+          <Link
+            href="/insurer-apply?tab=status"
+            className="font-semibold text-primary hover:underline"
+          >
+            Check application status
           </Link>
         </p>
       </div>
