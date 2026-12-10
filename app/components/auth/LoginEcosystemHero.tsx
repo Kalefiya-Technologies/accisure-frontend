@@ -2,6 +2,8 @@
 
 import React, { useState, type ComponentType } from "react";
 import {
+  ArrowDown,
+  ArrowLeft,
   ArrowRight,
   Building2,
   ClipboardCheck,
@@ -14,9 +16,24 @@ import {
 import { panel } from "@/app/components/ui/styles";
 
 const CAPABILITIES = [
-  { id: "policy", title: "Policies", icon: ShieldCheck },
-  { id: "claims", title: "Claims", icon: ClipboardCheck },
-  { id: "repair", title: "Repairs", icon: Wrench },
+  {
+    id: "policy",
+    title: "Policy Administration",
+    description: "Products, issuance, renewals and portfolio control.",
+    icon: ShieldCheck,
+  },
+  {
+    id: "claims",
+    title: "Claims Management",
+    description: "Intake, assessment, approval and settlement.",
+    icon: ClipboardCheck,
+  },
+  {
+    id: "repair",
+    title: "Repair Coordination",
+    description: "Surveyors, garages, tenders and repair progress.",
+    icon: Wrench,
+  },
 ] as const;
 
 const WORKFLOW = [
@@ -44,13 +61,18 @@ export function LoginEcosystemHero() {
 
   return (
     <div className="space-y-6 animate-fade-up">
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan">
           AcciSure
         </p>
         <h2 className="font-display text-3xl leading-tight tracking-tight text-navy sm:text-[2.35rem]">
           Multi-Insurance Digital Platform
         </h2>
+        <p className="max-w-xl text-sm leading-relaxed text-navy/75">
+          AcciSure provides insurance companies with secure digital workspaces
+          for policy administration, claims processing, repair coordination,
+          branch management, employee management, and settlement tracking.
+        </p>
       </div>
 
       <section
@@ -61,7 +83,10 @@ export function LoginEcosystemHero() {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(86,200,232,0.18),transparent_55%),linear-gradient(165deg,rgba(250,251,253,0.98),rgba(232,238,244,0.5))]"
           aria-hidden="true"
         />
-        <div className="relative">
+        <div className="relative space-y-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-navy/55">
+            Connected ecosystem
+          </p>
           <EcosystemMap
             activeId={activeParticipant}
             onSelect={setActiveParticipant}
@@ -69,7 +94,7 @@ export function LoginEcosystemHero() {
         </div>
       </section>
 
-      <section aria-label="Platform capabilities" className="grid grid-cols-3 gap-3">
+      <section aria-label="Platform capabilities" className="grid gap-3 sm:grid-cols-3">
         {CAPABILITIES.map((item) => {
           const Icon = item.icon;
           const selected = item.id === activeCapability;
@@ -79,18 +104,21 @@ export function LoginEcosystemHero() {
               type="button"
               onClick={() => setActiveCapability(item.id)}
               aria-pressed={selected}
-              className={`flex flex-col items-center gap-2 px-3 py-4 transition ${panel} ${
+              className={`px-4 py-4 text-left transition ${panel} ${
                 selected ? "border-cyan/45 ring-1 ring-cyan/30" : "hover:border-navy/25"
               }`}
             >
               <span
-                className={`flex h-11 w-11 items-center justify-center rounded-md ${
+                className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-md ${
                   selected ? "bg-navy text-gold" : "bg-mist text-navy"
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
-              <span className="text-xs font-semibold text-navy">{item.title}</span>
+              <span className="block text-sm font-semibold text-navy">{item.title}</span>
+              <span className="mt-1 block text-xs leading-relaxed text-navy/65">
+                {item.description}
+              </span>
             </button>
           );
         })}
@@ -143,73 +171,55 @@ function EcosystemMap({
   onSelect: (id: (typeof PARTICIPANTS)[number]["id"]) => void;
 }) {
   return (
-    <div className="relative mx-auto max-w-lg px-1 py-3">
-      <svg
-        viewBox="0 0 360 220"
-        className="h-auto w-full"
-        role="img"
-        aria-label="AcciSure platform network"
-      >
-        <defs>
-          <linearGradient id="accisure-hub" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#00385c" />
-            <stop offset="100%" stopColor="#041322" />
-          </linearGradient>
-        </defs>
-        <line x1="180" y1="108" x2="70" y2="48" stroke="#00385c" strokeOpacity="0.25" strokeWidth="1.5" />
-        <line x1="180" y1="108" x2="290" y2="48" stroke="#00385c" strokeOpacity="0.25" strokeWidth="1.5" />
-        <line x1="180" y1="108" x2="70" y2="176" stroke="#00385c" strokeOpacity="0.25" strokeWidth="1.5" />
-        <line x1="180" y1="108" x2="290" y2="176" stroke="#00385c" strokeOpacity="0.25" strokeWidth="1.5" />
-        <circle cx="180" cy="108" r="38" fill="url(#accisure-hub)" />
-        <circle cx="180" cy="108" r="38" fill="none" stroke="#56c8e8" strokeOpacity="0.5" strokeWidth="2" />
-        <text x="180" y="104" textAnchor="middle" fill="#e8b954" fontSize="12" fontWeight="700">
-          AcciSure
-        </text>
-        <text x="180" y="120" textAnchor="middle" fill="#ffffff" fontSize="10" opacity="0.85">
-          Platform
-        </text>
-      </svg>
-
+    <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-1">
       <NodeButton
-        className="absolute left-0 top-1 w-[36%]"
         active={activeId === "insurers"}
         onClick={() => onSelect("insurers")}
         icon={Building2}
         label="Insurers"
       />
+      <ArrowDown className="h-4 w-4 text-navy/35" aria-hidden="true" />
+
+      <div className="flex w-full items-center justify-between gap-2">
+        <NodeButton
+          active={activeId === "surveyors"}
+          onClick={() => onSelect("surveyors")}
+          icon={ClipboardCheck}
+          label="Surveyors"
+        />
+        <ArrowRight className="hidden h-4 w-4 shrink-0 text-navy/35 sm:block" aria-hidden="true" />
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-navy text-center shadow-sm ring-4 ring-cyan/20 sm:h-[4.5rem] sm:w-[4.5rem]">
+          <div>
+            <p className="text-[10px] font-bold text-gold sm:text-xs">AcciSure</p>
+            <p className="text-[9px] text-white/80">Platform</p>
+          </div>
+        </div>
+        <ArrowLeft className="hidden h-4 w-4 shrink-0 text-navy/35 sm:block" aria-hidden="true" />
+        <NodeButton
+          active={activeId === "customers"}
+          onClick={() => onSelect("customers")}
+          icon={Users}
+          label="Customers"
+        />
+      </div>
+
+      <ArrowDown className="h-4 w-4 rotate-0 text-navy/35" aria-hidden="true" />
       <NodeButton
-        className="absolute right-0 top-1 w-[36%]"
-        active={activeId === "surveyors"}
-        onClick={() => onSelect("surveyors")}
-        icon={ClipboardCheck}
-        label="Surveyors"
-      />
-      <NodeButton
-        className="absolute bottom-1 left-0 w-[36%]"
         active={activeId === "garages"}
         onClick={() => onSelect("garages")}
         icon={Wrench}
         label="Garages"
-      />
-      <NodeButton
-        className="absolute bottom-1 right-0 w-[36%]"
-        active={activeId === "customers"}
-        onClick={() => onSelect("customers")}
-        icon={Users}
-        label="Customers"
       />
     </div>
   );
 }
 
 function NodeButton({
-  className,
   active,
   onClick,
   icon: Icon,
   label,
 }: {
-  className?: string;
   active: boolean;
   onClick: () => void;
   icon: ComponentType<LucideProps>;
@@ -220,7 +230,7 @@ function NodeButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`${className} rounded-md border px-2 py-2.5 text-left shadow-sm transition ${
+      className={`min-w-[6.5rem] rounded-md border px-3 py-2.5 text-left shadow-sm transition ${
         active
           ? "border-cyan/50 bg-white ring-1 ring-cyan/30"
           : "border-navy/10 bg-white/90 hover:bg-white"

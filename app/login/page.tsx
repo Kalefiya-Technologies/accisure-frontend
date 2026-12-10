@@ -265,6 +265,27 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       {entry === "public" && (
         <>
           <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
+            <h2 className="text-sm font-semibold text-navy">Who can sign in?</h2>
+            <ul className="space-y-1.5">
+              {[
+                "Insurance Company Administrators",
+                "Underwriters",
+                "Claims Officers",
+                "Finance Officers",
+                "Customer Service Officers",
+              ].map((role) => (
+                <li key={role} className="flex items-center gap-2 text-sm text-navy/75">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+                  <span>{role}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-navy/55">
+              Customers use the mobile application.
+            </p>
+          </section>
+
+          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
             <ul className="grid gap-2 sm:grid-cols-2">
               {PLATFORM_FEATURES.map((feature) => (
                 <li
