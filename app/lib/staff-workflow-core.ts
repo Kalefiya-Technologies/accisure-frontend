@@ -1,4 +1,10 @@
 import { createId } from "@/app/lib/insurance-ops-core";
+import {
+  PLATFORM_DENY_SCOPE,
+  accidentVisibleToInsurer,
+  claimInsurerId,
+} from "@/app/lib/insurer-scope";
+import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 
 export type GarageStatus = "Pending" | "Approved" | "Deactivated";
 export type RepairStatus =
@@ -49,6 +55,7 @@ export interface Garage {
 
 export interface RepairJob {
   id: string;
+  insurerId?: string;
   claimId: string;
   assessmentId: string;
   vehicle: string;
@@ -86,6 +93,7 @@ export interface GarageQuote {
 
 export interface Settlement {
   id: string;
+  insurerId?: string;
   claimId: string;
   kind: SettlementKind;
   amount: string;
@@ -100,6 +108,7 @@ export interface Settlement {
 
 export interface RecoveryCase {
   id: string;
+  insurerId?: string;
   claimId: string;
   thirdParty: string;
   amountToRecover: number;
@@ -113,6 +122,7 @@ export interface RecoveryCase {
 
 export interface PremiumRule {
   id: string;
+  insurerId?: string;
   name: string;
   productType: string;
   version: string;
@@ -126,6 +136,7 @@ export interface PremiumRule {
 
 export interface FraudCase {
   id: string;
+  insurerId?: string;
   claimId: string;
   reasons: string;
   notes: string;
@@ -137,6 +148,7 @@ export interface FraudCase {
 
 export interface AiAssessment {
   id: string;
+  insurerId?: string;
   claimId: string;
   accidentId: string;
   suggestedParts: string;
@@ -153,6 +165,7 @@ export interface AiAssessment {
 
 export interface EvidenceReview {
   id: string;
+  insurerId?: string;
   accidentId: string;
   attachmentId: string;
   decision: EvidenceDecision;
@@ -259,7 +272,9 @@ export function setGarageStatus(
 export function createSettlement(
   state: StaffWorkflowState,
   actorId: string,
-  input: Pick<Settlement, "claimId" | "kind" | "amount" | "breakdown" | "payee">
+  input: Pick<Settlement, "claimId" | "kind" | "amount" | "breakdown" | "payee"> & {
+    insurerId?: string;
+  }
 ): WorkflowResult {
   const missing =
     requireText(input.claimId, "Claim") || requireText(input.amount, "Amount");
@@ -322,6 +337,7 @@ export function createRecoveryCase(
     thirdParty: string;
     amountToRecover: number;
     correspondence?: string;
+    insurerId?: string;
   }
 ): WorkflowResult {
   const missing =
@@ -334,6 +350,7 @@ export function createRecoveryCase(
   const timestamp = nowIso();
   const record: RecoveryCase = {
     id: createId("recovery"),
+    ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     claimId: input.claimId.trim(),
     thirdParty: input.thirdParty.trim(),
     amountToRecover: input.amountToRecover,
@@ -410,7 +427,7 @@ export function createPremiumRule(
   input: Pick<
     PremiumRule,
     "name" | "productType" | "version" | "effectiveDate" | "baseRate" | "deductible"
-  >
+  > & { insurerId?: string }
 ): WorkflowResult {
   const missing =
     requireText(input.name, "Rule name") ||
@@ -434,7 +451,7 @@ export function createPremiumRule(
 export function createFraudCase(
   state: StaffWorkflowState,
   actorId: string,
-  input: Pick<FraudCase, "claimId" | "reasons" | "notes">
+  input: Pick<FraudCase, "claimId" | "reasons" | "notes"> & { insurerId?: string }
 ): WorkflowResult {
   const missing =
     requireText(input.claimId, "Claim") || requireText(input.reasons, "Flag reasons");
@@ -494,7 +511,7 @@ export function createAiAssessment(
     | "severity"
     | "confidence"
     | "explanation"
-  >
+  > & { insurerId?: string }
 ): WorkflowResult {
   const missing = requireText(input.claimId, "Claim");
   if (missing) return { ok: false, error: missing, state };
@@ -600,6 +617,9 @@ function normalizeRepair(raw: unknown): RepairJob | null {
   const garageId = workflowText(value.garageId);
   return {
     id,
+    ...(typeof value.insurerId === "string" && value.insurerId
+      ? { insurerId: value.insurerId }
+      : {}),
     claimId,
     assessmentId: workflowText(value.assessmentId),
     vehicle: workflowText(value.vehicle),
@@ -669,5 +689,78 @@ export function normalizeWorkflow(raw: unknown): StaffWorkflowState {
     evidenceReviews: Array.isArray(value?.evidenceReviews)
       ? value.evidenceReviews
       : [],
+  };
+}
+
+function workflowClaimInsurerId(
+  ops: InsuranceOpsState,
+  claimRefOrId: string
+): string | undefined {
+  const claim = ops.claims.find(
+    (entry) =>
+      entry.id === claimRefOrId || entry.referenceNumber === claimRefOrId
+  );
+  return claim ? claimInsurerId(ops, claim.id) : undefined;
+}
+
+function workflowRecordVisible(
+  ops: InsuranceOpsState,
+  insurerId: string,
+  record: { insurerId?: string; claimId?: string; accidentId?: string }
+): boolean {
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  if (record.insurerId) return record.insurerId === insurerId;
+  if (record.claimId) {
+    const resolved = workflowClaimInsurerId(ops, record.claimId);
+    if (resolved) return resolved === insurerId;
+  }
+  if (record.accidentId) {
+    const accident = ops.accidents.find(
+      (entry) => entry.id === record.accidentId
+    );
+    if (accident) return accidentVisibleToInsurer(ops, accident, insurerId);
+  }
+  return false;
+}
+
+export function scopeWorkflowForInsurer(
+  workflow: StaffWorkflowState,
+  ops: InsuranceOpsState,
+  insurerId: string | undefined,
+  options?: { allowOpenTendersForGarage?: boolean }
+): StaffWorkflowState {
+  if (!insurerId) return workflow;
+
+  const repairs = workflow.repairs.filter(
+    (repair) =>
+      workflowRecordVisible(ops, insurerId, repair) ||
+      (options?.allowOpenTendersForGarage && repair.status === "Tender Open")
+  );
+  const repairIds = new Set(repairs.map((repair) => repair.id));
+
+  return {
+    ...workflow,
+    repairs,
+    garageQuotes: workflow.garageQuotes.filter((quote) =>
+      repairIds.has(quote.repairId)
+    ),
+    settlements: workflow.settlements.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
+    recoveries: workflow.recoveries.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
+    premiumRules: workflow.premiumRules.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
+    fraudCases: workflow.fraudCases.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
+    aiAssessments: workflow.aiAssessments.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
+    evidenceReviews: workflow.evidenceReviews.filter((item) =>
+      workflowRecordVisible(ops, insurerId, item)
+    ),
   };
 }

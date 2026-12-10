@@ -8,10 +8,12 @@ import { SelectDropdown } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { isOpenClaimStatus } from "@/app/lib/insurance-ops-core";
+import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 
 export default function ClaimAssignmentPage() {
   const { id } = useParams<{ id: string }>();
   const { currentUser, effectivePermissions, accounts } = useAuth();
+  const insurerScope = useStaffInsurerScope();
   const { state, assignClaimOfficer } = useInsuranceOps();
   const claim = state.claims.find((entry) => entry.id === id);
   const eligible = useMemo(
@@ -19,6 +21,7 @@ export default function ClaimAssignmentPage() {
       accounts.filter(
         (account) =>
           account.status === "Active" &&
+          (!insurerScope || account.insurerId === insurerScope) &&
           (account.roles?.some((role) =>
             ["Insurance Officer"].includes(
               role
@@ -27,7 +30,7 @@ export default function ClaimAssignmentPage() {
             account.customPermissions?.includes("claim:evaluate") ||
             account.customPermissions?.includes("claim:approve"))
       ),
-    [accounts]
+    [accounts, insurerScope]
   );
   const [officerId, setOfficerId] = useState(
     claim?.assignedOfficerAccountId ?? ""

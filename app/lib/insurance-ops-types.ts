@@ -220,6 +220,7 @@ export interface ActivityEvent {
 
 export interface Customer {
   id: string;
+  insurerId?: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -243,6 +244,7 @@ export interface Customer {
 /** Ownership record for a physical vehicle identity (plate and/or VIN). */
 export interface Vehicle {
   id: string;
+  insurerId?: string;
   customerId: string;
   registrationNumber: string;
   make: string;
@@ -351,4 +353,6 @@ export interface OpsActor {
   accountId: string;
   name: string;
   permissions: string[];
+  insurerId?: string;
+  roles?: string[];
 }

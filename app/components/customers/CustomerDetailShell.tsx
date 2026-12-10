@@ -21,6 +21,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { buildCustomerDetail } from "@/app/customers/customer-detail-core";
 import { customerVerificationHref } from "@/app/customers/customer-list-core";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import type { CustomerVerificationStatus } from "@/app/lib/insurance-ops-types";
 
@@ -129,7 +130,8 @@ export function CustomerDetailShell({
 }) {
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state, storageStatus, isHydrated, retryHydrate } = useInsuranceOps();
+  const { state: rawState, storageStatus, isHydrated, retryHydrate } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const today = useTodayDateOnly();
   const detail = buildCustomerDetail(state, customerId, today);
   const customer = detail?.customer;

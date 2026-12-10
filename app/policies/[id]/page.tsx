@@ -28,6 +28,7 @@ import {
   isPolicyEffective,
 } from "@/app/lib/insurance-ops-core";
 import type { PremiumScheduleInput } from "@/app/lib/insurance-ops-types";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { premiumDetailHref } from "@/app/premiums/premium-list-core";
 import {
@@ -77,11 +78,12 @@ export function PolicyDetailContent() {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
   const {
-    state,
+    state: rawState,
     isHydrated,
     activatePolicy,
     cancelPolicy,
   } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { showToast } = useToast();
 
   const today = useTodayDateOnly();

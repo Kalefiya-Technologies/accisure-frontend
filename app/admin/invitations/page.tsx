@@ -39,11 +39,17 @@ import type { Invitation, InvitationStatus } from "@/app/lib/platform-onboarding
 
 const INVITE_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer" },
+  { value: "Underwriter", label: "Underwriter" },
   { value: "Damage Assessor", label: "Damage Assessor" },
   { value: "Fraud Investigator", label: "Fraud Investigator" },
+  { value: "Settlement Approver", label: "Settlement Approver" },
   { value: "Payment Administrator", label: "Payment Administrator" },
+  { value: "Recovery Officer", label: "Recovery Officer" },
+  { value: "Tender Officer", label: "Tender Officer" },
+  { value: "Customer Service", label: "Customer Service" },
+  { value: "Auditor", label: "Auditor" },
+  { value: "Management", label: "Management" },
   { value: "Garage Manager", label: "Garage Manager" },
-  { value: "System Administrator", label: "System Administrator" },
 ];
 
 const STATUS_OPTIONS = [
@@ -74,8 +80,7 @@ export default function AdminInvitationsPage() {
 
   // Create Invitation Modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [insurerName, setInsurerName] = useState("AcciSure Mutual");
-  const [insurerId, setInsurerId] = useState("insurer-demo-001");
+  const [insurerId, setInsurerId] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -156,10 +161,16 @@ export default function AdminInvitationsPage() {
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setCreateError(null);
+    const activeChoice =
+      insurerChoices.find((c) => c.id === insurerId) ?? insurerChoices[0];
+    if (!activeChoice) {
+      setCreateError("Approve an insurance company before issuing an invitation.");
+      return;
+    }
     const parsedTtl = Number.parseInt(ttlHours, 10);
     const res = issueInvitation(actor, {
-      insurerId,
-      insurerName,
+      insurerId: activeChoice.id,
+      insurerName: activeChoice.name,
       recipientName,
       email,
       phone,
@@ -491,13 +502,15 @@ export default function AdminInvitationsPage() {
 
               <SelectDropdown
                 label="Approved Insurer / Tenant"
-                value={insurerId}
+                value={insurerId || insurerChoices[0]?.id || ""}
                 onChange={(e) => {
-                  const chosen = insurerChoices.find((c) => c.id === e.target.value);
                   setInsurerId(e.target.value);
-                  if (chosen) setInsurerName(chosen.name);
                 }}
-                options={insurerChoices.map((c) => ({ value: c.id, label: c.name }))}
+                options={
+                  insurerChoices.length > 0
+                    ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                    : [{ value: "", label: "No approved insurance companies yet" }]
+                }
               />
 
               <TextInput

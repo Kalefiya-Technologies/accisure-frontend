@@ -4,11 +4,17 @@ import type {
   Accident,
   AccidentInvolvedVehicle,
   AccidentPerson,
+  ActivityEvent,
+  Claim,
+  Customer,
   InsuranceOpsState,
+  Policy,
+  Premium,
+  Vehicle,
 } from "@/app/lib/insurance-ops-types";
 
 const PLATFORM_INSURER = "ALL_INSURERS";
-const PLATFORM_DENY_SCOPE = "__platform_no_insurer_scope__";
+export const PLATFORM_DENY_SCOPE = "__platform_no_insurer_scope__";
 const EXTERNAL_ROLES = new Set([
   "Vehicle Owner",
   "Insurer Applicant",
@@ -210,6 +216,181 @@ export function presentAccident(
       );
       return ownVehicle || ownOwner ? vehicle : maskVehicle(vehicle);
     }),
+  };
+}
+
+export function isRealInsurerScope(scope: string | undefined): scope is string {
+  return Boolean(scope && scope !== PLATFORM_DENY_SCOPE);
+}
+
+export function customerVisibleToInsurer(
+  state: InsuranceOpsState,
+  customer: Customer,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  if (customer.insurerId === insurerId) return true;
+  return state.policies.some(
+    (policy) =>
+      policy.customerId === customer.id &&
+      policy.insuranceCompanyId === insurerId
+  );
+}
+
+export function vehicleVisibleToInsurer(
+  state: InsuranceOpsState,
+  vehicle: Vehicle,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  if (vehicle.insurerId === insurerId) return true;
+  if (
+    state.policies.some(
+      (policy) =>
+        policy.vehicleId === vehicle.id &&
+        policy.insuranceCompanyId === insurerId
+    )
+  ) {
+    return true;
+  }
+  const owner = state.customers.find(
+    (customer) => customer.id === vehicle.customerId
+  );
+  return owner ? customerVisibleToInsurer(state, owner, insurerId) : false;
+}
+
+export function policyVisibleToInsurer(
+  policy: Policy,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  return policy.insuranceCompanyId === insurerId;
+}
+
+export function premiumVisibleToInsurer(
+  state: InsuranceOpsState,
+  premium: Premium,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  return policyInsurerId(state, premium.policyId) === insurerId;
+}
+
+export function claimVisibleToInsurer(
+  state: InsuranceOpsState,
+  claim: Claim,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  return policyInsurerId(state, claim.policyId) === insurerId;
+}
+
+export function activityVisibleToInsurer(
+  state: InsuranceOpsState,
+  event: ActivityEvent,
+  insurerId: string | undefined
+): boolean {
+  if (!insurerId) return true;
+  if (insurerId === PLATFORM_DENY_SCOPE) return false;
+  if (event.meta?.insurerId) return event.meta.insurerId === insurerId;
+  if (event.entityType === "policy") {
+    return policyInsurerId(state, event.entityId) === insurerId;
+  }
+  if (event.entityType === "claim") {
+    return claimInsurerId(state, event.entityId) === insurerId;
+  }
+  if (event.entityType === "premium") {
+    const premium = state.premiums.find((p) => p.id === event.entityId);
+    return premium ? premiumVisibleToInsurer(state, premium, insurerId) : false;
+  }
+  if (event.entityType === "payment") {
+    const tx = state.paymentTransactions.find((t) => t.id === event.entityId);
+    const premium = tx
+      ? state.premiums.find((p) => p.id === tx.premiumId)
+      : undefined;
+    return premium ? premiumVisibleToInsurer(state, premium, insurerId) : false;
+  }
+  if (event.entityType === "accident") {
+    const accident = state.accidents.find((a) => a.id === event.entityId);
+    return accident ? accidentVisibleToInsurer(state, accident, insurerId) : false;
+  }
+  if (event.entityType === "vehicle") {
+    const vehicle = state.vehicles.find((v) => v.id === event.entityId);
+    return vehicle ? vehicleVisibleToInsurer(state, vehicle, insurerId) : false;
+  }
+  if (event.customerId) {
+    const customer = state.customers.find((c) => c.id === event.customerId);
+    return customer
+      ? customerVisibleToInsurer(state, customer, insurerId)
+      : false;
+  }
+  return false;
+}
+
+export function scopeOpsStateForInsurer(
+  state: InsuranceOpsState,
+  insurerId: string | undefined
+): InsuranceOpsState {
+  if (!insurerId) return state;
+
+  const customers = state.customers.filter((customer) =>
+    customerVisibleToInsurer(state, customer, insurerId)
+  );
+  const customerIds = new Set(customers.map((customer) => customer.id));
+  const vehicles = state.vehicles.filter((vehicle) =>
+    vehicleVisibleToInsurer(state, vehicle, insurerId)
+  );
+  const policies = state.policies.filter((policy) =>
+    policyVisibleToInsurer(policy, insurerId)
+  );
+  const policyIds = new Set(policies.map((policy) => policy.id));
+  const premiums = state.premiums.filter((premium) =>
+    policyIds.has(premium.policyId)
+  );
+  const premiumIds = new Set(premiums.map((premium) => premium.id));
+  const paymentTransactions = state.paymentTransactions.filter((tx) =>
+    premiumIds.has(tx.premiumId)
+  );
+  const documents = state.documents.filter(
+    (doc) =>
+      customerIds.has(doc.customerId) &&
+      (!doc.policyId || policyIds.has(doc.policyId))
+  );
+  const verificationHistory = state.verificationHistory.filter((entry) =>
+    customerIds.has(entry.customerId)
+  );
+  const insuranceCompanies =
+    insurerId === PLATFORM_DENY_SCOPE
+      ? []
+      : state.insuranceCompanies.filter((company) => company.id === insurerId);
+  const accidents = state.accidents
+    .filter((accident) => accidentVisibleToInsurer(state, accident, insurerId))
+    .map((accident) => presentAccident(state, accident, insurerId));
+  const claims = state.claims.filter((claim) =>
+    claimVisibleToInsurer(state, claim, insurerId)
+  );
+  const activityEvents = state.activityEvents.filter((event) =>
+    activityVisibleToInsurer(state, event, insurerId)
+  );
+
+  return {
+    ...state,
+    customers,
+    vehicles,
+    policies,
+    premiums,
+    paymentTransactions,
+    documents,
+    verificationHistory,
+    activityEvents,
+    insuranceCompanies,
+    accidents,
+    claims,
   };
 }
 

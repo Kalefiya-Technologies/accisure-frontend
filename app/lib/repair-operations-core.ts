@@ -163,7 +163,7 @@ export function createRepairRequest(
   input: Pick<
     RepairJob,
     "claimId" | "assessmentId" | "vehicle" | "owner" | "damageSummary"
-  >
+  > & { insurerId?: string }
 ): WorkflowResult {
   const missing =
     requireText(input.claimId, "Claim") ||
@@ -175,6 +175,7 @@ export function createRepairRequest(
   const timestamp = nowIso();
   const job: RepairJob = {
     id: createId("repair"),
+    ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     claimId: input.claimId.trim(),
     assessmentId: input.assessmentId.trim(),
     vehicle: input.vehicle.trim(),

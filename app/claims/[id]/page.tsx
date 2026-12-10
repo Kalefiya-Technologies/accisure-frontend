@@ -13,6 +13,7 @@ import {
   latestClaimDecisions,
 } from "@/app/claims/claim-detail-core";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { customerDisplayName } from "@/app/vehicles/vehicle-list-core";
 
 function Field({ label, value }: { label: string; value?: string }) {
@@ -34,7 +35,8 @@ const linkClass =
 export default function ClaimOverviewPage() {
   const { id } = useParams<{ id: string }>();
   const { accounts } = useAuth();
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const claim = state.claims.find((entry) => entry.id === id);
   const customer = state.customers.find(
     (entry) => entry.id === claim?.customerId

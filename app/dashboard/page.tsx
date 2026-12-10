@@ -17,6 +17,7 @@ import {
   getLocalTimeZone,
 } from "@/app/lib/date-utils";
 import { deriveStaffDashboard } from "@/app/lib/dashboard-ops-core";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { ActivityPanel } from "./_components/ActivityPanel";
 import { ClaimReferenceList } from "./_components/ClaimReferenceList";
@@ -30,7 +31,8 @@ import { WorkQueuePanel } from "./_components/WorkQueuePanel";
 
 export default function DashboardPage() {
   const { currentUser, hasPermission } = useAuth();
-  const { state, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const today = useTodayDateOnly();
 
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>

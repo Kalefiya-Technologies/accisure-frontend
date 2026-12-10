@@ -489,4 +489,49 @@ describe("AuthProvider store actions", () => {
       saved().accounts.find((account) => account.id === applicantId)?.roles
     ).toEqual(["Insurer Applicant"]);
   });
+
+  it("preserves insurerId on invited and admin-provisioned insurer staff accounts", () => {
+    const auth = getActions();
+    expect(
+      auth.acceptInvitedAccount({
+        firstName: "Hanna",
+        lastName: "Tadesse",
+        email: "hanna@ethiosafe.et",
+        phone: "+251911773311",
+        password,
+        role: "Insurance Officer",
+      }).ok
+    ).toBe(false);
+
+    const accepted = auth.acceptInvitedAccount({
+      firstName: "Hanna",
+      lastName: "Tadesse",
+      email: "hanna@ethiosafe.et",
+      phone: "+251911773311",
+      password,
+      role: "Insurance Officer",
+      insurerId: "insurer-ethiosafe",
+    });
+    expect(accepted.ok).toBe(true);
+    expect(
+      saved().accounts.find((account) => account.email === "hanna@ethiosafe.et")
+        ?.insurerId
+    ).toBe("insurer-ethiosafe");
+
+    expect(auth.login("admin@accisure.com", password).ok).toBe(true);
+    const created = auth.createAccountByAdmin({
+      firstName: "Dawit",
+      lastName: "Bekele",
+      email: "dawit@nyala.et",
+      phone: "+251911882200",
+      password,
+      role: "Underwriter",
+      insurerId: "insurer-nyala",
+    });
+    expect(created.ok).toBe(true);
+    expect(
+      saved().accounts.find((account) => account.email === "dawit@nyala.et")
+        ?.insurerId
+    ).toBe("insurer-nyala");
+  });
 });

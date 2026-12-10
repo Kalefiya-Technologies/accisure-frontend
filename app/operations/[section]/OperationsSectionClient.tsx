@@ -25,11 +25,16 @@ import {
 } from "@/app/components/ui";
 import type { Permission } from "@/app/lib/auth-types";
 import { buildLiveOperationRecords } from "@/app/lib/operational-reports-core";
+import { scopeWorkflowForInsurer } from "@/app/lib/staff-workflow-core";
 import {
   EMPTY_WORKFLOW,
   readWorkflow,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
+import {
+  useScopedOpsState,
+  useStaffInsurerScope,
+} from "@/app/lib/use-staff-insurer";
 import { ReportsModule } from "@/app/operations/_components/ReportsModule";
 
 const SECTION_PERMISSION: Record<string, Permission> = {
@@ -93,12 +98,18 @@ export function OperationsSectionClient({ section }: { section: string }) {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission, isHydrated } =
     useAuth();
-  const { state: opsState, isHydrated: opsHydrated } = useInsuranceOps();
+  const insurerScope = useStaffInsurerScope();
+  const { state: rawOpsState, isHydrated: opsHydrated } = useInsuranceOps();
+  const opsState = useScopedOpsState(rawOpsState);
   const { notifications } = useNotifications();
-  const workflow = useSyncExternalStore(
+  const rawWorkflow = useSyncExternalStore(
     subscribeWorkflow,
     readWorkflow,
     () => EMPTY_WORKFLOW
+  );
+  const workflow = useMemo(
+    () => scopeWorkflowForInsurer(rawWorkflow, rawOpsState, insurerScope),
+    [rawWorkflow, rawOpsState, insurerScope]
   );
 
   const [data, setData] = useState<OperationsSectionPayload | null>(null);

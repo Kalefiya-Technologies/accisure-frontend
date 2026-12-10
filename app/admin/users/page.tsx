@@ -12,8 +12,10 @@ import {
   UserRole,
   useAuth,
 } from "@/app/context/AuthContext";
-import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { isInsurerWorkspaceRole, normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
+import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -75,7 +77,25 @@ function AdminUsersContent() {
     createAccountByAdmin,
   } = useAuth();
   const { emitSystemNotification } = useNotifications();
+  const { state: opsState } = useInsuranceOps();
+  const { state: onboardingState } = usePlatformOnboarding();
   const { showToast } = useToast();
+
+  const insurerChoices = useMemo(() => {
+    const combined = new Map<string, string>();
+    for (const c of opsState.insuranceCompanies) combined.set(c.id, c.name);
+    for (const app of onboardingState.applications) {
+      if (app.status === "Approved" && app.approvedInsurerId) {
+        combined.set(app.approvedInsurerId, app.companyName);
+      }
+    }
+    return Array.from(combined.entries()).map(([id, name]) => ({ id, name }));
+  }, [opsState.insuranceCompanies, onboardingState.applications]);
+
+  const insurerNameById = useMemo(
+    () => new Map(insurerChoices.map((c) => [c.id, c.name])),
+    [insurerChoices]
+  );
 
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("All");
@@ -91,6 +111,7 @@ function AdminUsersContent() {
   const [accessTarget, setAccessTarget] = useState<UserAccount | null>(null);
   const [draftRoles, setDraftRoles] = useState<UserRole[]>([]);
   const [draftPerms, setDraftPerms] = useState<Permission[]>([]);
+  const [draftInsurerId, setDraftInsurerId] = useState<string>("");
   const [accessError, setAccessError] = useState<string | null>(null);
 
   // Staff / User creation modal
@@ -102,6 +123,7 @@ function AdminUsersContent() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<UserRole>("Insurance Officer");
+  const [selectedInsurerId, setSelectedInsurerId] = useState<string>("");
   const [password, setPassword] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -134,6 +156,7 @@ function AdminUsersContent() {
     setAccessTarget(account);
     setDraftRoles(account.roles.length > 0 ? account.roles : [account.role]);
     setDraftPerms(account.customPermissions ?? []);
+    setDraftInsurerId(account.insurerId ?? insurerChoices[0]?.id ?? "");
     setAccessError(null);
   }
 
@@ -155,7 +178,20 @@ function AdminUsersContent() {
     e.preventDefault();
     if (!accessTarget) return;
     setAccessError(null);
-    const res = updateAccountAccess(accessTarget.id, draftRoles, draftPerms);
+    const needsInsurer = draftRoles.some(isInsurerWorkspaceRole);
+    const resolvedInsurerId = needsInsurer
+      ? (draftInsurerId || insurerChoices[0]?.id || "").trim()
+      : undefined;
+    if (needsInsurer && !resolvedInsurerId) {
+      setAccessError("Select an approved insurance company workspace for insurer staff roles.");
+      return;
+    }
+    const res = updateAccountAccess(
+      accessTarget.id,
+      draftRoles,
+      draftPerms,
+      resolvedInsurerId
+    );
     if (!res.ok) {
       setAccessError(res.error ?? "Unable to update access.");
       return;
@@ -225,6 +261,14 @@ function AdminUsersContent() {
       setInviteError("Temporary password must be at least 8 characters.");
       return;
     }
+    const needsInsurer = isInsurerWorkspaceRole(role);
+    const resolvedInsurerId = needsInsurer
+      ? (selectedInsurerId || insurerChoices[0]?.id || "").trim()
+      : undefined;
+    if (needsInsurer && !resolvedInsurerId) {
+      setInviteError("Approve an insurance company before creating insurer workspace staff.");
+      return;
+    }
 
     const res = createAccountByAdmin({
       firstName,
@@ -233,6 +277,7 @@ function AdminUsersContent() {
       phone: normalizedPhone,
       password,
       role,
+      insurerId: resolvedInsurerId,
     });
 
     if (!res.ok) {
@@ -288,6 +333,11 @@ function AdminUsersContent() {
             {a.lastName}
           </p>
           <p className="text-xs text-navy/65">{a.email}</p>
+          {a.insurerId && (
+            <p className="text-[11px] font-medium text-primary">
+              {insurerNameById.get(a.insurerId) ?? a.insurerId}
+            </p>
+          )}
         </div>
       ),
     },
@@ -534,6 +584,21 @@ function AdminUsersContent() {
                 </div>
               </div>
 
+              {draftRoles.some(isInsurerWorkspaceRole) && (
+                <div className="space-y-1.5 border-t border-navy/10 pt-3">
+                  <SelectDropdown
+                    label="Insurance Company Workspace"
+                    value={draftInsurerId || insurerChoices[0]?.id || ""}
+                    onChange={(e) => setDraftInsurerId(e.target.value)}
+                    options={
+                      insurerChoices.length > 0
+                        ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                        : [{ value: "", label: "No approved insurance companies yet" }]
+                    }
+                  />
+                </div>
+              )}
+
               <div className="space-y-2 border-t border-navy/10 pt-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-navy/65">
                   Individual Custom Permissions
@@ -648,6 +713,20 @@ function AdminUsersContent() {
                   placeholder="+251911000000"
                 />
               </div>
+
+              {isInsurerWorkspaceRole(role) && (
+                <SelectDropdown
+                  label="Insurance Company Workspace"
+                  required
+                  value={selectedInsurerId || insurerChoices[0]?.id || ""}
+                  onChange={(e) => setSelectedInsurerId(e.target.value)}
+                  options={
+                    insurerChoices.length > 0
+                      ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                      : [{ value: "", label: "No approved insurance companies yet" }]
+                  }
+                />
+              )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectDropdown

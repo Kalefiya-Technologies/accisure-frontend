@@ -8,13 +8,15 @@ import { PageHeader, PageLoader, useToast } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { ClaimForm } from "@/app/claims/_components/ClaimForm";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 
 function NewClaimPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const accidentId = searchParams.get("accidentId");
   const { currentUser, effectivePermissions } = useAuth();
-  const { state, isHydrated, createClaim } = useInsuranceOps();
+  const { state: rawState, isHydrated, createClaim } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { showToast } = useToast();
 
   return (
@@ -46,6 +48,8 @@ function NewClaimPageContent() {
                     accountId: currentUser.id,
                     name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
                     permissions: effectivePermissions,
+                    insurerId: currentUser.insurerId,
+                    roles: currentUser.roles,
                   },
                   payload
                 );

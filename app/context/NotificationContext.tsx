@@ -11,6 +11,10 @@ import React, {
 } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import type { DashboardNotification } from "@/app/lib/dashboard-types";
+import {
+  isRealInsurerScope,
+  staffInsurerId,
+} from "@/app/lib/insurer-scope";
 import { useToast } from "@/app/components/ui";
 
 const STORAGE_KEY = "accisure_notifications_v1";
@@ -208,6 +212,15 @@ export function NotificationProvider({
     ? "connected"
     : "disconnected";
 
+  const insurerScope = useMemo(() => {
+    if (!currentUser) return undefined;
+    return staffInsurerId({
+      accountId: currentUser.id,
+      insurerId: currentUser.insurerId,
+      roles: currentUser.roles,
+    });
+  }, [currentUser]);
+
   const authorizedNotifications = useMemo(() => {
     if (!currentUser) return EMPTY_LIST;
     const permSet = new Set<string>(effectivePermissions);
@@ -221,9 +234,14 @@ export function NotificationProvider({
     }
 
     return Array.from(mergedMap.values())
-      .filter((n) => permSet.has(n.requiredPermission))
+      .filter((n) => {
+        if (!permSet.has(n.requiredPermission)) return false;
+        if (!insurerScope) return true;
+        if (!isRealInsurerScope(insurerScope)) return !n.insurerId;
+        return !n.insurerId || n.insurerId === insurerScope;
+      })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [currentUser, effectivePermissions, remoteNotifications, stored]);
+  }, [currentUser, effectivePermissions, insurerScope, remoteNotifications, stored]);
 
   const unreadCount = useMemo(
     () => authorizedNotifications.filter((n) => !n.read).length,
@@ -253,8 +271,14 @@ export function NotificationProvider({
 
   const emitSystemNotification = useCallback(
     (event: NewSystemNotification) => {
+      const scopedInsurer = isRealInsurerScope(insurerScope)
+        ? insurerScope
+        : undefined;
       const next: DashboardNotification = {
         ...event,
+        ...(event.insurerId ?? scopedInsurer
+          ? { insurerId: event.insurerId ?? scopedInsurer }
+          : {}),
         id: `NTF-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         createdAt: new Date().toISOString().replace("T", " ").slice(0, 19),
         read: false,
@@ -262,7 +286,7 @@ export function NotificationProvider({
       const current = readStoredNotifications();
       writeStoredNotifications([next, ...current]);
     },
-    []
+    [insurerScope]
   );
 
   const value = useMemo<NotificationContextValue>(

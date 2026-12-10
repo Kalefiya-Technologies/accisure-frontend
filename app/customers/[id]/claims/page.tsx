@@ -15,10 +15,12 @@ import {
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
 import type { Claim } from "@/app/lib/insurance-ops-types";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 
 export function CustomerClaimsContent() {
   const { id: customerId } = useParams<{ id: string }>();
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
 
   const rows = state.claims
     .filter((claim) => claim.customerId === customerId)

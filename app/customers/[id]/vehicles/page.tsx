@@ -15,6 +15,7 @@ import {
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import {
   customerVehicleEditHref,
   customerVehicleTransferHref,
@@ -30,7 +31,8 @@ export function CustomerVehiclesContent() {
   const { id: customerId } = useParams<{ id: string }>();
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
 
   const canView = hasPermission("vehicle:view");
   const canCreate = hasPermission("vehicle:create");

@@ -48,7 +48,16 @@ import {
   submitRepairQuote,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
-import type { GarageQuote, RepairJob } from "@/app/lib/staff-workflow-core";
+import {
+  scopeWorkflowForInsurer,
+  type GarageQuote,
+  type RepairJob,
+} from "@/app/lib/staff-workflow-core";
+import { isRealInsurerScope } from "@/app/lib/insurer-scope";
+import {
+  useScopedOpsState,
+  useStaffInsurerScope,
+} from "@/app/lib/use-staff-insurer";
 
 const WORKFLOW_STEPS = [
   "Damage assessment",
@@ -116,8 +125,10 @@ export function RepairQueueClient() {
   const router = useRouter();
   const { showToast } = useToast();
   const { currentUser, hasPermission } = useAuth();
-  const { state: ops } = useInsuranceOps();
-  const workflow = useSyncExternalStore(
+  const insurerScope = useStaffInsurerScope();
+  const { state: rawOps } = useInsuranceOps();
+  const ops = useScopedOpsState(rawOps);
+  const rawWorkflow = useSyncExternalStore(
     subscribeWorkflow,
     readWorkflow,
     () => EMPTY_WORKFLOW
@@ -128,6 +139,13 @@ export function RepairQueueClient() {
       canManageRepairTenders(currentUser.roles)
   );
   const canQuote = hasPermission("quotation:manage");
+  const workflow = useMemo(
+    () =>
+      scopeWorkflowForInsurer(rawWorkflow, rawOps, insurerScope, {
+        allowOpenTendersForGarage: canQuote,
+      }),
+    [rawWorkflow, rawOps, insurerScope, canQuote]
+  );
   const [section, setSection] = useState<RepairQueueSectionId>("requests");
   const activeSection = REPAIR_QUEUE_SECTIONS.find((item) => item.id === section)!;
 
@@ -229,6 +247,7 @@ export function RepairQueueClient() {
       vehicle,
       owner,
       damageSummary,
+      insurerId: isRealInsurerScope(insurerScope) ? insurerScope : undefined,
     });
     if (
       !notify(

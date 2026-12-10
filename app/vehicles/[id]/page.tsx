@@ -18,6 +18,7 @@ import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import {
   customerDisplayName,
   customerVehicleEditHref,
@@ -55,7 +56,8 @@ function VehicleDetailContent() {
   const { id: vehicleId } = useParams<{ id: string }>();
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const vehicle = state.vehicles.find((entry) => entry.id === vehicleId);
   const owner = state.customers.find(
     (customer) => customer.id === vehicle?.customerId

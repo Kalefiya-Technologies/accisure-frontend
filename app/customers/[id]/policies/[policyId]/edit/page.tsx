@@ -13,6 +13,7 @@ import {
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import {
   PolicyForm,
   policyToFormValues,
@@ -30,7 +31,8 @@ function EditCustomerPolicyContent() {
   }>();
   const router = useRouter();
   const { currentUser, effectivePermissions } = useAuth();
-  const { state, isHydrated, updatePolicy } = useInsuranceOps();
+  const { state: rawState, isHydrated, updatePolicy } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { showToast } = useToast();
   const cancelHref = customerPoliciesHref(customerId);
   const policy = state.policies.find(

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { syncSessionTenant } from "@/app/lib/insurer-scope";
 import {
   buildTotpUri,
   applicantRoleChangeAllowed,
@@ -71,10 +72,12 @@ export interface AdminCreateAccountPayload extends RegistrationPayload {
   role: UserRole;
   roles?: UserRole[];
   customPermissions?: Permission[];
+  insurerId?: string;
 }
 
 export interface AcceptInvitedAccountPayload extends RegistrationPayload {
   role: UserRole;
+  insurerId?: string;
 }
 
 export interface OtpChallengeSummary {
@@ -159,7 +162,8 @@ interface AuthContextValue {
   updateAccountAccess: (
     accountId: string,
     roles: UserRole[],
-    customPermissions: Permission[]
+    customPermissions: Permission[],
+    insurerId?: string
   ) => AuthActionResult;
   verifyEmail: (identifier: string, code: string) => AuthActionResult;
   resendVerification: (identifier: string) => AuthActionResult;
@@ -370,7 +374,7 @@ function settleStoredRoles(roles: UserRole[]): UserRole[] {
 }
 
 function restoreAccounts(saved: UserAccount[]): UserAccount[] {
-  const accounts = saved.flatMap((account) => {
+  const accounts: UserAccount[] = saved.flatMap((account) => {
     if (isRemovedStaffDemo(account)) return [];
     const storedRoles =
       Array.isArray(account.roles) && account.roles.length
@@ -1250,10 +1254,14 @@ const actions = {
       payload.customPermissions ?? []
     );
     if (!applicantChange.ok) return failure(applicantChange.error);
+    const insurerId = roles.some(isInsurerWorkspaceRole)
+      ? payload.insurerId?.trim() || undefined
+      : undefined;
     const account: UserAccount = {
       ...accountProfile(state, payload),
       role: roles[0],
       roles,
+      ...(insurerId ? { insurerId } : {}),
       customPermissions: [...(payload.customPermissions ?? [])],
       status: "Active",
       emailVerified: true,
@@ -1277,10 +1285,18 @@ const actions = {
     if (findAccount(state, normalizedPhone)) {
       return failure("An account with this phone number already exists.");
     }
+    const normalizedRole = migrateLegacyPlatformRole(payload.role);
+    const insurerId = isInsurerWorkspaceRole(normalizedRole)
+      ? payload.insurerId?.trim() || undefined
+      : undefined;
+    if (isInsurerWorkspaceRole(normalizedRole) && !insurerId) {
+      return failure("This invitation is missing an approved insurance company workspace.");
+    }
     const account: UserAccount = {
       ...accountProfile(state, { ...payload, phone: normalizedPhone }),
-      role: payload.role,
-      roles: [payload.role],
+      role: normalizedRole,
+      roles: [normalizedRole],
+      ...(insurerId ? { insurerId } : {}),
       customPermissions: [],
       status: "Active",
       emailVerified: true,
@@ -1290,11 +1306,11 @@ const actions = {
     return {
       ok: true,
       accountId: account.id,
-      info: `Account activated for ${account.email} (${payload.role}).`,
+      info: `Account activated for ${account.email} (${normalizedRole}).`,
     };
   },
 
-  updateAccountAccess(accountId, roles, customPermissions) {
+  updateAccountAccess(accountId, roles, customPermissions, insurerId) {
     const state = readStore();
     if (!authorized(state, "role:manage", "user:manage")) {
       return failure("You are not authorized to modify user roles or permissions.");
@@ -1323,14 +1339,26 @@ const actions = {
       return failure("Only Platform Administrators can grant staff or administrator roles or new custom permissions.");
     }
 
+    const nextInsurerId = nextRoles.some(isInsurerWorkspaceRole)
+      ? insurerId !== undefined
+        ? insurerId.trim() || undefined
+        : account.insurerId
+      : undefined;
+
+    const nextAccount: UserAccount = {
+      ...account,
+      role: nextRoles[0],
+      roles: nextRoles,
+      customPermissions: [...customPermissions],
+    };
+    if (nextInsurerId) {
+      nextAccount.insurerId = nextInsurerId;
+    } else {
+      delete nextAccount.insurerId;
+    }
     writeStore({
       ...state,
-      accounts: replaceAccount(state, {
-        ...account,
-        role: nextRoles[0],
-        roles: nextRoles,
-        customPermissions: [...customPermissions],
-      }),
+      accounts: replaceAccount(state, nextAccount),
     });
     return { ok: true, info: `Updated roles and permissions for ${accountId}.` };
   },
@@ -1495,6 +1523,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(subscribe, readStore, initialSnapshot);
   const isHydrated = useSyncExternalStore(emptySubscription, () => true, () => false);
+  const currentUser = activeUser(state);
+  useEffect(() => {
+    syncSessionTenant(currentUser);
+  }, [currentUser]);
+
   const value = useMemo<AuthContextValue>(() => {
     const {
       accounts,
@@ -1504,7 +1537,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pendingTotpIdentifier,
       rememberedEmail,
     } = state;
-    const currentUser = activeUser(state);
     const effectivePermissions = currentUser ? resolveEffectivePermissions(currentUser) : [];
     return {
       ...actions,
@@ -1519,7 +1551,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isHydrated,
       hasPermission: (permission) => effectivePermissions.includes(normalizePermission(permission)),
     };
-  }, [state, isHydrated]);
+  }, [state, currentUser, isHydrated]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,3 +1,14 @@
+import {
+  PLATFORM_DENY_SCOPE,
+  accidentVisibleToInsurer,
+  claimVisibleToInsurer,
+  customerVisibleToInsurer,
+  isRealInsurerScope,
+  policyVisibleToInsurer,
+  premiumVisibleToInsurer,
+  staffInsurerId,
+  vehicleVisibleToInsurer,
+} from "./insurer-scope";
 import type {
   Accident,
   AccidentAttachment,
@@ -16,6 +27,7 @@ import type {
   CustomerAccountStatus,
   CustomerDocument,
   CustomerVerificationStatus,
+  InsuranceCompany,
   InsuranceOpsState,
   OpsActor,
   OpsActionResult,
@@ -79,6 +91,36 @@ export function addCalendarMonths(date: string, months: number): string {
 
 export function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
+}
+
+export function syncInsuranceCompanies(
+  state: InsuranceOpsState,
+  companies: InsuranceCompany[]
+): OpsMutation {
+  if (!companies.length) return { state, result: { ok: true } };
+  const nextMap = new Map(state.insuranceCompanies.map((c) => [c.id, c]));
+  let changed = false;
+  for (const company of companies) {
+    const id = company.id.trim();
+    const name = company.name.trim();
+    if (!id || !name) continue;
+    const existing = nextMap.get(id);
+    if (!existing) {
+      nextMap.set(id, { id, name });
+      changed = true;
+    } else if (existing.name !== name) {
+      nextMap.set(id, { id, name });
+      changed = true;
+    }
+  }
+  if (!changed) return { state, result: { ok: true } };
+  return {
+    state: {
+      ...state,
+      insuranceCompanies: Array.from(nextMap.values()),
+    },
+    result: { ok: true },
+  };
 }
 
 export function findCustomerDuplicates(
@@ -424,6 +466,10 @@ function activity(
   customerId?: string,
   meta?: Record<string, string>
 ): ActivityEvent {
+  const scope = staffInsurerId(actor);
+  const nextMeta = isRealInsurerScope(scope)
+    ? { insurerId: scope, ...meta }
+    : meta;
   return {
     id: createId("activity"),
     entityType,
@@ -434,7 +480,7 @@ function activity(
     actorAccountId: actor.accountId,
     actorName: actor.name,
     createdAt: nowIso(),
-    meta,
+    meta: nextMeta,
   };
 }
 
@@ -467,9 +513,18 @@ export function createCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:create");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
 
   const normalized = normalizeCustomerFields(input);
-  const duplicates = findCustomerDuplicates(state.customers, normalized);
+  const scopedCustomers = scope
+    ? state.customers.filter((entry) =>
+        customerVisibleToInsurer(state, entry, scope)
+      )
+    : state.customers;
+  const duplicates = findCustomerDuplicates(scopedCustomers, normalized);
   if (duplicates.length > 0 && !review.acknowledgeDuplicates) {
     return {
       state,
@@ -497,6 +552,7 @@ export function createCustomer(
   const timestamp = nowIso();
   const customer: Customer = {
     ...normalized,
+    ...(isRealInsurerScope(scope) ? { insurerId: scope } : {}),
     id: createId("customer"),
     verificationStatus: "Unverified",
     accountStatus: "Active",
@@ -532,12 +588,20 @@ export function updateCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
+    return failed(state, "Customer not found");
+  }
 
   const candidate = normalizeCustomerFields({ ...customer, ...updates });
+  const scopedCustomers = scope
+    ? state.customers.filter((entry) =>
+        customerVisibleToInsurer(state, entry, scope)
+      )
+    : state.customers;
   const duplicates = findCustomerDuplicates(
-    state.customers,
+    scopedCustomers,
     candidate,
     customerId
   );
@@ -605,7 +669,12 @@ export function setCustomerAccountStatus(
   const permissionError = denied(state, actor, "customer:manage-status");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const next = withActivity(
     {
@@ -640,7 +709,12 @@ export function submitCustomerForReview(
     return failed(state, "Missing permission: customer:edit or customer:verify");
   }
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
   if (
     customer.verificationStatus !== "Unverified" &&
     customer.verificationStatus !== "More info requested"
@@ -686,7 +760,12 @@ export function decideCustomerVerification(
   const permissionError = denied(state, actor, "customer:verify");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const statusByDecision: Record<
     VerificationHistoryEntry["decision"],
@@ -741,7 +820,12 @@ export function linkPortalAccount(
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
   if (portalAccount.role !== "Vehicle Owner") {
     return failed(state, "Portal account must have the Vehicle Owner role");
   }
@@ -782,7 +866,12 @@ export function unlinkPortalAccount(
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const next = withActivity(
     {
@@ -817,14 +906,18 @@ export function addCustomerDocument(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === customerId)) {
+  const scope = staffInsurerId(actor);
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
     return failed(state, "Customer not found");
   }
   if (
     input.vehicleId &&
     !state.vehicles.some(
       (vehicle) =>
-        vehicle.id === input.vehicleId && vehicle.customerId === customerId
+        vehicle.id === input.vehicleId &&
+        vehicle.customerId === customerId &&
+        vehicleVisibleToInsurer(state, vehicle, scope)
     )
   ) {
     return failed(state, "Vehicle does not belong to customer");
@@ -833,7 +926,9 @@ export function addCustomerDocument(
     input.policyId &&
     !state.policies.some(
       (policy) =>
-        policy.id === input.policyId && policy.customerId === customerId
+        policy.id === input.policyId &&
+        policy.customerId === customerId &&
+        policyVisibleToInsurer(policy, scope)
     )
   ) {
     return failed(state, "Policy does not belong to customer");
@@ -867,7 +962,11 @@ export function deleteCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:manage-status");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === customerId)) {
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
     return failed(state, "Customer not found");
   }
   if (customerHasBlockingRelations(state, customerId)) {
@@ -900,7 +999,11 @@ export function createVehicle(
 ): OpsMutation {
   const permissionError = denied(state, actor, "vehicle:create");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === input.customerId)) {
+  const scope = staffInsurerId(actor);
+  const owner = state.customers.find(
+    (customer) => customer.id === input.customerId
+  );
+  if (!owner || !customerVisibleToInsurer(state, owner, scope)) {
     return failed(state, "Customer not found");
   }
   if (
@@ -917,6 +1020,7 @@ export function createVehicle(
   const timestamp = nowIso();
   const newVehicle: Vehicle = {
     ...input,
+    ...(isRealInsurerScope(scope) ? { insurerId: scope } : {}),
     registrationNumber: normalizePlate(input.registrationNumber),
     vin: normalizeVin(input.vin),
     id: createId("vehicle"),
@@ -948,7 +1052,12 @@ export function updateVehicle(
   const permissionError = denied(state, actor, "vehicle:edit");
   if (permissionError) return permissionError;
   const current = state.vehicles.find((vehicle) => vehicle.id === vehicleId);
-  if (!current) return failed(state, "Vehicle not found");
+  if (
+    !current ||
+    !vehicleVisibleToInsurer(state, current, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
   const candidate = { ...current, ...updates };
   if (
     candidate.status === "Active" &&
@@ -996,7 +1105,12 @@ export function setVehicleStatus(
   const permissionError = denied(state, actor, "vehicle:edit");
   if (permissionError) return permissionError;
   const vehicle = state.vehicles.find((entry) => entry.id === vehicleId);
-  if (!vehicle) return failed(state, "Vehicle not found");
+  if (
+    !vehicle ||
+    !vehicleVisibleToInsurer(state, vehicle, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
   if (
     status === "Active" &&
     hasActiveOwnerConflict(
@@ -1039,7 +1153,12 @@ export function setVehicleVerificationStatus(
   const permissionError = denied(state, actor, "vehicle:verify");
   if (permissionError) return permissionError;
   const vehicle = state.vehicles.find((entry) => entry.id === vehicleId);
-  if (!vehicle) return failed(state, "Vehicle not found");
+  if (
+    !vehicle ||
+    !vehicleVisibleToInsurer(state, vehicle, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
 
   const next = withActivity(
     {
@@ -1074,9 +1193,15 @@ export function transferVehicle(
   ) {
     return failed(state, "Missing permission: vehicle:edit and vehicle:create");
   }
+  const scope = staffInsurerId(actor);
   const source = state.vehicles.find((vehicle) => vehicle.id === vehicleId);
-  if (!source) return failed(state, "Vehicle not found");
-  if (!state.customers.some((customer) => customer.id === input.toCustomerId)) {
+  if (!source || !vehicleVisibleToInsurer(state, source, scope)) {
+    return failed(state, "Vehicle not found");
+  }
+  const destCustomer = state.customers.find(
+    (customer) => customer.id === input.toCustomerId
+  );
+  if (!destCustomer || !customerVisibleToInsurer(state, destCustomer, scope)) {
     return failed(state, "Destination customer not found");
   }
   if (source.customerId === input.toCustomerId) {
@@ -1178,7 +1303,17 @@ export function createPolicy(
 ): OpsMutation {
   const permissionError = denied(state, actor, "policy:create");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === input.customerId)) {
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
+  if (scope && input.insuranceCompanyId !== scope) {
+    return failed(state, "Policy insurance company must match your workspace.");
+  }
+  const customer = state.customers.find(
+    (entry) => entry.id === input.customerId
+  );
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
     return failed(state, "Customer not found");
   }
   if (!policyOwnershipIsValid(state, input)) {
@@ -1218,12 +1353,18 @@ export function updatePolicy(
 ): OpsMutation {
   const permissionError = denied(state, actor, "policy:edit");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, scope)) {
+    return failed(state, "Policy not found");
+  }
   if (current.status !== "Draft" && current.status !== "Pending") {
     return failed(state, "Only Draft or Pending policies can be edited");
   }
   const candidate: Policy = { ...current, ...updates };
+  if (scope && candidate.insuranceCompanyId !== scope) {
+    return failed(state, "Policy insurance company must match your workspace.");
+  }
   if (candidate.endDate < candidate.startDate) {
     return failed(state, "Policy end date precedes start date");
   }
@@ -1260,7 +1401,9 @@ export function submitPolicyForReview(
   const permissionError = denied(state, actor, "policy:edit");
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (current.status !== "Draft") {
     return failed(state, "Only Draft policies can be submitted for review");
   }
@@ -1309,7 +1452,9 @@ export function activatePolicy(
   const permissionError = denied(state, actor, "policy:activate");
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (current.status !== "Draft" && current.status !== "Pending") {
     return failed(state, "Only Draft or Pending policies can be activated");
   }
@@ -1395,7 +1540,9 @@ export function cancelPolicy(
   const permissionError = denied(state, actor, "policy:cancel");
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (
     current.status !== "Draft" &&
     current.status !== "Pending" &&
@@ -1436,7 +1583,9 @@ export function createPremium(
   const permissionError = denied(state, actor, "premium:create");
   if (permissionError) return permissionError;
   const policy = state.policies.find((entry) => entry.id === input.policyId);
-  if (!policy) return failed(state, "Policy not found");
+  if (!policy || !policyVisibleToInsurer(policy, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (policy.status !== "Active") {
     return failed(state, "Premiums can only be created for Active policies");
   }
@@ -1477,7 +1626,12 @@ export function recordPremiumPayment(
   const permissionError = denied(state, actor, "premium:record-payment");
   if (permissionError) return permissionError;
   const premium = state.premiums.find((entry) => entry.id === premiumId);
-  if (!premium) return failed(state, "Premium not found");
+  if (
+    !premium ||
+    !premiumVisibleToInsurer(state, premium, staffInsurerId(actor))
+  ) {
+    return failed(state, "Premium not found");
+  }
   if (
     premium.status === "Paid" ||
     premium.status === "Waived" ||
@@ -1550,7 +1704,12 @@ function closePremium(
   const permissionError = denied(state, actor, permission);
   if (permissionError) return permissionError;
   const premium = state.premiums.find((entry) => entry.id === premiumId);
-  if (!premium) return failed(state, "Premium not found");
+  if (
+    !premium ||
+    !premiumVisibleToInsurer(state, premium, staffInsurerId(actor))
+  ) {
+    return failed(state, "Premium not found");
+  }
   const paidMinor = Math.round(
     getPremiumAmountPaid(premiumId, state.paymentTransactions) * 100
   );
@@ -1696,9 +1855,21 @@ export function createAccident(
 ): OpsMutation {
   const permissionError = denied(state, actor, "accident:create");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
 
   const validationError = validateAccidentInput(state, input);
   if (validationError) return failed(state, validationError);
+  if (scope) {
+    const reporter = state.customers.find(
+      (customer) => customer.id === input.reportingCustomerId
+    );
+    if (!reporter || !customerVisibleToInsurer(state, reporter, scope)) {
+      return failed(state, "Reporting customer not found.");
+    }
+  }
 
   const timestamp = nowIso();
   const accident: Accident = {
@@ -1778,7 +1949,12 @@ export function updateAccident(
   if (permissionError) return permissionError;
 
   const existing = state.accidents.find((entry) => entry.id === accidentId);
-  if (!existing) return failed(state, "Accident not found");
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
   if (existing.status === "Closed") {
     return failed(state, "Closed accidents cannot be edited.");
   }
@@ -1904,7 +2080,12 @@ export function setAccidentStatus(
   if (permissionError) return permissionError;
 
   const existing = state.accidents.find((entry) => entry.id === accidentId);
-  if (!existing) return failed(state, "Accident not found");
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
   if (existing.status === status) {
     return failed(state, "Accident already has that status.");
   }
@@ -1946,7 +2127,12 @@ export function addAccidentAttachment(
   if (permissionError) return permissionError;
 
   const existing = state.accidents.find((entry) => entry.id === accidentId);
-  if (!existing) return failed(state, "Accident not found");
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
   if (existing.status === "Closed") {
     return failed(state, "Cannot add documents to a closed accident.");
   }
@@ -2040,12 +2226,19 @@ export function canCallerViewClaim(
   actor: OpsActor
 ): boolean {
   if (!actorHasPermission(actor, "claim:view")) return false;
-  if (hasStaffClaimScope(actor.permissions)) return true;
+  const scope = staffInsurerId(actor);
+  if (hasStaffClaimScope(actor.permissions)) {
+    return claimVisibleToInsurer(state, claim, scope);
+  }
   if (seesOnlyReferredClaims(actor.permissions)) {
     return (
-      claim.status === "Investigation Pending" ||
-      claim.assignedOfficerAccountId === actor.accountId
+      claimVisibleToInsurer(state, claim, scope) &&
+      (claim.status === "Investigation Pending" ||
+        claim.assignedOfficerAccountId === actor.accountId)
     );
+  }
+  if (isRealInsurerScope(scope)) {
+    return claimVisibleToInsurer(state, claim, scope);
   }
   const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
   return linkedCustomerId !== undefined && claim.customerId === linkedCustomerId;
@@ -2180,7 +2373,9 @@ export function createClaim(
   }
 
   const policy = state.policies.find((entry) => entry.id === input.policyId);
-  if (!policy) return failed(state, "Policy not found.");
+  if (!policy || !policyVisibleToInsurer(policy, staffInsurerId(actor))) {
+    return failed(state, "Policy not found.");
+  }
 
   const vehicle = state.vehicles.find((entry) => entry.id === input.vehicleId);
   if (!vehicle) return failed(state, "Vehicle not found.");

@@ -107,6 +107,7 @@ function AcceptInvitationContent() {
       phone: normalizedPhone,
       password,
       role: invitation.role,
+      insurerId: invitation.insurerId,
     });
 
     if (!accountRes.ok || !accountRes.accountId) {

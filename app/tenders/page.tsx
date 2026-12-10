@@ -19,11 +19,14 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
+import { isRealInsurerScope } from "@/app/lib/insurer-scope";
+import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 
 type TenderStatus = "Open" | "Under Evaluation" | "Awarded" | "Closed";
 
 interface SalvageTender {
   id: string;
+  insurerId?: string;
   claimRef: string;
   vehicleSummary: string;
   reservePrice: string;
@@ -83,14 +86,20 @@ function subscribeTenders(listener: () => void) {
 
 export default function SalvageTendersPage() {
   const { hasPermission } = useAuth();
+  const insurerScope = useStaffInsurerScope();
   const { showToast } = useToast();
   const canManage = hasPermission("tender:manage");
 
-  const tenders = useSyncExternalStore(
+  const allTenders = useSyncExternalStore(
     subscribeTenders,
     readStoredTenders,
     () => EMPTY_TENDERS
   );
+  const tenders = useMemo(() => {
+    if (!insurerScope) return allTenders;
+    if (!isRealInsurerScope(insurerScope)) return EMPTY_TENDERS;
+    return allTenders.filter((item) => item.insurerId === insurerScope);
+  }, [allTenders, insurerScope]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
@@ -138,8 +147,10 @@ export default function SalvageTendersPage() {
   function handleCreateTender(e: React.FormEvent) {
     e.preventDefault();
     if (!canManage) return;
+    if (insurerScope && !isRealInsurerScope(insurerScope)) return;
     const nextItem: SalvageTender = {
-      id: `TND-${String(tenders.length + 101)}`,
+      id: `TND-${String(allTenders.length + 101)}`,
+      ...(isRealInsurerScope(insurerScope) ? { insurerId: insurerScope } : {}),
       claimRef: claimRef.trim(),
       vehicleSummary: vehicleSummary.trim(),
       reservePrice: reservePrice.trim(),
@@ -149,7 +160,7 @@ export default function SalvageTendersPage() {
       bidCount: 0,
       status: "Open",
     };
-    persistTenders([nextItem, ...tenders]);
+    persistTenders([nextItem, ...allTenders]);
     showToast({
       type: "success",
       title: `Salvage tender ${nextItem.id} published`,
@@ -165,7 +176,7 @@ export default function SalvageTendersPage() {
   function handleRecordBid(e: React.FormEvent) {
     e.preventDefault();
     if (!canManage || !bidTarget) return;
-    const next = tenders.map((item) =>
+    const next = allTenders.map((item) =>
       item.id === bidTarget.id
         ? {
             ...item,
@@ -192,7 +203,7 @@ export default function SalvageTendersPage() {
 
   function handleConfirmAward() {
     if (!canManage || !awardTarget) return;
-    const next = tenders.map((item) =>
+    const next = allTenders.map((item) =>
       item.id === awardTarget.id
         ? { ...item, status: "Awarded" as TenderStatus }
         : item

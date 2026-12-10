@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ui";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   buildPremiumListRows,
@@ -53,7 +54,8 @@ function premiumStatusBadge(status: PremiumListRow["displayStatus"]) {
 
 function PremiumsPageContent() {
   const router = useRouter();
-  const { state, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const today = useTodayDateOnly();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");

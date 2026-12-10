@@ -15,10 +15,12 @@ import {
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
 import type { Accident } from "@/app/lib/insurance-ops-types";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 
 export function CustomerAccidentsContent() {
   const { id: customerId } = useParams<{ id: string }>();
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
 
   const rows = state.accidents
     .filter(

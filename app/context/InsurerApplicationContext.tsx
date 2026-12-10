@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/app/context/AuthContext";
+import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
   applicationsForApplicant,
   createDraftApplication,
@@ -86,6 +87,8 @@ function missingApplicant(applications: InsurerApplication[]): ApplicationAction
 
 export function InsurerApplicationProvider({ children }: { children: ReactNode }) {
   const { currentUser } = useAuth();
+  const { state: onboardingState, submitApplication: submitOnboardingApplication } =
+    usePlatformOnboarding();
   const applications = useSyncExternalStore(
     subscribe,
     readApplications,
@@ -178,6 +181,50 @@ export function InsurerApplicationProvider({ children }: { children: ReactNode }
           applicationId,
           now: new Date().toISOString(),
         });
+        if (submitted.ok && currentUser) {
+          const refNo = submitted.application.referenceNumber ?? details.registrationNumber;
+          const alreadyForwarded = onboardingState.applications.some(
+            (existing) =>
+              existing.contactEmail.toLowerCase() === details.officialEmail.trim().toLowerCase() &&
+              existing.registrationNumber.trim().toUpperCase() ===
+                details.registrationNumber.trim().toUpperCase() &&
+              existing.status !== "Rejected"
+          );
+          if (!alreadyForwarded) {
+            const docKindMap = {
+              "business-registration": "Company Registration",
+              "authorization-letter": "Insurance Authorization",
+              "insurance-license": "Insurance Licence",
+              "tax-certificate": "Additional Document",
+            } as const;
+            const today = new Date().toISOString().slice(0, 10);
+            const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+            submitOnboardingApplication({
+              companyName: details.legalName,
+              registrationNumber: details.registrationNumber,
+              tinNumber: details.taxIdentificationNumber,
+              headOfficeAddress: details.registeredAddress,
+              region: "Addis Ababa",
+              city: "Addis Ababa",
+              contactPersonName:
+                `${currentUser.firstName} ${currentUser.lastName}`.trim() ||
+                details.representativeTitle,
+              contactEmail: details.officialEmail,
+              contactPhone: details.phone,
+              licenceNumber: refNo,
+              issuingAuthority: "National Bank of Ethiopia (NBE)",
+              authorizedClasses: ["Third-Party Motor", "Comprehensive Motor"],
+              licenceIssueDate: today,
+              licenceExpiryDate: nextYear,
+              documents: details.documents.map((doc) => ({
+                docType: docKindMap[doc.kind],
+                fileName: doc.fileName,
+                mimeType: "application/pdf",
+                sizeBytes: 0,
+              })),
+            });
+          }
+        }
         return persist(submitted);
       },
       withdraw(applicationId) {
@@ -192,7 +239,7 @@ export function InsurerApplicationProvider({ children }: { children: ReactNode }
         );
       },
     };
-  }, [applications, currentUser, isHydrated]);
+  }, [applications, currentUser, isHydrated, onboardingState.applications, submitOnboardingApplication]);
 
   const visible = currentUser
     ? applicationsForApplicant(

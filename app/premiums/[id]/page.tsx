@@ -29,6 +29,7 @@ import {
   getPremiumBalanceRemaining,
 } from "@/app/lib/insurance-ops-core";
 import type { PaymentTransaction } from "@/app/lib/insurance-ops-types";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   canCloseOpenPremium,
@@ -90,12 +91,13 @@ export function PremiumDetailContent() {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
   const {
-    state,
+    state: rawState,
     isHydrated,
     recordPremiumPayment,
     waivePremium,
     cancelPremium,
   } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { showToast } = useToast();
 
   const today = useTodayDateOnly();

@@ -45,6 +45,8 @@ export function ClaimDetailShell({
         accountId: currentUser.id,
         name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
         permissions: effectivePermissions,
+        insurerId: currentUser.insurerId,
+        roles: currentUser.roles,
       }
     : null;
   const assignedOnly = seesOnlyReferredClaims(effectivePermissions);

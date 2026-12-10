@@ -21,6 +21,10 @@ vi.mock("@/app/components/customers/CustomerDetailShell", () => ({
     createElement("main", null, children),
 }));
 
+vi.mock("@/app/context/AuthContext", () => ({
+  useAuth: () => ({ currentUser: undefined }),
+}));
+
 vi.mock("@/app/context/InsuranceOpsContext", () => ({
   useInsuranceOps: () => ({
     state: mocks.state,

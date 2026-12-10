@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -14,6 +14,7 @@ import {
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
+import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   EMPTY_WORKFLOW,
   addRecoveryPayment,
@@ -25,17 +26,27 @@ import {
   readWorkflow,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
-import { outstandingRecovery } from "@/app/lib/staff-workflow-core";
+import {
+  outstandingRecovery,
+  scopeWorkflowForInsurer,
+} from "@/app/lib/staff-workflow-core";
+import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 
 export default function WorkflowDetailPage() {
   const { section, id } = useParams<{ section: string; id: string }>();
   const router = useRouter();
   const { currentUser } = useAuth();
+  const insurerScope = useStaffInsurerScope();
+  const { state: opsState } = useInsuranceOps();
   const { showToast } = useToast();
-  const workflow = useSyncExternalStore(
+  const rawWorkflow = useSyncExternalStore(
     subscribeWorkflow,
     readWorkflow,
     () => EMPTY_WORKFLOW
+  );
+  const workflow = useMemo(
+    () => scopeWorkflowForInsurer(rawWorkflow, opsState, insurerScope),
+    [rawWorkflow, opsState, insurerScope]
   );
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");

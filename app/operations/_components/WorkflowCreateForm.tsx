@@ -16,6 +16,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import type { Permission } from "@/app/lib/auth-types";
+import { isRealInsurerScope } from "@/app/lib/insurer-scope";
 import {
   saveAiAssessment,
   saveFraudCase,
@@ -24,6 +25,10 @@ import {
   saveRecoveryCase,
   saveSettlement,
 } from "@/app/lib/staff-workflow-store";
+import {
+  useScopedOpsState,
+  useStaffInsurerScope,
+} from "@/app/lib/use-staff-insurer";
 
 const SECTION_META: Record<
   string,
@@ -64,7 +69,9 @@ const SECTION_META: Record<
 export function WorkflowCreateForm({ section }: { section: string }) {
   const router = useRouter();
   const { currentUser } = useAuth();
-  const { state } = useInsuranceOps();
+  const insurerScope = useStaffInsurerScope();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { emitSystemNotification } = useNotifications();
   const { showToast } = useToast();
   const meta = SECTION_META[section];
@@ -105,6 +112,10 @@ export function WorkflowCreateForm({ section }: { section: string }) {
       error: "Unsupported module.",
     };
 
+    const scopedInsurer = isRealInsurerScope(insurerScope)
+      ? insurerScope
+      : undefined;
+
     if (section === "garages") {
       result = saveGarage(currentUser.id, {
         name: values.name ?? "",
@@ -119,6 +130,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         thirdParty: values.thirdParty ?? "",
         amountToRecover: Number(values.amountToRecover),
         correspondence: values.correspondence,
+        insurerId: scopedInsurer,
       });
     } else if (section === "settlements") {
       result = saveSettlement(currentUser.id, {
@@ -127,6 +139,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         amount: values.amount ?? "",
         breakdown: values.breakdown ?? "",
         payee: values.payee ?? "",
+        insurerId: scopedInsurer,
       });
     } else if (section === "premium-rules") {
       result = savePremiumRule(currentUser.id, {
@@ -136,6 +149,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         effectiveDate: values.effectiveDate ?? "",
         baseRate: values.baseRate ?? "",
         deductible: values.deductible ?? "",
+        insurerId: scopedInsurer,
       });
     } else if (section === "assessments") {
       result = saveAiAssessment(currentUser.id, {
@@ -146,12 +160,14 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         severity: values.severity ?? "",
         confidence: values.confidence ?? "",
         explanation: values.explanation ?? "",
+        insurerId: scopedInsurer,
       });
     } else if (section === "investigations") {
       result = saveFraudCase(currentUser.id, {
         claimId: values.claimId ?? "",
         reasons: values.reasons ?? "",
         notes: values.notes ?? "",
+        insurerId: scopedInsurer,
       });
     }
 

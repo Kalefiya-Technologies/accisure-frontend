@@ -55,7 +55,7 @@ const DOC_REQUEST_OPTIONS: ApplicationDocumentType[] = [
 
 const INITIAL_ADMIN_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer (Initial Tenant Lead)" },
-  { value: "System Administrator", label: "System Administrator" },
+  { value: "Management", label: "Management (Company Executive)" },
 ];
 
 function formatBytes(bytes: number) {

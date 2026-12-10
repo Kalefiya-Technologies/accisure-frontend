@@ -1,7 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import { useAuth } from "@/app/context/AuthContext";
-import { staffInsurerId } from "@/app/lib/insurer-scope";
+import {
+  scopeOpsStateForInsurer,
+  staffInsurerId,
+} from "@/app/lib/insurer-scope";
+import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 
 export function useStaffInsurerScope(): string | undefined {
   const { currentUser } = useAuth();
@@ -11,4 +16,12 @@ export function useStaffInsurerScope(): string | undefined {
     insurerId: currentUser.insurerId,
     roles: currentUser.roles,
   });
+}
+
+export function useScopedOpsState(state: InsuranceOpsState): InsuranceOpsState {
+  const insurerScope = useStaffInsurerScope();
+  return useMemo(
+    () => scopeOpsStateForInsurer(state, insurerScope),
+    [state, insurerScope]
+  );
 }

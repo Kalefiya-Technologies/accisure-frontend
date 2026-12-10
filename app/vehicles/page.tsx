@@ -19,6 +19,7 @@ import {
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import {
   buildVehicleListRows,
   customerVehicleEditHref,
@@ -52,7 +53,8 @@ const TABLET_HIDE = "hidden lg:table-cell";
 export default function VehiclesPage() {
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const [query, setQuery] = useState("");
   const [verificationStatus, setVerificationStatus] = useState("All");
   const [vehicleStatus, setVehicleStatus] = useState("All");

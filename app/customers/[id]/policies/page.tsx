@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import {
   coverageBadgeLabel,
   customerNewPolicyHref,
@@ -30,7 +31,8 @@ export function CustomerPoliciesContent() {
   const { id: customerId } = useParams<{ id: string }>();
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
 
   const canView = hasPermission("policy:view");
   const canCreate = hasPermission("policy:create");

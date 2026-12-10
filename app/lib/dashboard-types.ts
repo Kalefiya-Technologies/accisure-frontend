@@ -114,6 +114,7 @@ export type NotificationType =
 
 export interface DashboardNotification {
   id: string;
+  insurerId?: string;
   title: string;
   message: string;
   type: NotificationType | string;

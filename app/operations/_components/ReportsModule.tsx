@@ -18,6 +18,7 @@ import {
   type ReportKind,
 } from "@/app/lib/operational-reports-core";
 import { EMPTY_WORKFLOW, type StaffWorkflowState } from "@/app/lib/staff-workflow-core";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 
 const KIND_OPTIONS = [
   { value: "accidents", label: "Accident report" },
@@ -41,7 +42,8 @@ export function ReportsModule({
 }: {
   workflow: StaffWorkflowState;
 }) {
-  const { state } = useInsuranceOps();
+  const { state: rawState } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const [kind, setKind] = useState<ReportKind>("accidents");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
