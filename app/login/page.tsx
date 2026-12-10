@@ -276,12 +276,10 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
         <section className="mt-6 space-y-2 border-t border-navy/10 pt-5">
           <h2 className="text-sm font-semibold text-navy">Who can sign in here?</h2>
           <ul className="space-y-1.5">
-            {["Platform Administrator", "System Administrator"].map((role) => (
-              <li key={role} className="flex items-center gap-2 text-sm text-navy/75">
-                <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-                <span>{role}</span>
-              </li>
-            ))}
+            <li className="flex items-center gap-2 text-sm text-navy/75">
+              <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+              <span>Platform Administrator</span>
+            </li>
           </ul>
           <p className="text-xs text-navy/55">
             Insurance company staff must use Company Login.

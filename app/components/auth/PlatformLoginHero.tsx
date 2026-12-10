@@ -2,6 +2,7 @@ import React from "react";
 import {
   Building2,
   ClipboardCheck,
+  CreditCard,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -14,14 +15,19 @@ const PLATFORM_DUTIES = [
     icon: ClipboardCheck,
   },
   {
-    title: "Tenant workspaces",
+    title: "Company Workspaces",
     description: "Approve companies and activate separated insurer workspaces.",
     icon: Building2,
   },
   {
     title: "Platform governance",
-    description: "Manage invitations, subscriptions and platform-level access.",
+    description: "Manage invitations and platform-level access controls.",
     icon: ShieldCheck,
+  },
+  {
+    title: "Subscriptions & Compliance",
+    description: "Manage billing status, approvals and platform compliance.",
+    icon: CreditCard,
   },
 ] as const;
 
