@@ -220,7 +220,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           onBlur={handleNormalizeBlur}
-          placeholder={entry === "platform" ? "name@organization.com" : "company@insurer.com"}
+          placeholder=""
           leftIcon={<Mail className="h-4 w-4" />}
           error={fieldErrors.identifier}
         />
@@ -231,7 +231,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter your password"
+          placeholder=""
           error={fieldErrors.password}
         />
 

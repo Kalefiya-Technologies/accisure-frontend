@@ -63,8 +63,8 @@ export default function InsurerApplyPage() {
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   // Status & additional document upload lookup
-  const [lookupId, setLookupId] = useState("APP-ETH-2026-002");
-  const [lookupEmail, setLookupEmail] = useState("compliance@awashdirect-demo.et");
+  const [lookupId, setLookupId] = useState("");
+  const [lookupEmail, setLookupEmail] = useState("");
   const [extraFiles, setExtraFiles] = useState<UploadedFileItem[]>([]);
   const [extraDocType, setExtraDocType] = useState<ApplicationDocumentType>("Additional Document");
   const [extraNote, setExtraNote] = useState("");
@@ -247,21 +247,21 @@ export default function InsurerApplyPage() {
                       required
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="e.g. Lion Motor Insurance S.C."
+                      placeholder=""
                     />
                     <TextInput
                       label="Commercial Registration Number"
                       required
                       value={registrationNumber}
                       onChange={(e) => setRegistrationNumber(e.target.value)}
-                      placeholder="MT/AA/..."
+                      placeholder=""
                     />
                     <TextInput
                       label="TIN Number"
                       required
                       value={tinNumber}
                       onChange={(e) => setTinNumber(e.target.value)}
-                      placeholder="10-digit TIN"
+                      placeholder=""
                     />
                     <TextInput
                       label="Head Office Street Address"
@@ -312,7 +312,7 @@ export default function InsurerApplyPage() {
                         const norm = normalizeEthiopianPhone(contactPhone);
                         if (norm) setContactPhone(norm);
                       }}
-                      placeholder="+251911000000"
+                      placeholder="+251"
                     />
                   </div>
                 </div>
@@ -327,7 +327,7 @@ export default function InsurerApplyPage() {
                       required
                       value={licenceNumber}
                       onChange={(e) => setLicenceNumber(e.target.value)}
-                      placeholder="NBE-INS-MOT-..."
+                      placeholder=""
                     />
                     <TextInput
                       label="Issuing Authority"
@@ -423,21 +423,21 @@ export default function InsurerApplyPage() {
                   label="Application Reference ID"
                   value={lookupId}
                   onChange={(e) => setLookupId(e.target.value)}
-                  placeholder="APP-ETH-2026-002"
+                  placeholder=""
                 />
                 <TextInput
                   label="Registered Contact Email"
                   type="email"
                   value={lookupEmail}
                   onChange={(e) => setLookupEmail(e.target.value)}
-                  placeholder="compliance@awashdirect-demo.et"
+                  placeholder=""
                 />
               </div>
 
               {!matchedApp ? (
                 <AlertBanner
                   type="info"
-                  message="Enter an Application ID and matching contact email (try the pre-filled demo APP-ETH-2026-002) to inspect status or upload requested documents."
+                  message="Enter your Application ID and matching contact email to check status or upload requested documents."
                 />
               ) : (
                 <div className="space-y-4 border-t border-navy/10 pt-4">

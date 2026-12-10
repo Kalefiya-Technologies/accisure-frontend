@@ -160,7 +160,7 @@ export default function RegisterInsurerApplicantPage() {
             required
             value={companyLegalName}
             onChange={(event) => setCompanyLegalName(event.target.value)}
-            placeholder="Example Insurance S.C."
+            placeholder=""
             leftIcon={<Building2 className="h-4 w-4" />}
             error={errors.companyLegalName}
           />
@@ -172,7 +172,7 @@ export default function RegisterInsurerApplicantPage() {
               autoComplete="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="company@insurance-company.com"
+              placeholder=""
               leftIcon={<Mail className="h-4 w-4" />}
               error={errors.email}
             />
@@ -187,7 +187,7 @@ export default function RegisterInsurerApplicantPage() {
                 const normalized = normalizeEthiopianPhone(companyPhone);
                 if (normalized) setCompanyPhone(normalized);
               }}
-              placeholder="+251911000000"
+              placeholder="+251"
               leftIcon={<Phone className="h-4 w-4" />}
               error={errors.companyPhone}
             />
@@ -204,7 +204,7 @@ export default function RegisterInsurerApplicantPage() {
               required
               value={representativeName}
               onChange={(event) => setRepresentativeName(event.target.value)}
-              placeholder="Full name"
+              placeholder=""
               leftIcon={<User className="h-4 w-4" />}
               error={errors.representativeName}
             />
@@ -213,7 +213,7 @@ export default function RegisterInsurerApplicantPage() {
               required
               value={representativeTitle}
               onChange={(event) => setRepresentativeTitle(event.target.value)}
-              placeholder="Compliance Manager"
+              placeholder=""
               error={errors.representativeTitle}
             />
           </div>
@@ -229,7 +229,7 @@ export default function RegisterInsurerApplicantPage() {
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder=""
               error={errors.password}
             />
             <PasswordInput
@@ -238,7 +238,7 @@ export default function RegisterInsurerApplicantPage() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Re-enter password"
+              placeholder=""
               error={errors.confirmPassword}
             />
           </div>
