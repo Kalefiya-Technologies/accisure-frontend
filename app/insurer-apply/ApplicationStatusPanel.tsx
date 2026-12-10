@@ -177,13 +177,9 @@ export function ApplicationStatusPanel({
     <div className="space-y-5">
       <div className={`space-y-4 p-5 sm:p-6 ${panel}`}>
         <div>
-          <h2 className="font-display text-2xl tracking-tight text-navy">
-            Track Your Application Status
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-navy/70">
-            Enter your application reference number and registered email address
-            to track approval progress, upload requested documents, and activate
-            your workspace after approval.
+          <h2 className="text-base font-bold text-navy">Find your application</h2>
+          <p className="mt-1 text-sm text-navy/65">
+            Use the reference ID from your submission email.
           </p>
         </div>
 

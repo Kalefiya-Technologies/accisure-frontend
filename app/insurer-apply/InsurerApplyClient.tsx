@@ -195,10 +195,14 @@ export function InsurerApplyClient() {
             Insurer Onboarding (ACC-PLAT-03)
           </span>
           <h1 className="font-display text-3xl tracking-tight text-navy sm:text-4xl">
-            Register Your Insurance Company on AcciSure
+            {tab === "status"
+              ? "Track Your Application Status"
+              : "Register Your Insurance Company on AcciSure"}
           </h1>
           <p className="text-sm text-navy/70">
-            Submit your company registration, insurance authorization documents, and motor insurance licence for administrator review and manual verification.
+            {tab === "status"
+              ? "Enter your application reference number and registered email address to track approval progress, upload requested documents, and activate your workspace after approval."
+              : "Submit your company registration, insurance authorization documents, and motor insurance licence for administrator review and manual verification."}
           </p>
         </div>
 
