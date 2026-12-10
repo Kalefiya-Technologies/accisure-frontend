@@ -250,7 +250,18 @@ export default function RegisterPage() {
         <p>
           Representing an insurance company?{" "}
           <Link href="/register/insurer" className="font-semibold text-primary hover:underline">
-            Register an insurer application
+            Register an insurance company
+          </Link>
+          {" "}or{" "}
+          <Link href="/insurer-apply" className="font-semibold text-primary hover:underline">
+            apply for onboarding
+          </Link>
+          .
+        </p>
+        <p>
+          Have a staff invitation?{" "}
+          <Link href="/invite/accept" className="font-semibold text-primary hover:underline">
+            Accept an invitation
           </Link>
         </p>
       </div>

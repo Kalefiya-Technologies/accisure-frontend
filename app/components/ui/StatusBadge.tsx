@@ -84,6 +84,14 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   "In Progress": { tone: "info", icon: Wrench },
   Scheduled: { tone: "accent", icon: Clock },
   "Awaiting Parts": { tone: "warning", icon: Clock },
+  // Platform onboarding & invitation statuses (ACC-PLAT-03)
+  "Additional Documents Requested": { tone: "warning", icon: AlertCircle },
+  "Manual Document Review": { tone: "info", icon: ClipboardCheck },
+  "Invalid / Mismatch": { tone: "error", icon: XCircle },
+  Inconclusive: { tone: "warning", icon: AlertCircle },
+  Resent: { tone: "info", icon: Clock },
+  Accepted: { tone: "success", icon: CheckCircle2 },
+  Revoked: { tone: "error", icon: XCircle },
 };
 
 const TONE_CLASSES: Record<
