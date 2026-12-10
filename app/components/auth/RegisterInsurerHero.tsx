@@ -68,7 +68,7 @@ export function RegisterInsurerHero() {
   const active = JOURNEY.find((step) => step.id === activeStep) ?? JOURNEY[0];
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 animate-fade-up">
       <div className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan">
           Company onboarding
@@ -115,7 +115,7 @@ export function RegisterInsurerHero() {
                   key={step.id}
                   type="button"
                   onClick={() => setActiveStep(step.id)}
-                  className={`rounded-md border px-3 py-3 text-left transition ${
+                  className={`rounded-md border px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan ${
                     selected
                       ? "border-cyan/50 bg-white shadow-sm ring-1 ring-cyan/30"
                       : "border-navy/10 bg-white/80 hover:border-navy/20 hover:bg-white"

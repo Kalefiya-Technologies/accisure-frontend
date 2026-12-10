@@ -30,16 +30,12 @@ import {
 } from "@/app/components/ui";
 
 const PLATFORM_FEATURES = [
-  "Policy Administration",
-  "Claims Processing",
-  "Settlement Management",
-  "Garage Coordination",
-  "Analytics & Reporting",
   "Multi-Company Workspaces",
   "Branch Management",
   "Employee & Role Management",
   "Audit & Compliance Tracking",
   "Subscription Management",
+  "Analytics & Reporting",
 ] as const;
 
 function formatCountdown(seconds: number): string {
@@ -177,7 +173,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           <p className="text-sm leading-relaxed text-navy/65">
             {entry === "platform"
               ? "AcciSure manages insurance companies as its customers. This entry does not open a company's workspace."
-              : "AcciSure enables insurance companies to manage policies, claims, surveyors, garages, branches, settlements and reporting from a single digital workspace."}
+              : "Sign in to your company workspace to manage policies, claims, staff, branches and settlements."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -267,47 +263,47 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       </form>
 
       {entry === "public" && (
-        <section className="mt-6 border-t border-navy/10 pt-5">
-          <h2 className="text-sm font-semibold text-navy">Platform features</h2>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {PLATFORM_FEATURES.map((feature) => (
-              <li
-                key={feature}
-                className="flex items-start gap-2 text-sm text-navy/75"
-              >
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-mint" aria-hidden="true" />
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        <>
+          <section className="mt-6 border-t border-navy/10 pt-5">
+            <h2 className="text-sm font-semibold text-navy">Workspace capabilities</h2>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {PLATFORM_FEATURES.map((feature) => (
+                <li
+                  key={feature}
+                  className="flex items-start gap-2 text-sm text-navy/75"
+                >
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-      {entry === "public" && (
-        <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
-          <h2 className="text-sm font-semibold text-navy">Register an insurance company</h2>
-          <p className="text-sm text-navy/65">
-            This is company registration, not a personal account. The company
-            applies for its own workspace and then manages its own insurance business.
-          </p>
-          <Link
-            href="/register/insurer"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-          >
-            <UserPlus className="h-4 w-4 text-primary" />
-            Register an insurance company
-          </Link>
-          <Link
-            href="/insurer-apply?tab=status"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-          >
-            <ClipboardList className="h-4 w-4 text-primary" />
-            Check application status
-          </Link>
-          <p className="text-xs text-navy/55">
-            Vehicle owners use a separate personal registration page.
-          </p>
-        </section>
+          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
+            <h2 className="text-sm font-semibold text-navy">New to AcciSure?</h2>
+            <p className="text-sm text-navy/65">
+              Register your insurance company to start onboarding. Track review
+              progress anytime with your application reference.
+            </p>
+            <Link
+              href="/register/insurer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+            >
+              <UserPlus className="h-4 w-4 text-primary" />
+              Register an insurance company
+            </Link>
+            <Link
+              href="/insurer-apply?tab=status"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+            >
+              <ClipboardList className="h-4 w-4 text-primary" />
+              Check application status
+            </Link>
+            <p className="text-xs text-navy/55">
+              Vehicle owners use a separate personal registration page.
+            </p>
+          </section>
+        </>
       )}
     </>
   );
