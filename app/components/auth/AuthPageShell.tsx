@@ -29,7 +29,7 @@ export function AuthPageShell({
           <BrandLogo href="/" />
           <div className="flex items-center gap-3">
             {headerLabel ? (
-              <span className="hidden text-sm font-semibold text-slate-600 sm:inline">
+              <span className="text-sm font-semibold text-slate-600">
                 {headerLabel}
               </span>
             ) : null}
@@ -47,9 +47,9 @@ export function AuthPageShell({
 
       <main className="flex flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:py-12">
         {hero ? (
-          <div className="mx-auto grid w-full max-w-6xl gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start lg:gap-10">
-            <div className="min-w-0 lg:sticky lg:top-10 lg:pt-2">{hero}</div>
-            <div className="flex min-w-0 justify-center lg:justify-end">
+          <div className="mx-auto grid w-full max-w-6xl gap-8 md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:items-start md:gap-10">
+            <div className="min-w-0 md:sticky md:top-10 md:pt-2">{hero}</div>
+            <div className="flex min-w-0 justify-center md:justify-end">
               <div className={formPanel}>{children}</div>
             </div>
           </div>
