@@ -137,9 +137,15 @@ export default function RegisterInsurerApplicantPage() {
           Register your insurance company
         </h1>
         <p className="text-sm leading-relaxed text-navy/65">
-          Create the company account that will own your AcciSure workspace.
-          This is not a personal or vehicle-owner registration. After email
-          verification, continue with licensing documents and platform review.
+          Create the official company account that will own your future AcciSure
+          workspace. Provide the company legal identity, authorized
+          representative details and a secure password. After email verification
+          you will continue into licensing document submission and platform
+          compliance review before operational modules are unlocked.
+        </p>
+        <p className="text-xs leading-relaxed text-navy/55">
+          This form is for insurance companies only. It is not used for vehicle
+          owner or personal customer registration.
         </p>
       </div>
 
@@ -156,7 +162,13 @@ export default function RegisterInsurerApplicantPage() {
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-navy">Insurance company</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-navy">Insurance company identity</h2>
+            <p className="mt-1 text-xs text-navy/60">
+              Use the legal company name and official contact channels that will
+              appear in onboarding review and future workspace administration.
+            </p>
+          </div>
           <TextInput
             label="Company legal name"
             required
@@ -202,8 +214,9 @@ export default function RegisterInsurerApplicantPage() {
               Authorized company representative
             </h2>
             <p className="mt-1 text-xs text-navy/60">
-              The person authorized to register this insurance company on the
-              platform.
+              Name the person authorized to register this insurer, receive
+              verification messages and continue the onboarding application on
+              behalf of the company.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -228,7 +241,13 @@ export default function RegisterInsurerApplicantPage() {
         </section>
 
         <section className="space-y-4 border-t border-navy/10 pt-5">
-          <h2 className="text-sm font-semibold text-navy">Sign-in password</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-navy">Workspace sign-in password</h2>
+            <p className="mt-1 text-xs text-navy/60">
+              This password protects the company account used after verification
+              and during later workspace access.
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <PasswordInput
               label="Password"
