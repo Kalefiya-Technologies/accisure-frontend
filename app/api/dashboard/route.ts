@@ -56,7 +56,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       },
       {
         id: "nav-platform-employees",
-        label: "Employees",
+        label: "Employee Directory",
         href: "/admin/users",
         iconKey: "users",
         requiredPermission: "user:manage",

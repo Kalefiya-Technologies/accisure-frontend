@@ -456,7 +456,7 @@ function AdminUsersContent() {
       requiredPermission="user:manage"
       signInPath={directoryMode ? "/platform/login" : "/login"}
     >
-      <AppShell breadcrumbs={[{ label: directoryMode ? "Employees" : "Administration" }]}>
+      <AppShell breadcrumbs={[{ label: directoryMode ? "Employee Directory" : "Administration" }]}>
         <div className="space-y-5">
           <PageHeader
             title={

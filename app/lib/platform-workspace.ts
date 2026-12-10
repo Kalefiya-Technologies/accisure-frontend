@@ -1,56 +1,213 @@
 export type WorkspaceStatus = "Active" | "Suspended";
 export type SubscriptionBillingStatus = "Current" | "Past Due" | "Trial";
+export type WorkspaceHealth =
+  | "Active"
+  | "Invitation Pending"
+  | "Activation Incomplete"
+  | "Suspended";
+export type CompanyAdministratorStatus =
+  | "Active"
+  | "Invitation Pending"
+  | "Not Invited";
+export type ComplianceCheckStatus =
+  | "Verified"
+  | "In Review"
+  | "Action Required"
+  | "Not Started";
+
+export interface CompanyCompliance {
+  licenseVerification: ComplianceCheckStatus;
+  documentReview: ComplianceCheckStatus;
+  regulatoryStatus: ComplianceCheckStatus;
+}
 
 export interface PlatformCompanyWorkspace {
   id: string;
   name: string;
   status: WorkspaceStatus;
+  health: WorkspaceHealth;
   subscriptionStatus: SubscriptionBillingStatus;
+  administratorStatus: CompanyAdministratorStatus;
+  branchCount: number;
+  employeeCount: number;
+  createdAt: string;
+  activatedAt?: string;
   updatedAt: string;
+  applicationId?: string;
+  compliance: CompanyCompliance;
 }
 
-export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v1";
+export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v2";
 
 const DEFAULT_WORKSPACES: PlatformCompanyWorkspace[] = [
   {
     id: "insurer-demo-001",
     name: "Harbor Mutual",
     status: "Active",
+    health: "Active",
     subscriptionStatus: "Current",
+    administratorStatus: "Active",
+    branchCount: 4,
+    employeeCount: 18,
+    createdAt: "2026-10-12T09:00:00.000Z",
+    activatedAt: "2026-10-14T11:30:00.000Z",
     updatedAt: "2026-12-01T10:00:00.000Z",
+    compliance: {
+      licenseVerification: "Verified",
+      documentReview: "Verified",
+      regulatoryStatus: "Verified",
+    },
   },
   {
     id: "insurer-demo-002",
     name: "Northstar General",
     status: "Active",
+    health: "Invitation Pending",
     subscriptionStatus: "Past Due",
+    administratorStatus: "Invitation Pending",
+    branchCount: 2,
+    employeeCount: 7,
+    createdAt: "2026-11-20T08:00:00.000Z",
+    activatedAt: "2026-11-22T16:00:00.000Z",
     updatedAt: "2026-12-05T14:20:00.000Z",
+    compliance: {
+      licenseVerification: "Verified",
+      documentReview: "In Review",
+      regulatoryStatus: "Verified",
+    },
   },
   {
     id: "insurer-ethiosafe-demo",
     name: "EthioSafe Comprehensive S.C.",
     status: "Suspended",
+    health: "Suspended",
     subscriptionStatus: "Past Due",
+    administratorStatus: "Active",
+    branchCount: 6,
+    employeeCount: 24,
+    createdAt: "2026-11-28T08:00:00.000Z",
+    activatedAt: "2026-12-03T10:30:00.000Z",
     updatedAt: "2026-12-08T09:45:00.000Z",
+    applicationId: "APP-ETH-2026-003",
+    compliance: {
+      licenseVerification: "Verified",
+      documentReview: "Verified",
+      regulatoryStatus: "Action Required",
+    },
   },
   {
     id: "insurer-awash-demo",
     name: "Awash Direct Assurance S.C.",
     status: "Active",
+    health: "Activation Incomplete",
     subscriptionStatus: "Current",
+    administratorStatus: "Not Invited",
+    branchCount: 0,
+    employeeCount: 0,
+    createdAt: "2026-12-03T11:00:00.000Z",
     updatedAt: "2026-12-03T11:00:00.000Z",
+    applicationId: "APP-ETH-2026-002",
+    compliance: {
+      licenseVerification: "In Review",
+      documentReview: "Action Required",
+      regulatoryStatus: "Not Started",
+    },
   },
   {
     id: "insurer-nyala-demo",
     name: "Nyala Motor & General Assurance S.C.",
     status: "Active",
+    health: "Invitation Pending",
     subscriptionStatus: "Trial",
+    administratorStatus: "Invitation Pending",
+    branchCount: 1,
+    employeeCount: 3,
+    createdAt: "2026-12-06T09:15:00.000Z",
+    activatedAt: "2026-12-07T08:30:00.000Z",
     updatedAt: "2026-12-07T08:30:00.000Z",
+    applicationId: "APP-ETH-2026-001",
+    compliance: {
+      licenseVerification: "In Review",
+      documentReview: "In Review",
+      regulatoryStatus: "Not Started",
+    },
   },
 ];
 
+function normalizeCompliance(raw: Partial<CompanyCompliance> | undefined): CompanyCompliance {
+  const allowed: ComplianceCheckStatus[] = [
+    "Verified",
+    "In Review",
+    "Action Required",
+    "Not Started",
+  ];
+  const pick = (value: unknown, fallback: ComplianceCheckStatus): ComplianceCheckStatus =>
+    allowed.includes(value as ComplianceCheckStatus)
+      ? (value as ComplianceCheckStatus)
+      : fallback;
+  return {
+    licenseVerification: pick(raw?.licenseVerification, "Not Started"),
+    documentReview: pick(raw?.documentReview, "Not Started"),
+    regulatoryStatus: pick(raw?.regulatoryStatus, "Not Started"),
+  };
+}
+
+function normalizeWorkspace(
+  workspace: Partial<PlatformCompanyWorkspace>
+): PlatformCompanyWorkspace | null {
+  if (!workspace?.id || !workspace?.name) return null;
+  const status: WorkspaceStatus =
+    workspace.status === "Suspended" ? "Suspended" : "Active";
+  const healthOptions: WorkspaceHealth[] = [
+    "Active",
+    "Invitation Pending",
+    "Activation Incomplete",
+    "Suspended",
+  ];
+  const health: WorkspaceHealth =
+    status === "Suspended"
+      ? "Suspended"
+      : healthOptions.includes(workspace.health as WorkspaceHealth)
+        ? (workspace.health as WorkspaceHealth)
+        : "Active";
+  const adminOptions: CompanyAdministratorStatus[] = [
+    "Active",
+    "Invitation Pending",
+    "Not Invited",
+  ];
+  return {
+    id: String(workspace.id),
+    name: String(workspace.name),
+    status,
+    health,
+    subscriptionStatus:
+      workspace.subscriptionStatus === "Past Due"
+        ? "Past Due"
+        : workspace.subscriptionStatus === "Trial"
+          ? "Trial"
+          : "Current",
+    administratorStatus: adminOptions.includes(
+      workspace.administratorStatus as CompanyAdministratorStatus
+    )
+      ? (workspace.administratorStatus as CompanyAdministratorStatus)
+      : "Not Invited",
+    branchCount: Number.isFinite(workspace.branchCount) ? Number(workspace.branchCount) : 0,
+    employeeCount: Number.isFinite(workspace.employeeCount)
+      ? Number(workspace.employeeCount)
+      : 0,
+    createdAt: String(workspace.createdAt ?? workspace.updatedAt ?? new Date().toISOString()),
+    activatedAt: workspace.activatedAt ? String(workspace.activatedAt) : undefined,
+    updatedAt: String(workspace.updatedAt ?? new Date().toISOString()),
+    applicationId: workspace.applicationId ? String(workspace.applicationId) : undefined,
+    compliance: normalizeCompliance(workspace.compliance),
+  };
+}
+
 export function createPlatformWorkspaceSeed(): PlatformCompanyWorkspace[] {
-  return DEFAULT_WORKSPACES.map((workspace) => ({ ...workspace }));
+  return DEFAULT_WORKSPACES.map((workspace) => ({
+    ...workspace,
+    compliance: { ...workspace.compliance },
+  }));
 }
 
 export function readPlatformWorkspaces(): PlatformCompanyWorkspace[] {
@@ -62,18 +219,10 @@ export function readPlatformWorkspaces(): PlatformCompanyWorkspace[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return createPlatformWorkspaceSeed();
     }
-    return parsed.map((workspace) => ({
-      id: String(workspace.id),
-      name: String(workspace.name),
-      status: workspace.status === "Suspended" ? "Suspended" : "Active",
-      subscriptionStatus:
-        workspace.subscriptionStatus === "Past Due"
-          ? "Past Due"
-          : workspace.subscriptionStatus === "Trial"
-            ? "Trial"
-            : "Current",
-      updatedAt: String(workspace.updatedAt ?? new Date().toISOString()),
-    }));
+    const normalized = parsed
+      .map((workspace) => normalizeWorkspace(workspace))
+      .filter((workspace): workspace is PlatformCompanyWorkspace => Boolean(workspace));
+    return normalized.length > 0 ? normalized : createPlatformWorkspaceSeed();
   } catch {
     return createPlatformWorkspaceSeed();
   }
@@ -87,15 +236,37 @@ function writePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {
   );
 }
 
+export function getPlatformWorkspace(
+  insurerId: string
+): PlatformCompanyWorkspace | undefined {
+  return readPlatformWorkspaces().find((workspace) => workspace.id === insurerId);
+}
+
 export function setPlatformWorkspaceStatus(
   insurerId: string,
   status: WorkspaceStatus
 ): PlatformCompanyWorkspace[] {
-  const next = readPlatformWorkspaces().map((workspace) =>
-    workspace.id === insurerId
-      ? { ...workspace, status, updatedAt: new Date().toISOString() }
-      : workspace
-  );
+  const next = readPlatformWorkspaces().map((workspace) => {
+    if (workspace.id !== insurerId) return workspace;
+    const health: WorkspaceHealth =
+      status === "Suspended"
+        ? "Suspended"
+        : workspace.administratorStatus === "Invitation Pending"
+          ? "Invitation Pending"
+          : workspace.administratorStatus === "Not Invited"
+            ? "Activation Incomplete"
+            : "Active";
+    return {
+      ...workspace,
+      status,
+      health,
+      activatedAt:
+        status === "Active"
+          ? workspace.activatedAt ?? new Date().toISOString()
+          : workspace.activatedAt,
+      updatedAt: new Date().toISOString(),
+    };
+  });
   writePlatformWorkspaces(next);
   return next;
 }
@@ -107,5 +278,48 @@ export function platformWorkspaceSummary(workspaces: PlatformCompanyWorkspace[])
     pastDueSubscriptions: workspaces.filter(
       (w) => w.subscriptionStatus === "Past Due"
     ).length,
+    invitationPending: workspaces.filter((w) => w.health === "Invitation Pending")
+      .length,
+    activationIncomplete: workspaces.filter(
+      (w) => w.health === "Activation Incomplete"
+    ).length,
   };
+}
+
+export function workspaceHealthSummary(workspaces: PlatformCompanyWorkspace[]) {
+  const counts: Record<WorkspaceHealth, number> = {
+    Active: 0,
+    "Invitation Pending": 0,
+    "Activation Incomplete": 0,
+    Suspended: 0,
+  };
+  for (const workspace of workspaces) {
+    counts[workspace.health] += 1;
+  }
+  return counts;
+}
+
+export function recentlyActivatedCompanies(
+  workspaces: PlatformCompanyWorkspace[],
+  limit = 5
+): PlatformCompanyWorkspace[] {
+  return [...workspaces]
+    .filter((workspace) => Boolean(workspace.activatedAt))
+    .sort((a, b) => (b.activatedAt ?? "").localeCompare(a.activatedAt ?? ""))
+    .slice(0, limit);
+}
+
+export function searchPlatformWorkspaces(
+  workspaces: PlatformCompanyWorkspace[],
+  query: string
+): PlatformCompanyWorkspace[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return workspaces;
+  return workspaces.filter(
+    (workspace) =>
+      workspace.name.toLowerCase().includes(q) ||
+      workspace.id.toLowerCase().includes(q) ||
+      workspace.health.toLowerCase().includes(q) ||
+      workspace.subscriptionStatus.toLowerCase().includes(q)
+  );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Clock,
   Copy,
@@ -20,6 +21,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -61,7 +63,8 @@ const STATUS_OPTIONS = [
   { value: "Revoked", label: "Revoked" },
 ];
 
-export default function AdminInvitationsPage() {
+function AdminInvitationsContent() {
+  const searchParams = useSearchParams();
   const { currentUser, effectivePermissions } = useAuth();
   const { state: opsState } = useInsuranceOps();
   const { emitSystemNotification } = useNotifications();
@@ -74,9 +77,13 @@ export default function AdminInvitationsPage() {
     runExpirySweep,
   } = usePlatformOnboarding();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setQuery(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   // Create Invitation Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -692,5 +699,13 @@ export default function AdminInvitationsPage() {
         )}
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function AdminInvitationsPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading invitations…" />}>
+      <AdminInvitationsContent />
+    </Suspense>
   );
 }

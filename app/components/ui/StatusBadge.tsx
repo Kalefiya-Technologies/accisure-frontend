@@ -96,6 +96,11 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Current: { tone: "success", icon: CheckCircle2 },
   "Past Due": { tone: "error", icon: AlertCircle },
   Trial: { tone: "info", icon: Clock },
+  // Platform workspace health & admin onboarding
+  "Invitation Pending": { tone: "warning", icon: Clock },
+  "Activation Incomplete": { tone: "warning", icon: AlertCircle },
+  "Not Invited": { tone: "neutral", icon: Clock },
+  "Not Started": { tone: "neutral", icon: Clock },
 };
 
 const TONE_CLASSES: Record<

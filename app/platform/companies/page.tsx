@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Building2, Eye } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -11,21 +12,54 @@ import {
   DataTable,
   type DataTableColumn,
   PageHeader,
+  PageLoader,
+  SearchInput,
+  SelectDropdown,
   StatusBadge,
   useToast,
 } from "@/app/components/ui";
 import {
   readPlatformWorkspaces,
+  searchPlatformWorkspaces,
   setPlatformWorkspaceStatus,
   type PlatformCompanyWorkspace,
+  type WorkspaceHealth,
   type WorkspaceStatus,
 } from "@/app/lib/platform-workspace";
 
-export default function PlatformCompaniesPage() {
+const HEALTH_OPTIONS = [
+  { value: "all", label: "All workspace health" },
+  { value: "Active", label: "Active" },
+  { value: "Invitation Pending", label: "Invitation Pending" },
+  { value: "Activation Incomplete", label: "Activation Incomplete" },
+  { value: "Suspended", label: "Suspended" },
+];
+
+function CompaniesContent() {
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
   const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>(() =>
     readPlatformWorkspaces()
   );
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
+  const [healthFilter, setHealthFilter] = useState(
+    () => searchParams.get("health") ?? "all"
+  );
+
+  useEffect(() => {
+    setWorkspaces(readPlatformWorkspaces());
+  }, []);
+
+  useEffect(() => {
+    setQuery(searchParams.get("q") ?? "");
+    setHealthFilter(searchParams.get("health") ?? "all");
+  }, [searchParams]);
+
+  const filtered = useMemo(() => {
+    const searched = searchPlatformWorkspaces(workspaces, query);
+    if (healthFilter === "all") return searched;
+    return searched.filter((row) => row.health === (healthFilter as WorkspaceHealth));
+  }, [healthFilter, query, workspaces]);
 
   const columns: DataTableColumn<PlatformCompanyWorkspace>[] = useMemo(
     () => [
@@ -36,15 +70,20 @@ export default function PlatformCompaniesPage() {
         sortValue: (row) => row.name,
         render: (row) => (
           <div>
-            <p className="font-semibold text-navy">{row.name}</p>
+            <Link
+              href={`/platform/companies/${encodeURIComponent(row.id)}`}
+              className="font-semibold text-navy hover:underline"
+            >
+              {row.name}
+            </Link>
             <p className="font-mono text-[11px] text-navy/55">{row.id}</p>
           </div>
         ),
       },
       {
-        key: "status",
-        header: "Workspace Status",
-        render: (row) => <StatusBadge status={row.status} showDot />,
+        key: "health",
+        header: "Workspace Health",
+        render: (row) => <StatusBadge status={row.health} showDot />,
       },
       {
         key: "subscriptionStatus",
@@ -52,15 +91,14 @@ export default function PlatformCompaniesPage() {
         render: (row) => <StatusBadge status={row.subscriptionStatus} showDot />,
       },
       {
-        key: "updatedAt",
-        header: "Updated",
-        sortable: true,
-        sortValue: (row) => row.updatedAt,
-        render: (row) => (
-          <span className="text-xs text-navy/65">
-            {new Date(row.updatedAt).toLocaleString()}
-          </span>
-        ),
+        key: "administratorStatus",
+        header: "Company Administrator",
+        render: (row) => <StatusBadge status={row.administratorStatus} showDot />,
+      },
+      {
+        key: "employeeCount",
+        header: "Employees",
+        render: (row) => <span className="text-sm text-navy/75">{row.employeeCount}</span>,
       },
       {
         key: "actions",
@@ -71,7 +109,7 @@ export default function PlatformCompaniesPage() {
             row.status === "Active" ? "Suspended" : "Active";
           return (
             <div className="flex items-center justify-end gap-1.5">
-              <Link href={`/platform/subscriptions?company=${encodeURIComponent(row.id)}`}>
+              <Link href={`/platform/companies/${encodeURIComponent(row.id)}`}>
                 <Button variant="outline" size="xs" leftIcon={<Eye className="h-3 w-3" />}>
                   View
                 </Button>
@@ -103,28 +141,57 @@ export default function PlatformCompaniesPage() {
   );
 
   return (
-    <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
-      <AppShell breadcrumbs={[{ label: "Companies" }]}>
-        <div className="space-y-5">
-          <PageHeader
-            title="Company Workspaces"
-            description="Manage approved insurance company workspaces. Suspend or reactivate access without opening policy, claim, or customer records."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <Building2 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                Companies
-              </span>
-            }
-          />
+    <div className="space-y-5">
+      <PageHeader
+        title="Company Workspaces"
+        description="Manage insurance company workspaces. View overview, suspend or reactivate access — never open policies, claims or customers from here."
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
+            <Building2 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+            Companies
+          </span>
+        }
+      />
 
-          <DataTable
-            data={workspaces}
-            columns={columns}
-            keyExtractor={(row) => row.id}
-            emptyTitle="No company workspaces"
-            emptyDescription="Approved insurers appear here after onboarding."
+      <div className="grid gap-3 rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs md:grid-cols-12 md:items-end">
+        <div className="md:col-span-8">
+          <label className="mb-1.5 block text-xs font-semibold text-navy">
+            Search Companies
+          </label>
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search company name, id, health or subscription..."
           />
         </div>
+        <div className="md:col-span-4">
+          <SelectDropdown
+            label="Workspace Health"
+            value={healthFilter}
+            onChange={(event) => setHealthFilter(event.target.value)}
+            options={HEALTH_OPTIONS}
+          />
+        </div>
+      </div>
+
+      <DataTable
+        data={filtered}
+        columns={columns}
+        keyExtractor={(row) => row.id}
+        emptyTitle="No company workspaces match"
+        emptyDescription="Try a different search, or wait until an insurer application is approved."
+      />
+    </div>
+  );
+}
+
+export default function PlatformCompaniesPage() {
+  return (
+    <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
+      <AppShell breadcrumbs={[{ label: "Companies" }]}>
+        <Suspense fallback={<PageLoader label="Loading companies…" />}>
+          <CompaniesContent />
+        </Suspense>
       </AppShell>
     </RoleGuard>
   );

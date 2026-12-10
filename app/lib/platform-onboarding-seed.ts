@@ -371,7 +371,7 @@ export function createPlatformOnboardingSeed(): PlatformOnboardingState {
         eventType: "Created",
         actorId: "USR-1004",
         actorName: "David Kerr",
-        note: "Initial tenant admin invitation created upon application approval.",
+        note: "Initial company administrator invitation created upon application approval.",
         expiresAt: "2026-12-06T10:30:00.000Z",
         tokenHashSnapshot: acceptedOldHash,
         occurredAt: "2026-12-03T10:30:00.000Z",

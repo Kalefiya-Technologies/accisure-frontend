@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ClipboardCheck, ExternalLink, MailCheck, ShieldCheck } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -11,6 +12,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -30,11 +32,16 @@ const STATUS_OPTIONS = [
   { value: "Rejected", label: "Rejected" },
 ];
 
-export default function AdminInsurerApplicationsPage() {
+function AdminInsurerApplicationsContent() {
+  const searchParams = useSearchParams();
   const { state } = usePlatformOnboarding();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setQuery(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   const counts = useMemo(() => {
     const map: Record<InsurerApplicationStatus, number> = {
@@ -248,5 +255,13 @@ export default function AdminInsurerApplicationsPage() {
         </div>
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function AdminInsurerApplicationsPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading applications…" />}>
+      <AdminInsurerApplicationsContent />
+    </Suspense>
   );
 }
