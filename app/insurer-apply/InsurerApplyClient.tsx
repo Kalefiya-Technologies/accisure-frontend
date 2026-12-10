@@ -3,15 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Building2, CheckCircle2, FileUp, Search, ShieldCheck } from "lucide-react";
+import { Building2, CheckCircle2, Search, ShieldCheck } from "lucide-react";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 import {
   AlertBanner,
   Button,
   DatePicker,
   FileUpload,
-  StatusBadge,
-  TextArea,
   TextInput,
   type UploadedFileItem,
   useToast,
@@ -20,6 +18,10 @@ import { panel } from "@/app/components/ui/styles";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import type { ApplicationDocumentType } from "@/app/lib/platform-onboarding-types";
+import {
+  ApplicationProcessSidebar,
+  ApplicationStatusPanel,
+} from "./ApplicationStatusPanel";
 
 const MOTOR_CLASSES = [
   "Third-Party Motor",
@@ -70,11 +72,28 @@ export function InsurerApplyClient() {
   const [extraNote, setExtraNote] = useState("");
   const [extraError, setExtraError] = useState<string | null>(null);
 
-  const matchedApp = state.applications.find(
-    (a) =>
-      a.id.toLowerCase() === lookupId.trim().toLowerCase() &&
-      a.contactEmail.toLowerCase() === lookupEmail.trim().toLowerCase()
-  );
+  const matchedApp =
+    state.applications.find(
+      (a) =>
+        a.id.toLowerCase() === lookupId.trim().toLowerCase() &&
+        a.contactEmail.toLowerCase() === lookupEmail.trim().toLowerCase()
+    ) ?? null;
+
+  const matchedInvitation =
+    state.invitations.find((invitation) => {
+      const emailMatch =
+        invitation.email.toLowerCase() === lookupEmail.trim().toLowerCase();
+      if (!emailMatch) return false;
+      if (
+        lookupId.trim() &&
+        invitation.id.toLowerCase() === lookupId.trim().toLowerCase()
+      ) {
+        return true;
+      }
+      return Boolean(
+        matchedApp && invitation.applicationId === matchedApp.id
+      );
+    }) ?? null;
 
   function toggleClass(cls: string) {
     setAuthorizedClasses((prev) =>
@@ -197,7 +216,7 @@ export function InsurerApplyClient() {
             leftIcon={<Search className="h-3.5 w-3.5" />}
             onClick={() => setTab("status")}
           >
-            Check Status / Upload Requested Docs
+            Track Status
           </Button>
         </div>
 
@@ -413,102 +432,24 @@ export function InsurerApplyClient() {
             )}
           </div>
         ) : (
-          <div className="mt-6 space-y-5">
-            <div className={`${panel} space-y-4 p-6`}>
-              <h2 className="text-base font-bold text-navy">
-                Application Lookup &amp; Additional Document Upload
-              </h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextInput
-                  label="Application Reference ID"
-                  value={lookupId}
-                  onChange={(e) => setLookupId(e.target.value)}
-                  placeholder=""
-                />
-                <TextInput
-                  label="Registered Contact Email"
-                  type="email"
-                  value={lookupEmail}
-                  onChange={(e) => setLookupEmail(e.target.value)}
-                  placeholder=""
-                />
-              </div>
-
-              {!matchedApp ? (
-                <AlertBanner
-                  type="info"
-                  message="Enter your Application ID and matching contact email to check status or upload requested documents."
-                />
-              ) : (
-                <div className="space-y-4 border-t border-navy/10 pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-base font-bold text-navy">{matchedApp.companyName}</p>
-                      <p className="text-xs text-navy/65">
-                        Licence {matchedApp.licenceNumber} · Updated {matchedApp.updatedAt.slice(0, 10)}
-                      </p>
-                    </div>
-                    <StatusBadge status={matchedApp.status} showDot />
-                  </div>
-
-                  {matchedApp.status === "Additional Documents Requested" && (
-                    <>
-                      <AlertBanner
-                        type="warning"
-                        title="Administrator Requested Additional Documents"
-                        message={matchedApp.lastAdminRequestNote ?? "Please attach the requested follow-up documents."}
-                      />
-                      <form onSubmit={handleUploadAdditional} className="space-y-4 rounded-2xl bg-page p-4">
-                        {extraError && <AlertBanner type="error" message={extraError} />}
-                        <FileUpload
-                          label="Upload Requested Follow-Up Document(s)"
-                          files={extraFiles}
-                          onChange={setExtraFiles}
-                        />
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <label className="block space-y-1.5 text-sm font-medium text-midnight">
-                            <span>Document Category</span>
-                            <select
-                              value={extraDocType}
-                              onChange={(e) => setExtraDocType(e.target.value as ApplicationDocumentType)}
-                              className="min-h-10 w-full rounded-md border border-navy/55 bg-card px-3 py-2 text-sm text-midnight"
-                            >
-                              <option value="Additional Document">Additional Document</option>
-                              <option value="Insurance Authorization">Insurance Authorization</option>
-                              <option value="Insurance Licence">Insurance Licence</option>
-                              <option value="Company Registration">Company Registration</option>
-                            </select>
-                          </label>
-                          <TextArea
-                            label="Response Note"
-                            rows={2}
-                            value={extraNote}
-                            onChange={(e) => setExtraNote(e.target.value)}
-                            placeholder="Explain the uploaded correction..."
-                          />
-                        </div>
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          size="sm"
-                          leftIcon={<FileUp className="h-4 w-4" />}
-                        >
-                          Submit Follow-Up Documents
-                        </Button>
-                      </form>
-                    </>
-                  )}
-
-                  {matchedApp.decisionReason && (
-                    <AlertBanner
-                      type={matchedApp.status === "Approved" ? "success" : "error"}
-                      title={`Decision: ${matchedApp.status}`}
-                      message={matchedApp.decisionReason}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
+          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)] lg:items-start">
+            <ApplicationProcessSidebar />
+            <ApplicationStatusPanel
+              lookupId={lookupId}
+              lookupEmail={lookupEmail}
+              onLookupIdChange={setLookupId}
+              onLookupEmailChange={setLookupEmail}
+              matchedApp={matchedApp}
+              matchedInvitation={matchedInvitation}
+              extraFiles={extraFiles}
+              onExtraFilesChange={setExtraFiles}
+              extraDocType={extraDocType}
+              onExtraDocTypeChange={setExtraDocType}
+              extraNote={extraNote}
+              onExtraNoteChange={setExtraNote}
+              extraError={extraError}
+              onUploadAdditional={handleUploadAdditional}
+            />
           </div>
         )}
       </div>
