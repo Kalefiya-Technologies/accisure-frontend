@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
   ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, Gavel, KeyRound,
-  LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, PanelLeftClose, PanelLeftOpen, Scale, SearchCheck,
+  LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, Package, PanelLeftClose, PanelLeftOpen, Plug, Scale, SearchCheck,
   ShieldAlert, ShieldCheck, SlidersHorizontal, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { ActionButton, Button, ConfirmDialog, StatusBadge, useToast } from "@/app/components/ui";
@@ -38,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   settlements: CheckCheck, audit: FileText, analytics: BarChart3,
   notifications: Bell, reports: BarChart3, users: Users, insurers: Building2,
   invitations: MailCheck, security: KeyRound, alert: AlertTriangle,
-  support: LifeBuoy, control: SlidersHorizontal,
+  support: LifeBuoy, control: SlidersHorizontal, packages: Package, integrations: Plug,
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
@@ -116,9 +116,14 @@ function Sidebar({
                       }`}
                     >
                       <Icon aria-hidden="true" className="size-4 shrink-0" style={{ color: "#ffffff" }} />
-                      <span className={collapsed ? "sr-only" : ""} style={{ color: "#ffffff" }}>
+                      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"} style={{ color: "#ffffff" }}>
                         {item.label}
                       </span>
+                      {!collapsed && item.badge ? (
+                        <span className="rounded bg-cyan/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan">
+                          {item.badge}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -286,11 +291,20 @@ function AppWorkspace({
   }
 
   const platformHome = homeHref === "/platform";
+  const garageHome = homeHref === "/garage";
+  const surveyorHome = homeHref === "/operations/assessments";
+  const fraudInvestigatorHome = homeHref === "/operations/investigations";
   const shellTitle = platformHome
     ? "AcciSure Platform"
-    : homeHref === "/insurer-application"
-      ? "Insurer application"
-      : "Insurer workspace";
+    : garageHome
+      ? "Garage workspace"
+      : surveyorHome
+        ? "Surveyor Workspace"
+        : fraudInvestigatorHome
+          ? "Claims Fraud Investigator Workspace"
+          : homeHref === "/insurer-application"
+            ? "Insurer application"
+            : "Insurer workspace";
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Guest";
   const initials = currentUser ? `${currentUser.firstName[0] ?? ""}${currentUser.lastName[0] ?? ""}`.toUpperCase() : "AS";
   const segments = pathname.split("/").filter(Boolean);

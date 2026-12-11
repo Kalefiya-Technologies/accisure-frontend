@@ -195,7 +195,7 @@ type AccountProfile = Pick<
   "id" | "firstName" | "lastName" | "email" | "phone" | "role" | "createdAt"
 >;
 
-const STORAGE_KEY = "accisure_auth_store_v2";
+const STORAGE_KEY = "accisure_auth_store_v4";
 const DEMO_PASSWORD = "Password123!";
 
 function demoAccount(
@@ -206,7 +206,6 @@ function demoAccount(
     ...profile,
     password: DEMO_PASSWORD,
     roles: [profile.role],
-    insurerId: isInsurerWorkspaceRole(profile.role) ? "insurer-demo-001" : undefined,
     customPermissions: [],
     status,
     emailVerified: status !== "Pending",
@@ -215,91 +214,17 @@ function demoAccount(
   };
 }
 
+/** Dev/bootstrap accounts only. Not re-injected into saved sessions. */
 const SEED_ACCOUNTS: UserAccount[] = [
-  demoAccount({
-    id: "USR-1001", firstName: "Maya", lastName: "Lin",
-    email: "owner@accisure.com", phone: "+251911201401",
-    role: "Vehicle Owner", createdAt: "2026-10-12",
-  }),
-  demoAccount({
-    id: "USR-1002", firstName: "Elena", lastName: "Rostova",
-    email: "officer@accisure.com", phone: "+251911201402",
-    role: "Insurance Officer", createdAt: "2026-09-18",
-  }),
-  demoAccount({
-    id: "USR-1003", firstName: "Marcus", lastName: "Vance",
-    email: "garage@accisure.com", phone: "+251911201403",
-    role: "Garage Manager", createdAt: "2026-09-25",
-  }),
   demoAccount({
     id: "USR-1004", firstName: "David", lastName: "Kerr",
     email: "admin@accisure.com", phone: "+251911201400",
     role: "Platform Administrator", createdAt: "2026-08-01",
   }),
   demoAccount({
-    id: "USR-1005", firstName: "Nadia", lastName: "Chen",
-    email: "assessor@accisure.com", phone: "+251911201405",
-    role: "Damage Assessor", createdAt: "2026-10-03",
-  }),
-  demoAccount({
-    id: "USR-1006", firstName: "Liam", lastName: "Grant",
-    email: "investigator@accisure.com", phone: "+251911201406",
-    role: "Fraud Investigator", createdAt: "2026-10-15",
-  }),
-  demoAccount({
-    id: "USR-1007", firstName: "Priya", lastName: "Nair",
-    email: "payments@accisure.com", phone: "+251911201407",
-    role: "Payment Administrator", createdAt: "2026-10-20",
-  }),
-  demoAccount({
-    id: "USR-1008", firstName: "Devon", lastName: "Brooks",
-    email: "suspended@accisure.com", phone: "+251911201499",
-    role: "Vehicle Owner", createdAt: "2026-11-04",
-  }, "Suspended"),
-  demoAccount({
-    id: "USR-1009", firstName: "Sara", lastName: "Nolan",
-    email: "pending@accisure.com", phone: "+251911201455",
-    role: "Vehicle Owner", createdAt: "2026-11-28",
-  }, "Pending"),
-  demoAccount({
-    id: "USR-1011", firstName: "Abel", lastName: "Tesfaye",
-    email: "police@accisure.com", phone: "+1 (555) 201-4410",
-    role: "Traffic Police", createdAt: "2026-10-08",
-  }),
-  demoAccount({
-    id: "USR-1012", firstName: "Hanna", lastName: "Bekele",
-    email: "underwriter@accisure.com", phone: "+1 (555) 201-4411",
-    role: "Underwriter", createdAt: "2026-10-09",
-  }),
-  demoAccount({
-    id: "USR-1013", firstName: "Dawit", lastName: "Mekonnen",
-    email: "settlement@accisure.com", phone: "+1 (555) 201-4412",
-    role: "Settlement Approver", createdAt: "2026-10-10",
-  }),
-  demoAccount({
-    id: "USR-1014", firstName: "Selam", lastName: "Tadesse",
-    email: "recovery@accisure.com", phone: "+1 (555) 201-4413",
-    role: "Recovery Officer", createdAt: "2026-10-11",
-  }),
-  demoAccount({
-    id: "USR-1015", firstName: "Yonas", lastName: "Girum",
-    email: "tender@accisure.com", phone: "+1 (555) 201-4414",
-    role: "Tender Officer", createdAt: "2026-10-12",
-  }),
-  demoAccount({
-    id: "USR-1016", firstName: "Meron", lastName: "Alemu",
-    email: "support@accisure.com", phone: "+1 (555) 201-4415",
-    role: "Customer Service", createdAt: "2026-10-13",
-  }),
-  demoAccount({
-    id: "USR-1017", firstName: "Solomon", lastName: "Hailu",
-    email: "auditor@accisure.com", phone: "+1 (555) 201-4416",
-    role: "Auditor", createdAt: "2026-10-14",
-  }),
-  demoAccount({
-    id: "USR-1018", firstName: "Rahel", lastName: "Kebede",
-    email: "management@accisure.com", phone: "+1 (555) 201-4417",
-    role: "Management", createdAt: "2026-10-15",
+    id: "USR-GARAGE-01", firstName: "Helen", lastName: "Bekele",
+    email: "garage@accisure.com", phone: "+251911201401",
+    role: "Garage Manager", createdAt: "2026-08-01",
   }),
 ];
 
@@ -357,7 +282,9 @@ function challengeKeyFor(
 
 function normalizeStoredRole(role: string): UserRole {
   if (role === "Insurance Staff") return "Insurance Officer";
-  return migrateLegacyPlatformRole(role as UserRole);
+  if (role === "Damage Assessor") return "Surveyor";
+  if (role === "Fraud Investigator") return "Claims Fraud Investigator";
+  return migrateLegacyPlatformRole(role);
 }
 
 function isRemovedStaffDemo(account: { id: string; email: string }) {
@@ -387,33 +314,27 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
     const customPermissions = Array.isArray(account.customPermissions)
       ? account.customPermissions
       : [];
-    const insurerId =
-      account.insurerId ??
-      (account.isSeed && roles.some((role) => isInsurerWorkspaceRole(role))
-        ? "insurer-demo-001"
-        : undefined);
+    const seedMatch = SEED_ACCOUNTS.find(
+      (seed) => seed.id === account.id || emailKey(seed.email) === emailKey(account.email)
+    );
     return [{
       ...account,
+      password: seedMatch ? seedMatch.password : account.password,
+      isSeed: seedMatch ? true : account.isSeed,
       role: roles[0],
       roles,
-      insurerId,
+      insurerId: account.insurerId,
       customPermissions: platformOnly
         ? customPermissions.filter((permission) => allowedPlatform.has(permission))
         : customPermissions,
     }];
   });
   for (const seed of SEED_ACCOUNTS) {
-    if (
-      !accounts.some(
-        ({ id, email }) =>
-          id === seed.id || emailKey(email) === emailKey(seed.email)
-      )
-    ) {
-      accounts.push({
-        ...seed,
-        customPermissions: seed.customPermissions ?? [],
-      });
-    }
+    const present = accounts.some(
+      (account) =>
+        account.id === seed.id || emailKey(account.email) === emailKey(seed.email)
+    );
+    if (!present) accounts.push(seed);
   }
   return accounts;
 }
@@ -520,23 +441,12 @@ const failure = (error: string): AuthActionResult => ({ ok: false, error });
 const generateCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
 function readLockout(
-  state: AuthStoreState,
-  attemptKey: string,
-  now: number
+  _state: AuthStoreState,
+  _attemptKey: string,
+  _now: number
 ): { locked: boolean; lockedUntil: string | null; remainingSeconds: number } {
-  const entry = state.loginAttempts[attemptKey];
-  if (!entry?.lockedUntil) {
-    return { locked: false, lockedUntil: null, remainingSeconds: 0 };
-  }
-  const untilMs = Date.parse(entry.lockedUntil);
-  if (Number.isNaN(untilMs) || now >= untilMs) {
-    return { locked: false, lockedUntil: null, remainingSeconds: 0 };
-  }
-  return {
-    locked: true,
-    lockedUntil: entry.lockedUntil,
-    remainingSeconds: Math.max(1, Math.ceil((untilMs - now) / 1000)),
-  };
+  // Failed-attempt lockout moves to the backend later. Do not block sign-in here.
+  return { locked: false, lockedUntil: null, remainingSeconds: 0 };
 }
 
 function lockedResult(
@@ -558,39 +468,12 @@ function lockedResult(
 function recordFailedAuthAttempt(
   state: AuthStoreState,
   attemptKey: string,
-  now: number,
+  _now: number,
   baseError: string
 ): { nextAttempts: Record<string, LoginAttemptState>; result: AuthActionResult } {
-  const existing = state.loginAttempts[attemptKey];
-  const wasExpiredLock =
-    existing?.lockedUntil != null && now >= Date.parse(existing.lockedUntil);
-  const currentCount = wasExpiredLock ? 0 : (existing?.count ?? 0);
-  const nextCount = currentCount + 1;
-
-  if (nextCount >= MAX_FAILED_AUTH_ATTEMPTS) {
-    const lockedUntil = new Date(now + LOCKOUT_DURATION_MS).toISOString();
-    const nextAttempts = {
-      ...state.loginAttempts,
-      [attemptKey]: { count: nextCount, lockedUntil },
-    };
-    return {
-      nextAttempts,
-      result: lockedResult(lockedUntil, LOCKOUT_DURATION_MINUTES * 60),
-    };
-  }
-
-  const remainingAttempts = MAX_FAILED_AUTH_ATTEMPTS - nextCount;
-  const nextAttempts = {
-    ...state.loginAttempts,
-    [attemptKey]: { count: nextCount, lockedUntil: null },
-  };
   return {
-    nextAttempts,
-    result: {
-      ok: false,
-      remainingAttempts,
-      error: `${baseError} (${remainingAttempts} attempt${remainingAttempts === 1 ? "" : "s"} remaining before ${LOCKOUT_DURATION_MINUTES}-minute lockout.)`,
-    },
+    nextAttempts: clearAttemptsMap(state.loginAttempts, attemptKey),
+    result: failure(baseError),
   };
 }
 

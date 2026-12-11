@@ -8,6 +8,7 @@ import {
   applicantRoleChangeAllowed,
   homePathForRoles,
   loginEntryForRoles,
+  migrateLegacyPlatformRole,
   isStaffAccount,
   isValidEmail,
   isValidEthiopianPhone,
@@ -28,15 +29,25 @@ describe("customerRegistrationRole", () => {
 describe("homePathForRoles", () => {
   it("sends specialist staff to their working module", () => {
     expect(homePathForRoles(["Traffic Police"])).toBe("/police");
-    expect(homePathForRoles(["Damage Assessor"])).toBe("/operations/assessments");
-    expect(homePathForRoles(["Fraud Investigator"])).toBe(
+    expect(homePathForRoles(["Surveyor"])).toBe("/operations/assessments");
+    expect(homePathForRoles(["Claims Fraud Investigator"])).toBe(
       "/operations/investigations"
     );
-    expect(homePathForRoles(["Garage Manager"])).toBe("/repairs");
+    expect(homePathForRoles(["Garage Manager"])).toBe("/garage");
     expect(homePathForRoles(["Platform Administrator"])).toBe("/platform");
     expect(homePathForRoles(["System Administrator"])).toBe("/platform");
     expect(homePathForRoles(["Insurer Applicant"])).toBe("/insurer-application");
     expect(homePathForRoles(["Insurance Officer"])).toBe("/dashboard");
+  });
+});
+
+describe("migrateLegacyPlatformRole", () => {
+  it("renames legacy specialist roles", () => {
+    expect(migrateLegacyPlatformRole("Damage Assessor")).toBe("Surveyor");
+    expect(migrateLegacyPlatformRole("Surveyor")).toBe("Surveyor");
+    expect(migrateLegacyPlatformRole("Fraud Investigator")).toBe(
+      "Claims Fraud Investigator"
+    );
   });
 });
 

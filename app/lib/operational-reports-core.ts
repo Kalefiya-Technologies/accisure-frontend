@@ -244,11 +244,13 @@ export function buildLiveOperationRecords(
     const cases = workflow.fraudCases.map((entry) => ({
       id: entry.id,
       primary: entry.reasons,
-      secondary: "Flagged for review. A flag is not a fraud finding.",
-      ownerOrActor: entry.createdBy,
+      secondary: entry.riskIndicators
+        ? `AI risk indicators: ${entry.riskIndicators}`
+        : "Flagged for review. A flag is not a fraud finding.",
+      ownerOrActor: entry.assignedInvestigatorId || "Unassigned",
       date: entry.createdAt.slice(0, 10),
-      metric: entry.outcome,
-      status: entry.outcome,
+      metric: entry.investigationStatus || entry.outcome,
+      status: entry.investigationStatus || entry.outcome,
       href: `/operations/investigations/${entry.id}`,
     }));
     return [...cases, ...flagged];

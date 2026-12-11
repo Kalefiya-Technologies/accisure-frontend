@@ -10,11 +10,11 @@ const ACTION_PERMISSION_MAP: Record<string, string> = {
   "qa-view-claims": "claim:view",
   "qa-review-pending-claims": "claim:review",
   "qa-new-claim": "claim:create",
-  // Damage Assessor
+  // Surveyor
   "qa-start-assessment": "assessment:view",
   "qa-review-ai-results": "assessment:review",
   "qa-submit-assessment-report": "assessment:review",
-  // Fraud Investigator
+  // Claims Fraud Investigator
   "qa-view-flagged-claims": "investigation:view",
   "qa-start-investigation": "investigation:manage",
   "qa-submit-investigation-report": "investigation:manage",

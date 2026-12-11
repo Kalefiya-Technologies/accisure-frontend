@@ -25,7 +25,10 @@ import {
 } from "@/app/components/ui";
 import type { Permission } from "@/app/lib/auth-types";
 import { buildLiveOperationRecords } from "@/app/lib/operational-reports-core";
-import { scopeWorkflowForInsurer } from "@/app/lib/staff-workflow-core";
+import {
+  investigationStatusCounts,
+  scopeWorkflowForInsurer,
+} from "@/app/lib/staff-workflow-core";
 import {
   EMPTY_WORKFLOW,
   readWorkflow,
@@ -36,6 +39,7 @@ import {
   useStaffInsurerScope,
 } from "@/app/lib/use-staff-insurer";
 import { ReportsModule } from "@/app/operations/_components/ReportsModule";
+import { panel } from "@/app/components/ui/styles";
 
 const SECTION_PERMISSION: Record<string, Permission> = {
   customers: "customer:view",
@@ -89,7 +93,7 @@ const CREATE_ACTIONS: Partial<
   },
   investigations: {
     label: "Flag claim for review",
-    permission: "investigation:manage",
+    permission: "claim:assign",
     href: "/operations/investigations/new",
   },
 };
@@ -181,7 +185,36 @@ export function OperationsSectionClient({ section }: { section: string }) {
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
   const createAction = CREATE_ACTIONS[section];
   const canCreate =
-    createAction && hasPermission(createAction.permission);
+    createAction &&
+    hasPermission(createAction.permission) &&
+    !(
+      section === "investigations" &&
+      (currentUser?.roles ?? []).includes("Claims Fraud Investigator")
+    );
+  const investigationCounts =
+    section === "investigations" ? investigationStatusCounts(workflow) : null;
+  const investigationCards = investigationCounts
+    ? [
+        { label: "Flagged Claims", value: investigationCounts.flagged },
+        {
+          label: "Assigned Investigations",
+          value: investigationCounts.assigned,
+        },
+        {
+          label: "Under Investigation",
+          value: investigationCounts.underInvestigation,
+        },
+        {
+          label: "Awaiting Evidence",
+          value: investigationCounts.awaitingEvidence,
+        },
+        {
+          label: "Reports Submitted",
+          value: investigationCounts.reportsSubmitted,
+        },
+        { label: "Closed Cases", value: investigationCounts.closed },
+      ]
+    : [];
 
   const columns: DataTableColumn<OperationRecord>[] = [
     {
@@ -287,8 +320,23 @@ export function OperationsSectionClient({ section }: { section: string }) {
               <AlertBanner
                 type="info"
                 title="Flagged is not fraud"
-                message="A flagged claim is queued for investigation. Record notes and an outcome before treating it as confirmed risk."
+                message="A flagged claim is queued for investigation assignment by an Insurance Claims Officer or Claims Manager. AI risk indicators support investigation and do not declare fraud. Final claim decisions stay with authorized officers."
               />
+            ) : null}
+
+            {investigationCards.length ? (
+              <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+                {investigationCards.map((card) => (
+                  <div key={card.label} className={`${panel} p-4`}>
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
+                      {card.label}
+                    </p>
+                    <p className="mt-2 font-display text-3xl text-navy">
+                      {card.value}
+                    </p>
+                  </div>
+                ))}
+              </section>
             ) : null}
 
             {section === "reports" || section === "analytics" ? (

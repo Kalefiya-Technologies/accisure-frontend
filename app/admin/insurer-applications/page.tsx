@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ClipboardCheck, ExternalLink, MailCheck, ShieldCheck } from "lucide-react";
+import { ClipboardCheck, ExternalLink, MailCheck } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -164,12 +164,6 @@ function AdminInsurerApplicationsContent() {
           <PageHeader
             title="Insurer Application Review & Licensing Verification"
             description="Verify company registration, authorization documents, and insurance licences before onboarding an insurance tenant (ACC-PLAT-03)."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                ACC-PLAT-03
-              </span>
-            }
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Link href="/insurer-apply" target="_blank">

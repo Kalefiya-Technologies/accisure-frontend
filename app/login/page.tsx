@@ -8,7 +8,6 @@ import {
   Check,
   ClipboardList,
   KeyRound,
-  Mail,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
@@ -124,8 +123,11 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     if (Object.keys(nextFieldErrors).length > 0 || !parsed) return;
 
     setIdentifier(parsed.value);
+    completeSignIn(parsed.value, password);
+  }
 
-    const result = login(parsed.value, password, rememberMe);
+  function completeSignIn(nextIdentifier: string, nextPassword: string) {
+    const result = login(nextIdentifier, nextPassword, rememberMe);
     if (!result.ok) {
       if (result.accountState === "Locked") {
         setAccountState("Locked");
@@ -226,19 +228,18 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           label="Email"
           type="email"
           required
-          autoComplete="username"
+          autoComplete={entry === "platform" ? "off" : "username"}
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           onBlur={handleNormalizeBlur}
           placeholder=""
-          leftIcon={<Mail className="h-4 w-4" />}
           error={fieldErrors.identifier}
         />
 
         <PasswordInput
           label="Password"
           required
-          autoComplete="current-password"
+          autoComplete={entry === "platform" ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder=""
@@ -358,6 +359,7 @@ export default function LoginPage() {
       maxWidth="md"
       hero={<LoginEcosystemHero />}
       headerLabel="Company login"
+      showBrandMark={false}
     >
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <LoginForm entry="public" />

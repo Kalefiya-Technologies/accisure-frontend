@@ -3,7 +3,7 @@
 import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Building2, MailCheck, ShieldCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
+import { Building2, MailCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
 import {
   ALL_GRANULAR_PERMISSIONS,
   AccountStatus,
@@ -43,8 +43,8 @@ const ALL_ROLES: UserRole[] = [
   "Vehicle Owner",
   "Insurance Officer",
   "Underwriter",
-  "Damage Assessor",
-  "Fraud Investigator",
+  "Surveyor",
+  "Claims Fraud Investigator",
   "Settlement Approver",
   "Garage Manager",
   "Payment Administrator",
@@ -141,10 +141,9 @@ function AdminUsersContent() {
   const [inviteError, setInviteError] = useState<string | null>(null);
 
   const directoryAccounts = useMemo(() => {
-    if (!directoryMode) {
-      return accounts.filter((a) => !a.isSeed);
-    }
-    return accounts.filter((a) => {
+    const liveAccounts = accounts.filter((a) => !a.isSeed);
+    if (!directoryMode) return liveAccounts;
+    return liveAccounts.filter((a) => {
       const roles = a.roles?.length ? a.roles : [a.role];
       if (roles.every(isPlatformRole)) return false;
       return Boolean(a.insurerId) || roles.some(isInsurerWorkspaceRole);
@@ -468,12 +467,6 @@ function AdminUsersContent() {
               directoryMode
                 ? "Read-only view of company staff across insurer workspaces. Platform administrators can view employee, company and status — role assignment stays with the Company Administrator."
                 : "Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
-            }
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                {directoryMode ? "Read-only directory" : "Administration"}
-              </span>
             }
             actions={
               directoryMode ? (

@@ -34,6 +34,13 @@ export type FraudOutcome =
   | "Cleared"
   | "Confirmed risk"
   | "Escalated";
+export type InvestigationStatus =
+  | "Flagged"
+  | "Assigned"
+  | "Under Investigation"
+  | "Awaiting Evidence"
+  | "Report Submitted"
+  | "Closed";
 export type AiAssessorDecision = "Pending" | "Accepted" | "Edited" | "Rejected";
 export type EvidenceDecision =
   | "Accepted"
@@ -48,6 +55,8 @@ export interface Garage {
   phone: string;
   serviceCategories: string;
   status: GarageStatus;
+  /** Linked Garage Manager account when claimed from the garage portal. */
+  managerAccountId?: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -140,6 +149,14 @@ export interface FraudCase {
   claimId: string;
   reasons: string;
   notes: string;
+  /** AI risk signals that support investigation; never an automatic fraud declaration. */
+  riskIndicators: string;
+  findings: string;
+  investigationStatus: InvestigationStatus;
+  assignedInvestigatorId: string;
+  assignedBy: string;
+  assignedAt: string;
+  reportSubmittedAt: string;
   outcome: FraudOutcome;
   createdAt: string;
   updatedAt: string;
@@ -220,7 +237,7 @@ export function createGarage(
   input: Pick<
     Garage,
     "name" | "city" | "region" | "phone" | "serviceCategories"
-  >
+  > & { managerAccountId?: string; status?: GarageStatus }
 ): WorkflowResult {
   const missing =
     requireText(input.name, "Garage name") ||
@@ -229,14 +246,16 @@ export function createGarage(
   if (missing) return { ok: false, error: missing, state };
   const timestamp = nowIso();
   const garage: Garage = {
-    ...input,
     name: input.name.trim(),
     city: input.city.trim(),
     region: input.region.trim(),
     phone: input.phone.trim(),
     serviceCategories: input.serviceCategories.trim(),
     id: createId("garage"),
-    status: "Pending",
+    status: input.status ?? "Pending",
+    ...(input.managerAccountId
+      ? { managerAccountId: input.managerAccountId }
+      : {}),
     createdAt: timestamp,
     updatedAt: timestamp,
     createdBy: actorId,
@@ -246,6 +265,55 @@ export function createGarage(
     id: garage.id,
     state: { ...state, garages: [...state.garages, garage] },
   };
+}
+
+export function updateGarageProfile(
+  state: StaffWorkflowState,
+  garageId: string,
+  input: Partial<
+    Pick<
+      Garage,
+      | "name"
+      | "city"
+      | "region"
+      | "phone"
+      | "serviceCategories"
+      | "managerAccountId"
+      | "status"
+    >
+  >
+): WorkflowResult {
+  const existing = state.garages.find((entry) => entry.id === garageId);
+  if (!existing) return { ok: false, error: "Garage not found.", state };
+  return {
+    ok: true,
+    id: garageId,
+    state: {
+      ...state,
+      garages: state.garages.map((entry) =>
+        entry.id === garageId
+          ? {
+              ...entry,
+              ...input,
+              name: input.name?.trim() ?? entry.name,
+              city: input.city?.trim() ?? entry.city,
+              region: input.region?.trim() ?? entry.region,
+              phone: input.phone?.trim() ?? entry.phone,
+              serviceCategories:
+                input.serviceCategories?.trim() ?? entry.serviceCategories,
+              updatedAt: nowIso(),
+            }
+          : entry
+      ),
+    },
+  };
+}
+
+export function garageForManager(
+  state: StaffWorkflowState,
+  accountId: string
+): Garage | undefined {
+  return state.garages.find((garage) => garage.managerAccountId === accountId);
 }
 
 export function setGarageStatus(
@@ -451,15 +519,29 @@ export function createPremiumRule(
 export function createFraudCase(
   state: StaffWorkflowState,
   actorId: string,
-  input: Pick<FraudCase, "claimId" | "reasons" | "notes"> & { insurerId?: string }
+  input: Pick<FraudCase, "claimId" | "reasons" | "notes" | "riskIndicators"> & {
+    insurerId?: string;
+    assignedInvestigatorId?: string;
+  }
 ): WorkflowResult {
   const missing =
     requireText(input.claimId, "Claim") || requireText(input.reasons, "Flag reasons");
   if (missing) return { ok: false, error: missing, state };
   const timestamp = nowIso();
+  const assignedInvestigatorId = input.assignedInvestigatorId?.trim() ?? "";
   const record: FraudCase = {
-    ...input,
+    claimId: input.claimId.trim(),
+    reasons: input.reasons.trim(),
+    notes: (input.notes ?? "").trim(),
+    riskIndicators: (input.riskIndicators ?? "").trim(),
+    ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     id: createId("fraud"),
+    findings: "",
+    investigationStatus: assignedInvestigatorId ? "Assigned" : "Flagged",
+    assignedInvestigatorId,
+    assignedBy: assignedInvestigatorId ? actorId : "",
+    assignedAt: assignedInvestigatorId ? timestamp : "",
+    reportSubmittedAt: "",
     outcome: "Open",
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -469,6 +551,99 @@ export function createFraudCase(
     ok: true,
     id: record.id,
     state: { ...state, fraudCases: [...state.fraudCases, record] },
+  };
+}
+
+function patchFraudCase(
+  state: StaffWorkflowState,
+  caseId: string,
+  patch: Partial<FraudCase>
+): StaffWorkflowState {
+  return {
+    ...state,
+    fraudCases: state.fraudCases.map((entry) =>
+      entry.id === caseId ? { ...entry, ...patch, updatedAt: nowIso() } : entry
+    ),
+  };
+}
+
+export function assignFraudInvestigation(
+  state: StaffWorkflowState,
+  caseId: string,
+  actorId: string,
+  investigatorAccountId: string
+): WorkflowResult {
+  const existing = state.fraudCases.find((entry) => entry.id === caseId);
+  if (!existing) return { ok: false, error: "Investigation case not found.", state };
+  const missing = requireText(investigatorAccountId, "Claims Fraud Investigator");
+  if (missing) return { ok: false, error: missing, state };
+  if (investigatorAccountId === actorId) {
+    return {
+      ok: false,
+      error:
+        "Claims Officers assign investigations. Investigators do not assign cases to themselves.",
+      state,
+    };
+  }
+  const timestamp = nowIso();
+  return {
+    ok: true,
+    id: caseId,
+    state: patchFraudCase(state, caseId, {
+      assignedInvestigatorId: investigatorAccountId.trim(),
+      assignedBy: actorId,
+      assignedAt: timestamp,
+      investigationStatus:
+        existing.investigationStatus === "Flagged" || !existing.investigationStatus
+          ? "Assigned"
+          : existing.investigationStatus,
+    }),
+  };
+}
+
+export function setFraudInvestigationStatus(
+  state: StaffWorkflowState,
+  caseId: string,
+  status: InvestigationStatus,
+  notes?: string
+): WorkflowResult {
+  const existing = state.fraudCases.find((entry) => entry.id === caseId);
+  if (!existing) return { ok: false, error: "Investigation case not found.", state };
+  return {
+    ok: true,
+    id: caseId,
+    state: patchFraudCase(state, caseId, {
+      investigationStatus: status,
+      notes: notes?.trim() ? notes.trim() : existing.notes,
+      ...(status === "Report Submitted"
+        ? { reportSubmittedAt: existing.reportSubmittedAt || nowIso() }
+        : {}),
+      ...(status === "Closed" && existing.outcome === "Open"
+        ? { outcome: "Cleared" }
+        : {}),
+    }),
+  };
+}
+
+export function submitFraudInvestigationReport(
+  state: StaffWorkflowState,
+  caseId: string,
+  input: { findings: string; notes?: string }
+): WorkflowResult {
+  const existing = state.fraudCases.find((entry) => entry.id === caseId);
+  if (!existing) return { ok: false, error: "Investigation case not found.", state };
+  const missing = requireText(input.findings, "Investigation findings");
+  if (missing) return { ok: false, error: missing, state };
+  const timestamp = nowIso();
+  return {
+    ok: true,
+    id: caseId,
+    state: patchFraudCase(state, caseId, {
+      findings: input.findings.trim(),
+      notes: input.notes?.trim() ? input.notes.trim() : existing.notes,
+      investigationStatus: "Report Submitted",
+      reportSubmittedAt: timestamp,
+    }),
   };
 }
 
@@ -483,20 +658,34 @@ export function setFraudOutcome(
   return {
     ok: true,
     id: caseId,
-    state: {
-      ...state,
-      fraudCases: state.fraudCases.map((entry) =>
-        entry.id === caseId
-          ? {
-              ...entry,
-              outcome,
-              notes: notes?.trim() ? notes.trim() : entry.notes,
-              updatedAt: nowIso(),
-            }
-          : entry
-      ),
-    },
+    state: patchFraudCase(state, caseId, {
+      outcome,
+      notes: notes?.trim() ? notes.trim() : existing.notes,
+      investigationStatus:
+        outcome === "Open" ? existing.investigationStatus || "Flagged" : "Closed",
+    }),
   };
+}
+
+export function investigationStatusCounts(state: StaffWorkflowState) {
+  const counts = {
+    flagged: 0,
+    assigned: 0,
+    underInvestigation: 0,
+    awaitingEvidence: 0,
+    reportsSubmitted: 0,
+    closed: 0,
+  };
+  for (const entry of state.fraudCases) {
+    const status = entry.investigationStatus || "Flagged";
+    if (status === "Flagged") counts.flagged += 1;
+    else if (status === "Assigned") counts.assigned += 1;
+    else if (status === "Under Investigation") counts.underInvestigation += 1;
+    else if (status === "Awaiting Evidence") counts.awaitingEvidence += 1;
+    else if (status === "Report Submitted") counts.reportsSubmitted += 1;
+    else if (status === "Closed") counts.closed += 1;
+  }
+  return counts;
 }
 
 export function createAiAssessment(
@@ -664,6 +853,36 @@ function normalizeGarageQuote(raw: unknown): GarageQuote | null {
   };
 }
 
+function normalizeFraudCase(raw: unknown): FraudCase | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<FraudCase>;
+  const id = workflowText(value.id);
+  const claimId = workflowText(value.claimId);
+  if (!id || !claimId) return null;
+  const outcome = (value.outcome as FraudOutcome | undefined) ?? "Open";
+  const investigationStatus =
+    (value.investigationStatus as InvestigationStatus | undefined) ||
+    (outcome === "Open" ? "Flagged" : "Closed");
+  return {
+    id,
+    ...(value.insurerId ? { insurerId: workflowText(value.insurerId) } : {}),
+    claimId,
+    reasons: workflowText(value.reasons),
+    notes: workflowText(value.notes),
+    riskIndicators: workflowText(value.riskIndicators),
+    findings: workflowText(value.findings),
+    investigationStatus,
+    assignedInvestigatorId: workflowText(value.assignedInvestigatorId),
+    assignedBy: workflowText(value.assignedBy),
+    assignedAt: workflowText(value.assignedAt),
+    reportSubmittedAt: workflowText(value.reportSubmittedAt),
+    outcome,
+    createdAt: workflowText(value.createdAt) || nowIso(),
+    updatedAt: workflowText(value.updatedAt) || nowIso(),
+    createdBy: workflowText(value.createdBy),
+  };
+}
+
 export function normalizeWorkflow(raw: unknown): StaffWorkflowState {
   const value = raw as Partial<StaffWorkflowState> | null;
   return {
@@ -684,7 +903,12 @@ export function normalizeWorkflow(raw: unknown): StaffWorkflowState {
     settlements: Array.isArray(value?.settlements) ? value.settlements : [],
     recoveries: Array.isArray(value?.recoveries) ? value.recoveries : [],
     premiumRules: Array.isArray(value?.premiumRules) ? value.premiumRules : [],
-    fraudCases: Array.isArray(value?.fraudCases) ? value.fraudCases : [],
+    fraudCases: Array.isArray(value?.fraudCases)
+      ? value.fraudCases.flatMap((entry) => {
+          const fraud = normalizeFraudCase(entry);
+          return fraud ? [fraud] : [];
+        })
+      : [],
     aiAssessments: Array.isArray(value?.aiAssessments) ? value.aiAssessments : [],
     evidenceReviews: Array.isArray(value?.evidenceReviews)
       ? value.evidenceReviews

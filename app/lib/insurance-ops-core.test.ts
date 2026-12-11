@@ -1253,7 +1253,7 @@ describe("createClaim and claim visibility", () => {
     expect(listVisibleClaims(created.state, ownerViewer)).toHaveLength(1);
     const investigator = {
       accountId: "USR-FRAUD",
-      name: "Fraud Investigator",
+      name: "Claims Fraud Investigator",
       permissions: ["claim:view", "investigation:view", "investigation:manage"],
     };
     expect(seesOnlyReferredClaims(investigator.permissions)).toBe(true);

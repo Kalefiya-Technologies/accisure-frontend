@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3 } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader } from "@/app/components/ui";
@@ -9,15 +8,15 @@ import { panel } from "@/app/components/ui/styles";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { readSupportRequests } from "@/app/lib/platform-support";
 import {
-  createPlatformWorkspaceSeed,
   platformWorkspaceSummary,
   readPlatformWorkspaces,
   displaySubscriptionStatus,
+  type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
 
 export default function PlatformAnalyticsPage() {
   const { state } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState(createPlatformWorkspaceSeed);
+  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
   const [supportCount, setSupportCount] = useState(0);
 
   useEffect(() => {
@@ -70,12 +69,6 @@ export default function PlatformAnalyticsPage() {
           <PageHeader
             title="Platform Analytics"
             description="Platform-level reporting only. These reports do not include customer records, policies, claims or settlements."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <BarChart3 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                Companies, not insurance operations
-              </span>
-            }
           />
           <section className="grid gap-4 lg:grid-cols-2">
             {sections.map((section) => (

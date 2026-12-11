@@ -61,14 +61,14 @@ const SECTION_META: Record<
   },
   investigations: {
     title: "Flag claim for review",
-    permission: "investigation:manage",
+    permission: "claim:assign",
     notify: "investigation:view",
   },
 };
 
 export function WorkflowCreateForm({ section }: { section: string }) {
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { accounts, currentUser } = useAuth();
   const insurerScope = useStaffInsurerScope();
   const { state: rawState } = useInsuranceOps();
   const state = useScopedOpsState(rawState);
@@ -87,6 +87,22 @@ export function WorkflowCreateForm({ section }: { section: string }) {
       })),
     ],
     [state.claims]
+  );
+
+  const investigatorOptions = useMemo(
+    () => [
+      { value: "", label: "Assign later" },
+      ...accounts
+        .filter((account) =>
+          (account.roles ?? [account.role]).includes("Claims Fraud Investigator")
+        )
+        .filter((account) => account.id !== currentUser?.id)
+        .map((account) => ({
+          value: account.id,
+          label: `${account.firstName} ${account.lastName}`,
+        })),
+    ],
+    [accounts, currentUser?.id]
   );
 
   if (!meta) {
@@ -163,10 +179,22 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         insurerId: scopedInsurer,
       });
     } else if (section === "investigations") {
+      if (
+        (currentUser.roles ?? [currentUser.role]).includes(
+          "Claims Fraud Investigator"
+        )
+      ) {
+        setError(
+          "Claims Officers assign flagged claims. Investigators do not open investigations for themselves."
+        );
+        return;
+      }
       result = saveFraudCase(currentUser.id, {
         claimId: values.claimId ?? "",
         reasons: values.reasons ?? "",
         notes: values.notes ?? "",
+        riskIndicators: values.riskIndicators ?? "",
+        assignedInvestigatorId: values.assignedInvestigatorId ?? "",
         insurerId: scopedInsurer,
       });
     }
@@ -389,6 +417,11 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
           {section === "investigations" ? (
             <>
+              <AlertBanner
+                type="info"
+                title="Assignment policy"
+                message="An Insurance Claims Officer or Claims Manager flags the claim and assigns a Claims Fraud Investigator. Investigators do not assign cases to themselves. AI risk indicators support review and do not declare fraud."
+              />
               <TextArea
                 label="Why this claim was flagged"
                 required
@@ -396,7 +429,21 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                 onChange={(event) => setField("reasons", event.target.value)}
               />
               <TextArea
-                label="Investigation notes"
+                label="AI risk indicators"
+                helperText="Optional supportive signals only. Do not treat these as a fraud finding."
+                value={values.riskIndicators ?? ""}
+                onChange={(event) => setField("riskIndicators", event.target.value)}
+              />
+              <SelectDropdown
+                label="Assign Claims Fraud Investigator"
+                value={values.assignedInvestigatorId ?? ""}
+                options={investigatorOptions}
+                onChange={(event) =>
+                  setField("assignedInvestigatorId", event.target.value)
+                }
+              />
+              <TextArea
+                label="Assignment notes"
                 value={values.notes ?? ""}
                 onChange={(event) => setField("notes", event.target.value)}
               />

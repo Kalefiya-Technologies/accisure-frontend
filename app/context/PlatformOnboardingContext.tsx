@@ -19,7 +19,6 @@ import {
   type RecordLicenceVerificationInput,
   type SubmitApplicationInput,
 } from "@/app/lib/platform-onboarding-core";
-import { createPlatformOnboardingSeed } from "@/app/lib/platform-onboarding-seed";
 import type {
   ApplicationDocumentType,
   InsurerApplication,
@@ -30,30 +29,38 @@ import type {
 } from "@/app/lib/platform-onboarding-types";
 import type { UserRole } from "@/app/lib/auth-types";
 
-const STORAGE_KEY = "accisure.platformOnboarding.v1";
+const STORAGE_KEY = "accisure.platformOnboarding.v2";
 
 const listeners = new Set<() => void>();
 let cached: { raw: string; state: PlatformOnboardingState } | undefined;
-const SEED_SNAPSHOT = createPlatformOnboardingSeed();
+const EMPTY_ONBOARDING: PlatformOnboardingState = {
+  version: 1,
+  applications: [],
+  documents: [],
+  licenceVerifications: [],
+  reviewHistory: [],
+  invitations: [],
+  invitationEvents: [],
+};
 
 const emptySubscription = () => () => {};
-const initialSnapshot = () => SEED_SNAPSHOT;
+const initialSnapshot = () => EMPTY_ONBOARDING;
 
 function readStore(): PlatformOnboardingState {
-  if (typeof window === "undefined") return SEED_SNAPSHOT;
+  if (typeof window === "undefined") return EMPTY_ONBOARDING;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return SEED_SNAPSHOT;
+    if (raw === null) return EMPTY_ONBOARDING;
     if (cached?.raw === raw) return cached.state;
     const parsed = JSON.parse(raw) as Partial<PlatformOnboardingState>;
     if (parsed.version !== 1 || !Array.isArray(parsed.applications) || !Array.isArray(parsed.invitations)) {
-      return SEED_SNAPSHOT;
+      return EMPTY_ONBOARDING;
     }
     const state = parsed as PlatformOnboardingState;
     cached = { raw, state };
     return state;
   } catch {
-    return SEED_SNAPSHOT;
+    return EMPTY_ONBOARDING;
   }
 }
 

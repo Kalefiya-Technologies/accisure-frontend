@@ -13,6 +13,7 @@ export default function PlatformLoginPage() {
       maxWidth="md"
       hero={<PlatformLoginHero />}
       headerLabel="Platform login"
+      showBrandMark={false}
     >
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <LoginForm entry="platform" />

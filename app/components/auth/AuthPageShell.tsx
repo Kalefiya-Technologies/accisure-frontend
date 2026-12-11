@@ -10,6 +10,8 @@ export interface AuthPageShellProps {
   /** Optional left-column marketing / ecosystem content for split auth layouts. */
   hero?: ReactNode;
   headerLabel?: string;
+  /** When false, hide the brand mark icon in the top header. */
+  showBrandMark?: boolean;
 }
 
 /** Shared layout for authentication and access states. */
@@ -18,6 +20,7 @@ export function AuthPageShell({
   maxWidth = "md",
   hero,
   headerLabel,
+  showBrandMark = true,
 }: AuthPageShellProps) {
   const footerLink = `rounded-sm underline-offset-4 hover:underline ${focusRing}`;
   const widthClass =
@@ -28,7 +31,7 @@ export function AuthPageShell({
     <div className="flex min-h-dvh flex-col bg-[linear-gradient(165deg,#f4f7fa_0%,#eef3f8_42%,#fafbfd_100%)] text-slate-900">
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <BrandLogo href="/" />
+          {showBrandMark ? <BrandLogo href="/" /> : <span className="sr-only">AcciSure</span>}
           <div className="flex items-center gap-3">
             {headerLabel ? (
               <span className="text-sm font-semibold text-slate-600">

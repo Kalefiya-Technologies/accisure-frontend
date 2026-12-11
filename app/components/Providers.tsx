@@ -10,7 +10,6 @@ import {
   usePlatformOnboarding,
 } from "@/app/context/PlatformOnboardingContext";
 import { ToastProvider } from "@/app/components/ui";
-import { INSURANCE_OPS_SEED } from "@/app/lib/insurance-ops-seed";
 
 function InsurerDirectorySync() {
   const { accounts } = useAuth();
@@ -31,14 +30,10 @@ function InsurerDirectorySync() {
         desired.set(app.approvedInsurerId, app.companyName);
       }
     }
-    const seedNames = new Map(
-      INSURANCE_OPS_SEED.insuranceCompanies.map((c) => [c.id, c.name])
-    );
     for (const account of accounts) {
       if (!account.insurerId || desired.has(account.insurerId)) continue;
-      const seedName = seedNames.get(account.insurerId);
-      if (seedName) {
-        desired.set(account.insurerId, seedName);
+      if (account.companyLegalName?.trim()) {
+        desired.set(account.insurerId, account.companyLegalName.trim());
       }
     }
 

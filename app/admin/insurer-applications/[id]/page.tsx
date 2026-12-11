@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Building2,
   ClipboardCheck,
-  Copy,
   FileText,
   FolderPlus,
   MailCheck,
@@ -272,13 +271,6 @@ export default function InsurerApplicationDetailPage() {
     setDecisionReason("");
   }
 
-  function copyInviteLink(token?: string) {
-    if (!token || typeof window === "undefined") return;
-    const url = `${window.location.origin}/invite/accept?token=${encodeURIComponent(token)}`;
-    navigator.clipboard?.writeText(url);
-    showToast({ type: "success", title: "Invite link copied", message: url });
-  }
-
   return (
     <RoleGuard requiredPermission="user:manage">
       <AppShell
@@ -496,16 +488,6 @@ export default function InsurerApplicationDetailPage() {
                           </div>
                           <div className="flex items-center gap-2">
                             <StatusBadge status={inv.status} showDot />
-                            {inv.demoToken && (inv.status === "Pending" || inv.status === "Resent") && (
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                leftIcon={<Copy className="h-3 w-3" />}
-                                onClick={() => copyInviteLink(inv.demoToken)}
-                              >
-                                Copy Invite Link
-                              </Button>
-                            )}
                           </div>
                         </div>
                       ))}

@@ -2,132 +2,125 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
-import { DataTable, type DataTableColumn, PageHeader, StatusBadge } from "@/app/components/ui";
+import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
-import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
-  createPlatformWorkspaceSeed,
+  complianceOverviewCounts,
+  readPlatformCompliance,
+  type PlatformComplianceState,
+} from "@/app/lib/platform-compliance";
+import {
   readPlatformWorkspaces,
   type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
 
-interface AuditRow {
-  id: string;
-  occurredAt: string;
-  action: string;
-  actorName: string;
-  detail: string;
-}
+const MODULES = [
+  {
+    title: "Company Compliance",
+    href: "/platform/compliance/companies",
+    detail: "Licence, document and regulatory status by company workspace.",
+  },
+  {
+    title: "Compliance Issues",
+    href: "/platform/compliance/issues",
+    detail: "Open findings that need platform follow-up.",
+  },
+  {
+    title: "Compliance Notices & Directives",
+    href: "/platform/compliance/notices",
+    detail: "Publish directives to insurance companies.",
+    badge: "New",
+  },
+  {
+    title: "Corrective Actions",
+    href: "/platform/compliance/corrective-actions",
+    detail: "Track remediation work against open issues.",
+  },
+  {
+    title: "Audit Logs",
+    href: "/platform/compliance/audit-logs",
+    detail: "Application reviews, invitations and activation events.",
+  },
+  {
+    title: "Compliance Reports",
+    href: "/platform/compliance/reports",
+    detail: "Summary counts for governance reporting.",
+  },
+] as const;
 
-export default function PlatformCompliancePage() {
-  const { state } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>(
-    createPlatformWorkspaceSeed
-  );
+export default function ComplianceOverviewPage() {
+  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
+  const [compliance, setCompliance] = useState<PlatformComplianceState | null>(null);
 
   useEffect(() => {
     setWorkspaces(readPlatformWorkspaces());
+    setCompliance(readPlatformCompliance());
   }, []);
 
-  const rows = useMemo<AuditRow[]>(() => {
-    const reviews = state.reviewHistory.map((entry) => ({
-      id: entry.id,
-      occurredAt: entry.occurredAt,
-      action: entry.action,
-      actorName: entry.actorName,
-      detail: entry.note || entry.applicationId,
-    }));
-    const invites = state.invitationEvents.map((entry) => ({
-      id: entry.id,
-      occurredAt: entry.occurredAt,
-      action: entry.eventType,
-      actorName: entry.actorName,
-      detail: entry.note || entry.invitationId,
-    }));
-    return [...reviews, ...invites].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-  }, [state.invitationEvents, state.reviewHistory]);
+  const counts = useMemo(
+    () =>
+      compliance
+        ? complianceOverviewCounts(compliance)
+        : { openIssues: 0, publishedNotices: 0, openActions: 0, overdueActions: 0 },
+    [compliance]
+  );
 
-  const columns: DataTableColumn<AuditRow>[] = [
-    {
-      key: "occurredAt",
-      header: "When",
-      render: (row) => (
-        <span className="text-xs text-navy/70">{new Date(row.occurredAt).toLocaleString()}</span>
-      ),
-    },
-    {
-      key: "action",
-      header: "Activity",
-      render: (row) => <span className="text-sm font-semibold text-navy">{row.action}</span>,
-    },
-    {
-      key: "actorName",
-      header: "Actor",
-      render: (row) => <span className="text-sm text-navy/80">{row.actorName}</span>,
-    },
-    {
-      key: "detail",
-      header: "Detail",
-      render: (row) => <span className="text-sm text-navy/70">{row.detail}</span>,
-    },
+  const actionRequiredCompanies = workspaces.filter(
+    (company) =>
+      company.compliance.licenseVerification === "Action Required" ||
+      company.compliance.documentReview === "Action Required" ||
+      company.compliance.regulatoryStatus === "Action Required"
+  ).length;
+
+  const kpis = [
+    { label: "Companies monitored", value: workspaces.length, href: "/platform/compliance/companies" },
+    { label: "Action required", value: actionRequiredCompanies, href: "/platform/compliance/companies" },
+    { label: "Open issues", value: counts.openIssues, href: "/platform/compliance/issues" },
+    { label: "Open corrective actions", value: counts.openActions, href: "/platform/compliance/corrective-actions" },
   ];
 
   return (
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
-      <AppShell breadcrumbs={[{ label: "Compliance & Audit" }]}>
+      <AppShell breadcrumbs={[{ label: "Compliance & Audit" }, { label: "Overview" }]}>
         <div className="space-y-6">
           <PageHeader
-            title="Compliance & Audit"
-            description="Platform governance only: application reviews, activations, suspensions, subscriptions and invitations. Company claim and policy activity is not shown here."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                Governance
-              </span>
-            }
+            title="Compliance Overview"
+            description="Platform governance only: company licence posture, issues, notices, corrective actions and audit history. Company claims and policies are not shown here."
           />
 
-          <section className={`${panel} overflow-hidden`}>
-            <div className="border-b border-navy/10 px-5 py-4">
-              <h2 className="text-sm font-semibold text-navy">Compliance review</h2>
-              <p className="mt-1 text-xs text-navy/60">
-                License verification, required documents and company status.
-              </p>
-            </div>
-            <ul className="divide-y divide-navy/10">
-              {workspaces.map((company) => (
-                <li key={company.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <Link
-                      href={`/platform/companies/${encodeURIComponent(company.id)}`}
-                      className="text-sm font-semibold text-navy hover:underline"
-                    >
-                      {company.name}
-                    </Link>
-                    <p className="text-xs text-navy/55">Workspace {company.status}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <StatusBadge status={company.compliance.licenseVerification} />
-                    <StatusBadge status={company.compliance.documentReview} />
-                    <StatusBadge status={company.compliance.regulatoryStatus} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {kpis.map((kpi) => (
+              <Link
+                key={kpi.label}
+                href={kpi.href}
+                className={`${panel} p-4 transition hover:border-navy/25`}
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
+                  {kpi.label}
+                </p>
+                <p className="mt-2 font-display text-3xl text-navy">{kpi.value}</p>
+              </Link>
+            ))}
           </section>
 
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-navy">Audit logs</h2>
-            <DataTable
-              data={rows}
-              columns={columns}
-              keyExtractor={(row) => row.id}
-              emptyTitle="No platform audit events"
-              emptyDescription="Application reviews and invitation activity appear here."
-            />
+          <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {MODULES.map((module) => (
+              <Link
+                key={module.href}
+                href={module.href}
+                className={`${panel} space-y-2 p-5 transition hover:border-navy/25`}
+              >
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold text-navy">{module.title}</h2>
+                  {"badge" in module && module.badge ? (
+                    <StatusBadge status={module.badge} />
+                  ) : null}
+                </div>
+                <p className="text-sm text-navy/65">{module.detail}</p>
+              </Link>
+            ))}
           </section>
         </div>
       </AppShell>

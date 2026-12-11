@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { LifeBuoy } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { Button, PageHeader, StatusBadge, useToast } from "@/app/components/ui";
@@ -47,12 +46,6 @@ export default function PlatformSupportPage() {
           <PageHeader
             title="Support Center"
             description="Handle support requests from insurance companies without opening their policies, claims or customers."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <LifeBuoy className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                {requests.filter((request) => request.status !== "Closed").length} open cases
-              </span>
-            }
           />
 
           <div className="grid gap-4 lg:grid-cols-[280px_1fr]">

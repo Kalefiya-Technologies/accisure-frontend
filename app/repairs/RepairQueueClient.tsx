@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Wrench } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -58,18 +57,6 @@ import {
   useScopedOpsState,
   useStaffInsurerScope,
 } from "@/app/lib/use-staff-insurer";
-
-const WORKFLOW_STEPS = [
-  "Damage assessment",
-  "Repair request",
-  "Publish tender",
-  "Garage quotations",
-  "Compare quotations",
-  "Select and approve",
-  "Repair assignment",
-  "Monitor progress",
-  "Completion",
-];
 
 const EMPTY_COPY: Record<RepairQueueSectionId, { title: string; description: string }> = {
   requests: {
@@ -666,27 +653,7 @@ export function RepairQueueClient() {
           <PageHeader
             title="Repair Queue & Quotes"
             description="A repair request follows the approved damage assessment. The insurer publishes a tender, certified garages quote, and an authorized officer approves one garage before work starts."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                <Wrench className="h-3.5 w-3.5" />
-                {workflow.repairs.length} repairs
-              </span>
-            }
           />
-
-          <ol className="grid gap-2 sm:grid-cols-3 xl:grid-cols-9">
-            {WORKFLOW_STEPS.map((step, index) => (
-              <li
-                key={step}
-                className="rounded-xl border border-navy/10 bg-card px-3 py-2 text-xs text-navy"
-              >
-                <span className="font-mono text-[10px] font-bold text-primary">
-                  {index + 1}
-                </span>
-                <p className="font-semibold leading-snug">{step}</p>
-              </li>
-            ))}
-          </ol>
 
           <nav aria-label="Repair queue sections" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-7">
             {REPAIR_QUEUE_SECTIONS.map((item) => {
@@ -731,7 +698,7 @@ export function RepairQueueClient() {
                 <SelectDropdown
                   label="Approved assessment"
                   value={assessmentId}
-                  helperText="Damage assessment is completed by the Damage Assessor. Accepted and edited assessments can be copied here."
+                  helperText="Damage assessment is completed by the Surveyor. Accepted and edited assessments can be copied here."
                   options={[
                     { value: "", label: "Enter an approved assessment reference" },
                     ...approvedAssessments.map((assessment) => ({
@@ -1178,12 +1145,14 @@ export function RepairQueueClient() {
             )
           ) : null}
 
-          <Pagination
-            currentPage={page}
-            totalItems={totalItems}
-            pageSize={pageSize}
-            onPageChange={setPage}
-          />
+          {totalItems > 0 ? (
+            <Pagination
+              currentPage={page}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              onPageChange={setPage}
+            />
+          ) : null}
         </div>
         <ConfirmDialog
           open={pending !== null}

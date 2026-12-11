@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
-  Building2,
   ClipboardCheck,
   FileWarning,
   ShieldCheck,
@@ -142,12 +141,6 @@ export default function PlatformCompanyDetailPage() {
           <PageHeader
             title={company.name}
             description="Company overview for platform governance. This view does not open policies, claims, customers or payments."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <Building2 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                Company overview
-              </span>
-            }
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Link href="/platform/companies">
@@ -245,14 +238,14 @@ export default function PlatformCompanyDetailPage() {
               <p className="mt-1 text-xs text-navy/55">Read-only. Role assignment stays with the company.</p>
               <ul className="mt-3 space-y-2">
                 {accounts
-                  .filter((account) => account.insurerId === company.id)
+                  .filter((account) => !account.isSeed && account.insurerId === company.id)
                   .map((account) => (
                     <li key={account.id} className="text-sm text-navy">
                       {account.firstName} {account.lastName}
                       <span className="ml-2 text-xs text-navy/55">{account.roles.join(", ")}</span>
                     </li>
                   ))}
-                {accounts.filter((account) => account.insurerId === company.id).length === 0 && (
+                {accounts.filter((account) => !account.isSeed && account.insurerId === company.id).length === 0 && (
                   <li className="text-sm text-navy/60">
                     {company.employeeCount} employees recorded on the workspace. Named staff appear after company accounts are linked.
                   </li>
@@ -281,17 +274,6 @@ export default function PlatformCompanyDetailPage() {
             </ul>
           </section>
 
-          <section className={`${panel} p-5`}>
-            <h2 className="text-sm font-semibold text-navy">Allowed platform actions</h2>
-            <ul className="mt-3 grid gap-2 text-sm text-navy/75 sm:grid-cols-3">
-              <li className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-800">View company</li>
-              <li className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-800">Suspend workspace</li>
-              <li className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-800">Reactivate workspace</li>
-              <li className="rounded-md bg-rose-50 px-3 py-2 text-rose-800 line-through">Claims</li>
-              <li className="rounded-md bg-rose-50 px-3 py-2 text-rose-800 line-through">Policies</li>
-              <li className="rounded-md bg-rose-50 px-3 py-2 text-rose-800 line-through">Customers</li>
-            </ul>
-          </section>
         </div>
       </AppShell>
     </RoleGuard>

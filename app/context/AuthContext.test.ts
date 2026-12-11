@@ -6,7 +6,7 @@ import type { AdminCreateAccountPayload } from "./AuthContext";
 import { generateTotpCode } from "@/app/lib/auth-core";
 import type { UserAccount } from "@/app/lib/auth-types";
 
-const storageKey = "accisure_auth_store_v2";
+const storageKey = "accisure_auth_store_v3";
 const password = "Password123!";
 const staffPayload: AdminCreateAccountPayload = {
   firstName: "Demo",
@@ -377,31 +377,17 @@ describe("AuthProvider store actions", () => {
     expect(saved().currentUserId).toBe(saved().accounts[0].id);
   });
 
-  it("locks an account for 15 minutes after 5 failed login attempts", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-08T10:00:00.000Z"));
+  it("does not lock an account after repeated failed login attempts", () => {
     const auth = getActions();
 
-    for (let i = 1; i <= 4; i += 1) {
+    for (let i = 1; i <= 6; i += 1) {
       const attempt = auth.login("+251911201401", "WrongPassword!");
       expect(attempt.ok).toBe(false);
       expect(attempt.accountState).toBeUndefined();
-      expect(attempt.remainingAttempts).toBe(5 - i);
+      expect(attempt.error).toBe("Invalid phone number, email, or password.");
     }
 
-    const fifth = auth.login("0911201401", "WrongPassword!");
-    expect(fifth.ok).toBe(false);
-    expect(fifth.accountState).toBe("Locked");
-    expect(fifth.lockDurationMinutes).toBe(15);
-
-    // Valid password is still blocked during the 15-minute lockout window
-    const blockedValid = auth.login("owner@accisure.com", password);
-    expect(blockedValid.ok).toBe(false);
-    expect(blockedValid.accountState).toBe("Locked");
-
-    // Advance 15 minutes and confirm login succeeds
-    vi.advanceTimersByTime(15 * 60 * 1000 + 1000);
-    expect(auth.login("+251911201401", password).ok).toBe(true);
+    expect(auth.login("owner@accisure.com", password).ok).toBe(true);
   });
 
   it("enforces OTP expiry, resend cooldown, rate-limit, and OTP-based login", () => {

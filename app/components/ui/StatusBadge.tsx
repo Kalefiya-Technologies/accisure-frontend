@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   ClipboardCheck,
+  SearchCheck,
   ShieldAlert,
   Wrench,
   XCircle,
@@ -73,6 +74,15 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Reminder: { tone: "warning" },
   Unread: { tone: "info" },
   Read: { tone: "neutral" },
+  // Claims fraud investigation statuses
+  Flagged: { tone: "error", icon: AlertCircle },
+  Assigned: { tone: "warning", icon: Clock },
+  "Under Investigation": { tone: "info", icon: SearchCheck },
+  "Awaiting Evidence": { tone: "accent", icon: Clock },
+  "Report Submitted": { tone: "success", icon: CheckCircle2 },
+  Cleared: { tone: "success", icon: CheckCircle2 },
+  "Confirmed risk": { tone: "error", icon: ShieldAlert },
+  Escalated: { tone: "warning", icon: AlertCircle },
   // Repair statuses
   Requested: { tone: "info", icon: ClipboardCheck },
   "Tender Open": { tone: "accent", icon: Clock },

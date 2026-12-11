@@ -18,14 +18,18 @@ import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   EMPTY_WORKFLOW,
   addRecoveryPayment,
+  assignInvestigation,
   changeAiAssessorDecision,
   changeFraudOutcome,
   changeGarageStatus,
+  changeInvestigationStatus,
   changeRecoveryStatus,
   changeSettlementStatus,
   readWorkflow,
+  submitInvestigationReport,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
+import type { InvestigationStatus } from "@/app/lib/staff-workflow-core";
 import {
   outstandingRecovery,
   scopeWorkflowForInsurer,
@@ -35,7 +39,7 @@ import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 export default function WorkflowDetailPage() {
   const { section, id } = useParams<{ section: string; id: string }>();
   const router = useRouter();
-  const { currentUser } = useAuth();
+  const { accounts, currentUser, hasPermission } = useAuth();
   const insurerScope = useStaffInsurerScope();
   const { state: opsState } = useInsuranceOps();
   const { showToast } = useToast();
@@ -50,13 +54,43 @@ export default function WorkflowDetailPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [findings, setFindings] = useState("");
   const [amount, setAmount] = useState("");
+  const [investigatorId, setInvestigatorId] = useState("");
 
   const garage = workflow.garages.find((entry) => entry.id === id);
   const settlement = workflow.settlements.find((entry) => entry.id === id);
   const recovery = workflow.recoveries.find((entry) => entry.id === id);
   const fraud = workflow.fraudCases.find((entry) => entry.id === id);
   const assessment = workflow.aiAssessments.find((entry) => entry.id === id);
+  const linkedClaim = fraud
+    ? opsState.claims.find(
+        (claim) =>
+          claim.id === fraud.claimId || claim.referenceNumber === fraud.claimId
+      )
+    : undefined;
+  const canAssignInvestigation = hasPermission("claim:assign");
+  const isClaimsFraudInvestigator = (
+    currentUser?.roles ?? []
+  ).includes("Claims Fraud Investigator");
+  const investigatorOptions = useMemo(
+    () => [
+      { value: "", label: "Select investigator" },
+      ...accounts
+        .filter((account) =>
+          (account.roles ?? [account.role]).includes("Claims Fraud Investigator")
+        )
+        .filter((account) => account.id !== currentUser?.id)
+        .map((account) => ({
+          value: account.id,
+          label: `${account.firstName} ${account.lastName}`,
+        })),
+    ],
+    [accounts, currentUser?.id]
+  );
+  const assignedInvestigator = accounts.find(
+    (account) => account.id === fraud?.assignedInvestigatorId
+  );
 
   function done(result: { ok: boolean; error?: string }, message: string) {
     if (!result.ok) {
@@ -237,34 +271,154 @@ export default function WorkflowDetailPage() {
               <h1 className="text-xl font-semibold text-midnight">
                 Investigation {fraud.id}
               </h1>
-              <p className="text-sm">{fraud.reasons}</p>
-              <p className="text-xs text-navy/60">
-                Flagged is not a fraud finding. Outcome: {fraud.outcome}
+              <p className="text-sm text-navy/70">
+                Status: {fraud.investigationStatus || "Flagged"} · Outcome:{" "}
+                {fraud.outcome}
               </p>
-              <TextArea
-                label="Investigation notes"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
+              <AlertBanner
+                type="info"
+                title="Flagged is not fraud"
+                message="AI risk indicators and flags support investigation only. Authorized insurance officers make the claim decision after the report is submitted."
               />
-              <div className="flex flex-wrap gap-2">
-                {(["Cleared", "Confirmed risk", "Escalated"] as const).map(
-                  (outcome) => (
-                    <Button
-                      key={outcome}
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        done(
-                          changeFraudOutcome(id, outcome, note),
-                          `Outcome recorded: ${outcome}.`
-                        )
-                      }
-                    >
-                      {outcome}
-                    </Button>
-                  )
-                )}
+              <div className="space-y-2 text-sm">
+                <p>
+                  <span className="font-semibold text-navy">Claim: </span>
+                  {linkedClaim
+                    ? `${linkedClaim.referenceNumber} · ${linkedClaim.status}`
+                    : fraud.claimId}
+                </p>
+                {linkedClaim ? (
+                  <p className="text-navy/70">{linkedClaim.description}</p>
+                ) : null}
+                <p>
+                  <span className="font-semibold text-navy">Flag reasons: </span>
+                  {fraud.reasons}
+                </p>
+                <p>
+                  <span className="font-semibold text-navy">
+                    AI risk indicators:{" "}
+                  </span>
+                  {fraud.riskIndicators ||
+                    "None recorded. Indicators support review and do not declare fraud."}
+                </p>
+                <p>
+                  <span className="font-semibold text-navy">
+                    Assigned investigator:{" "}
+                  </span>
+                  {assignedInvestigator
+                    ? `${assignedInvestigator.firstName} ${assignedInvestigator.lastName}`
+                    : "Unassigned — Claims Officer must assign"}
+                </p>
+                {fraud.findings ? (
+                  <p>
+                    <span className="font-semibold text-navy">Findings: </span>
+                    {fraud.findings}
+                  </p>
+                ) : null}
               </div>
+
+              {canAssignInvestigation && !isClaimsFraudInvestigator ? (
+                <div className="space-y-2">
+                  <SelectDropdown
+                    label="Assign Claims Fraud Investigator"
+                    value={investigatorId || fraud.assignedInvestigatorId}
+                    options={investigatorOptions}
+                    onChange={(event) => setInvestigatorId(event.target.value)}
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (!currentUser) return;
+                      done(
+                        assignInvestigation(
+                          id,
+                          currentUser.id,
+                          investigatorId || fraud.assignedInvestigatorId
+                        ),
+                        "Investigation assigned."
+                      );
+                    }}
+                  >
+                    Save assignment
+                  </Button>
+                </div>
+              ) : null}
+
+              {isClaimsFraudInvestigator || hasPermission("investigation:manage") ? (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        "Under Investigation",
+                        "Awaiting Evidence",
+                        "Report Submitted",
+                        "Closed",
+                      ] as InvestigationStatus[]
+                    ).map((status) => (
+                      <Button
+                        key={status}
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          done(
+                            changeInvestigationStatus(id, status, note),
+                            `Status updated: ${status}.`
+                          )
+                        }
+                      >
+                        {status}
+                      </Button>
+                    ))}
+                  </div>
+                  <TextArea
+                    label="Investigator notes"
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                  <TextArea
+                    label="Investigation findings"
+                    value={findings || fraud.findings}
+                    onChange={(event) => setFindings(event.target.value)}
+                    helperText="Submit findings with supporting notes. Claim decision remains with the authorized officer."
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      done(
+                        submitInvestigationReport(id, {
+                          findings: findings || fraud.findings,
+                          notes: note,
+                        }),
+                        "Investigation report submitted."
+                      )
+                    }
+                  >
+                    Submit investigation report
+                  </Button>
+                </>
+              ) : null}
+
+              {canAssignInvestigation ? (
+                <div className="flex flex-wrap gap-2">
+                  {(["Cleared", "Confirmed risk", "Escalated"] as const).map(
+                    (outcome) => (
+                      <Button
+                        key={outcome}
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          done(
+                            changeFraudOutcome(id, outcome, note),
+                            `Officer decision recorded: ${outcome}.`
+                          )
+                        }
+                      >
+                        Close as {outcome}
+                      </Button>
+                    )
+                  )}
+                </div>
+              ) : null}
             </>
           ) : null}
 
@@ -280,7 +434,7 @@ export default function WorkflowDetailPage() {
               </p>
               <p className="text-sm text-navy/70">{assessment.explanation}</p>
               <TextArea
-                label="Assessor notes"
+                label="Surveyor notes"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />

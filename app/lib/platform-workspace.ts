@@ -50,102 +50,9 @@ export interface PlatformCompanyWorkspace {
   compliance: CompanyCompliance;
 }
 
-export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v2";
+export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v3";
 
-const DEFAULT_WORKSPACES: Array<Partial<PlatformCompanyWorkspace> & Pick<PlatformCompanyWorkspace, "id" | "name" | "status" | "health" | "subscriptionStatus" | "administratorStatus" | "branchCount" | "employeeCount" | "createdAt" | "updatedAt" | "compliance">> = [
-  {
-    id: "insurer-demo-001",
-    name: "Harbor Mutual",
-    status: "Active",
-    health: "Active",
-    subscriptionStatus: "Current",
-    administratorStatus: "Active",
-    branchCount: 4,
-    employeeCount: 18,
-    createdAt: "2026-10-12T09:00:00.000Z",
-    activatedAt: "2026-10-14T11:30:00.000Z",
-    updatedAt: "2026-12-01T10:00:00.000Z",
-    compliance: {
-      licenseVerification: "Verified",
-      documentReview: "Verified",
-      regulatoryStatus: "Verified",
-    },
-  },
-  {
-    id: "insurer-demo-002",
-    name: "Northstar General",
-    status: "Active",
-    health: "Invitation Pending",
-    subscriptionStatus: "Past Due",
-    administratorStatus: "Invitation Pending",
-    branchCount: 2,
-    employeeCount: 7,
-    createdAt: "2026-11-20T08:00:00.000Z",
-    activatedAt: "2026-11-22T16:00:00.000Z",
-    updatedAt: "2026-12-05T14:20:00.000Z",
-    compliance: {
-      licenseVerification: "Verified",
-      documentReview: "In Review",
-      regulatoryStatus: "Verified",
-    },
-  },
-  {
-    id: "insurer-ethiosafe-demo",
-    name: "EthioSafe Comprehensive S.C.",
-    status: "Suspended",
-    health: "Suspended",
-    subscriptionStatus: "Past Due",
-    administratorStatus: "Active",
-    branchCount: 6,
-    employeeCount: 24,
-    createdAt: "2026-11-28T08:00:00.000Z",
-    activatedAt: "2026-12-03T10:30:00.000Z",
-    updatedAt: "2026-12-08T09:45:00.000Z",
-    applicationId: "APP-ETH-2026-003",
-    compliance: {
-      licenseVerification: "Verified",
-      documentReview: "Verified",
-      regulatoryStatus: "Action Required",
-    },
-  },
-  {
-    id: "insurer-awash-demo",
-    name: "Awash Direct Assurance S.C.",
-    status: "Active",
-    health: "Activation Incomplete",
-    subscriptionStatus: "Current",
-    administratorStatus: "Not Invited",
-    branchCount: 0,
-    employeeCount: 0,
-    createdAt: "2026-12-03T11:00:00.000Z",
-    updatedAt: "2026-12-03T11:00:00.000Z",
-    applicationId: "APP-ETH-2026-002",
-    compliance: {
-      licenseVerification: "In Review",
-      documentReview: "Action Required",
-      regulatoryStatus: "Not Started",
-    },
-  },
-  {
-    id: "insurer-nyala-demo",
-    name: "Nyala Motor & General Assurance S.C.",
-    status: "Active",
-    health: "Invitation Pending",
-    subscriptionStatus: "Trial",
-    administratorStatus: "Invitation Pending",
-    branchCount: 1,
-    employeeCount: 3,
-    createdAt: "2026-12-06T09:15:00.000Z",
-    activatedAt: "2026-12-07T08:30:00.000Z",
-    updatedAt: "2026-12-07T08:30:00.000Z",
-    applicationId: "APP-ETH-2026-001",
-    compliance: {
-      licenseVerification: "In Review",
-      documentReview: "In Review",
-      regulatoryStatus: "Not Started",
-    },
-  },
-];
+const DEFAULT_WORKSPACES: PlatformCompanyWorkspace[] = [];
 
 function normalizeCompliance(raw: Partial<CompanyCompliance> | undefined): CompanyCompliance {
   const allowed: ComplianceCheckStatus[] = [
@@ -250,20 +157,17 @@ export function createPlatformWorkspaceSeed(): PlatformCompanyWorkspace[] {
 }
 
 export function readPlatformWorkspaces(): PlatformCompanyWorkspace[] {
-  if (typeof window === "undefined") return createPlatformWorkspaceSeed();
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(PLATFORM_WORKSPACE_STORAGE_KEY);
-    if (!raw) return createPlatformWorkspaceSeed();
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as PlatformCompanyWorkspace[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return createPlatformWorkspaceSeed();
-    }
-    const normalized = parsed
+    if (!Array.isArray(parsed)) return [];
+    return parsed
       .map((workspace) => normalizeWorkspace(workspace))
       .filter((workspace): workspace is PlatformCompanyWorkspace => Boolean(workspace));
-    return normalized.length > 0 ? normalized : createPlatformWorkspaceSeed();
   } catch {
-    return createPlatformWorkspaceSeed();
+    return [];
   }
 }
 

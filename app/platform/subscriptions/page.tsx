@@ -2,7 +2,6 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CreditCard } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -100,12 +99,6 @@ function SubscriptionsContent() {
       <PageHeader
         title="Subscriptions & Billing"
         description="Manage each insurance company's subscription to AcciSure. This is separate from claim payments a company makes to its own customers."
-        badge={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-            <CreditCard className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-            Active · Trial · Past Due · Suspended
-          </span>
-        }
       />
       <DataTable
         data={rows}

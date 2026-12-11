@@ -144,12 +144,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "claim:review",
     "claim:approve",
     "claim:assign",
+    "investigation:view",
+    "investigation:manage",
     "repair:manage",
     "notification:view",
     "report:view",
     "profile:password",
   ],
-  "Damage Assessor": [
+  Surveyor: [
     "dashboard:view",
     "accident:view",
     "claim:view",
@@ -157,10 +159,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "assessment:view",
     "assessment:review",
     "notification:view",
-    "report:view",
     "profile:password",
   ],
-  "Fraud Investigator": [
+  "Claims Fraud Investigator": [
     "dashboard:view",
     "accident:view",
     "claim:view",
@@ -322,9 +323,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
 /** Role-specific landing path after a successful sign-in. */
 export function homePathForRoles(roles: UserRole[]): string {
   if (roles.includes("Traffic Police")) return "/police";
-  if (roles.includes("Damage Assessor")) return "/operations/assessments";
-  if (roles.includes("Fraud Investigator")) return "/operations/investigations";
-  if (roles.includes("Garage Manager")) return "/repairs";
+  if (roles.includes("Surveyor")) return "/operations/assessments";
+  if (roles.includes("Claims Fraud Investigator"))
+    return "/operations/investigations";
+  if (roles.includes("Garage Manager")) return "/garage";
   if (roles.includes("Payment Administrator")) return "/operations/finance";
   if (roles.includes("Recovery Officer")) return "/operations/recovery";
   if (roles.includes("Tender Officer")) return "/tenders";
@@ -384,8 +386,8 @@ export const PLATFORM_ADMIN_PERMISSIONS: Permission[] = [
 const INSURER_WORKSPACE_ROLES = new Set<UserRole>([
   "Insurance Officer",
   "Underwriter",
-  "Damage Assessor",
-  "Fraud Investigator",
+  "Surveyor",
+  "Claims Fraud Investigator",
   "Settlement Approver",
   "Garage Manager",
   "Payment Administrator",
@@ -416,8 +418,11 @@ export function loginEntryForRoles(roles: UserRole[]): "platform" | "public" {
   return "public";
 }
 
-export function migrateLegacyPlatformRole(role: UserRole): UserRole {
-  return role === "System Administrator" ? "Platform Administrator" : role;
+export function migrateLegacyPlatformRole(role: UserRole | string): UserRole {
+  if (role === "System Administrator") return "Platform Administrator";
+  if (role === "Damage Assessor") return "Surveyor";
+  if (role === "Fraud Investigator") return "Claims Fraud Investigator";
+  return role as UserRole;
 }
 
 export function platformAccessChangeAllowed(

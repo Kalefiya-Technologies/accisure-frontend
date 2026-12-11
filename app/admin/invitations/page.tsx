@@ -5,11 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Clock,
-  Copy,
   History,
   MailPlus,
   RefreshCw,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
@@ -42,8 +40,8 @@ import type { Invitation, InvitationStatus } from "@/app/lib/platform-onboarding
 const INVITE_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer" },
   { value: "Underwriter", label: "Underwriter" },
-  { value: "Damage Assessor", label: "Damage Assessor" },
-  { value: "Fraud Investigator", label: "Fraud Investigator" },
+  { value: "Surveyor", label: "Surveyor" },
+  { value: "Claims Fraud Investigator", label: "Claims Fraud Investigator" },
   { value: "Settlement Approver", label: "Settlement Approver" },
   { value: "Payment Administrator", label: "Payment Administrator" },
   { value: "Recovery Officer", label: "Recovery Officer" },
@@ -157,13 +155,6 @@ function AdminInvitationsContent() {
       .filter((e) => e.invitationId === historyTarget.id)
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   }, [state.invitationEvents, historyTarget]);
-
-  function copyLink(token?: string) {
-    if (!token || typeof window === "undefined") return;
-    const url = `${window.location.origin}/invite/accept?token=${encodeURIComponent(token)}`;
-    navigator.clipboard?.writeText(url);
-    showToast({ type: "success", title: "Invitation link copied", message: url });
-  }
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -336,16 +327,6 @@ function AdminInvitationsContent() {
           >
             Lifecycle
           </Button>
-          {i.demoToken && (i.status === "Pending" || i.status === "Resent") && (
-            <Button
-              variant="outline"
-              size="xs"
-              leftIcon={<Copy className="h-3 w-3" />}
-              onClick={() => copyLink(i.demoToken)}
-            >
-              Link
-            </Button>
-          )}
           {i.status !== "Accepted" && i.status !== "Revoked" && (
             <Button
               variant="secondary"
@@ -385,12 +366,6 @@ function AdminInvitationsContent() {
           <PageHeader
             title="Onboarding Invitations & Lifecycle Audit"
             description="Every invitation creation, resending (with token rotation), acceptance, and expiry event is hashed and permanently recorded."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Invitation Audit
-              </span>
-            }
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -612,16 +587,6 @@ function AdminInvitationsContent() {
                 <div>
                   Current Status: <StatusBadge status={historyTarget.status} showDot />
                 </div>
-                {historyTarget.demoToken &&
-                  (historyTarget.status === "Pending" || historyTarget.status === "Resent") && (
-                    <Link
-                      href={`/invite/accept?token=${encodeURIComponent(historyTarget.demoToken)}`}
-                      target="_blank"
-                      className="font-semibold text-primary underline"
-                    >
-                      Open Demo Acceptance Page
-                    </Link>
-                  )}
               </div>
 
               <ul className="space-y-2.5">

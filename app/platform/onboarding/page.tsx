@@ -9,16 +9,13 @@ import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
-  createPlatformWorkspaceSeed,
   readPlatformWorkspaces,
   type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
 
 export default function PlatformOnboardingPage() {
   const { state } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>(
-    createPlatformWorkspaceSeed
-  );
+  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
 
   useEffect(() => {
     setWorkspaces(readPlatformWorkspaces());

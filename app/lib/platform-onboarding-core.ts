@@ -689,7 +689,6 @@ export function createInvitation(
     phone: normalizedPhone,
     role: input.role,
     tokenHash,
-    demoToken: rawToken,
     status: "Pending",
     resendCount: 0,
     expiresAt,
@@ -751,7 +750,7 @@ export function resendInvitation(
   const updated: Invitation = {
     ...invite,
     tokenHash,
-    demoToken: rawToken,
+    demoToken: undefined,
     status: "Resent",
     resendCount: invite.resendCount + 1,
     expiresAt,

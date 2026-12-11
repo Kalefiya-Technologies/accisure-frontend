@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Building2, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -145,12 +145,6 @@ function CompaniesContent() {
       <PageHeader
         title="Insurance Companies"
         description="Manage company workspaces. View details, suspend or reactivate access. Policies, claims and customers stay inside each company."
-        badge={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-            <Building2 className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-            Companies
-          </span>
-        }
       />
 
       <div className="grid gap-3 rounded-2xl border border-navy/10 bg-card p-4 shadow-2xs md:grid-cols-12 md:items-end">

@@ -3,8 +3,12 @@
 import {
   EMPTY_WORKFLOW,
   createAiAssessment,
+  assignFraudInvestigation,
   createFraudCase,
+  setFraudInvestigationStatus,
+  submitFraudInvestigationReport,
   createGarage,
+  updateGarageProfile,
   createPremiumRule,
   createRecoveryCase,
   createSettlement,
@@ -83,6 +87,13 @@ export function saveGarage(
   input: Parameters<typeof createGarage>[2]
 ) {
   return apply(createGarage(read(), actorId, input));
+}
+
+export function saveGarageProfile(
+  garageId: string,
+  input: Parameters<typeof updateGarageProfile>[2]
+) {
+  return apply(updateGarageProfile(read(), garageId, input));
 }
 
 export function changeGarageStatus(garageId: string, status: GarageStatus) {
@@ -179,6 +190,31 @@ export function saveFraudCase(
   input: Parameters<typeof createFraudCase>[2]
 ) {
   return apply(createFraudCase(read(), actorId, input));
+}
+
+export function assignInvestigation(
+  caseId: string,
+  actorId: string,
+  investigatorAccountId: string
+) {
+  return apply(
+    assignFraudInvestigation(read(), caseId, actorId, investigatorAccountId)
+  );
+}
+
+export function changeInvestigationStatus(
+  caseId: string,
+  status: Parameters<typeof setFraudInvestigationStatus>[2],
+  notes?: string
+) {
+  return apply(setFraudInvestigationStatus(read(), caseId, status, notes));
+}
+
+export function submitInvestigationReport(
+  caseId: string,
+  input: Parameters<typeof submitFraudInvestigationReport>[2]
+) {
+  return apply(submitFraudInvestigationReport(read(), caseId, input));
 }
 
 export function changeFraudOutcome(

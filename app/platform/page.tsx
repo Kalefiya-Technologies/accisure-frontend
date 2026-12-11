@@ -3,27 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Activity,
-  Building2,
-  ClipboardList,
-  CreditCard,
-  MailCheck,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
-import { useAuth } from "@/app/context/AuthContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
-  createPlatformWorkspaceSeed,
   platformWorkspaceSummary,
   readPlatformWorkspaces,
   recentlyActivatedCompanies,
   workspaceHealthSummary,
+  type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
 
 const PENDING_APPLICATION_STATUSES = new Set([
@@ -34,9 +25,8 @@ const PENDING_APPLICATION_STATUSES = new Set([
 
 export default function PlatformPage() {
   const router = useRouter();
-  const { currentUser } = useAuth();
   const { state: onboarding } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState(createPlatformWorkspaceSeed);
+  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<
     "companies" | "applications" | "invitations"
@@ -64,10 +54,6 @@ export default function PlatformPage() {
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
     .slice(0, 5);
 
-  const name = currentUser
-    ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
-    : "Platform Administrator";
-
   const dominantHealth = useMemo(() => {
     const entries = Object.entries(health) as [keyof typeof health, number][];
     return entries.sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Active";
@@ -78,29 +64,21 @@ export default function PlatformPage() {
       label: "Pending Applications",
       value: pendingApplications,
       href: "/admin/insurer-applications",
-      icon: ClipboardList,
-      tone: "text-amber-700 bg-amber-50",
     },
     {
       label: "Active Companies",
       value: workspaceSummary.activeCompanies,
       href: "/platform/companies",
-      icon: Building2,
-      tone: "text-emerald-700 bg-emerald-50",
     },
     {
       label: "Past Due Subscriptions",
       value: workspaceSummary.pastDueSubscriptions,
       href: "/platform/subscriptions",
-      icon: CreditCard,
-      tone: "text-rose-700 bg-rose-50",
     },
     {
       label: "Outstanding Invitations",
       value: outstandingInvitations,
       href: "/admin/invitations",
-      icon: MailCheck,
-      tone: "text-sky-700 bg-sky-50",
     },
   ] as const;
 
@@ -131,19 +109,7 @@ export default function PlatformPage() {
           <PageHeader
             title="Platform Administration"
             description="AcciSure's customers are insurance companies. Each company manages its own insurance business in a separate workspace."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                Platform governance
-              </span>
-            }
           />
-
-          <p className="text-sm text-navy/75">
-            {name} manages those companies as Platform Administrator. This
-            screen does not open a company&apos;s policyholders, claims, repairs, or
-            payments.
-          </p>
 
           <form
             onSubmit={runSearch}
@@ -190,21 +156,16 @@ export default function PlatformPage() {
           </form>
 
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            {kpis.map(({ label, value, href, icon: Icon, tone }) => (
+            {kpis.map(({ label, value, href }) => (
               <Link
                 key={label}
                 href={href}
-                className={`${panel} flex items-start justify-between gap-3 p-4 transition hover:border-navy/25`}
+                className={`${panel} p-4 transition hover:border-navy/25`}
               >
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
-                    {label}
-                  </p>
-                  <p className="mt-2 font-display text-3xl text-navy">{value}</p>
-                </div>
-                <span className={`flex h-10 w-10 items-center justify-center rounded-md ${tone}`}>
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
+                  {label}
+                </p>
+                <p className="mt-2 font-display text-3xl text-navy">{value}</p>
               </Link>
             ))}
 
@@ -212,16 +173,11 @@ export default function PlatformPage() {
               href="/platform/companies?health=all"
               className={`${panel} flex flex-col gap-3 p-4 transition hover:border-navy/25 xl:col-span-1`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
-                    Workspace Health
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-navy">{dominantHealth}</p>
-                </div>
-                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-violet-50 text-violet-700">
-                  <Activity className="h-4 w-4" aria-hidden="true" />
-                </span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
+                  Workspace Health
+                </p>
+                <p className="mt-2 text-sm font-semibold text-navy">{dominantHealth}</p>
               </div>
               <ul className="space-y-1 text-xs text-navy/65">
                 <li>Active · {health.Active}</li>
@@ -294,7 +250,7 @@ export default function PlatformPage() {
             <article className={`${panel} p-5`}>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-navy">Recent Audit Events</h2>
-                <Link href="/platform/audit" className="text-xs font-semibold text-primary hover:underline">
+                <Link href="/platform/compliance/audit-logs" className="text-xs font-semibold text-primary hover:underline">
                   Audit logs
                 </Link>
               </div>
@@ -322,6 +278,10 @@ export default function PlatformPage() {
                 ["Insurance companies", "/platform/companies"],
                 ["Onboarding", "/platform/onboarding"],
                 ["Subscriptions", "/platform/subscriptions"],
+                ["Subscription Plans", "/platform/plans"],
+                ["Platform Users & Roles", "/platform/users"],
+                ["Platform Settings", "/platform/settings"],
+                ["Integrations", "/platform/integrations"],
                 ["Support Center", "/platform/support"],
                 ["Notifications", "/operations/communication"],
               ].map(([label, href]) => (
