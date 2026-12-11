@@ -337,15 +337,6 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
               <ClipboardList className="h-4 w-4 text-primary" />
               Check status
             </Link>
-            <p className="pt-1 text-center text-xs text-navy/55">
-              Platform staff?{" "}
-              <Link
-                href="/platform/login"
-                className="font-semibold text-primary hover:underline"
-              >
-                Platform login
-              </Link>
-            </p>
           </section>
         </>
       )}
