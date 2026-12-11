@@ -465,7 +465,7 @@ export function PremiumDetailContent() {
               </dl>
             </section>
 
-            <section className={`${panel} p-5`}>
+            <section id="payment-transactions" className={`${panel} p-5`}>
               <div className="border-b border-border pb-4">
                 <h2 className="text-lg font-semibold text-midnight">
                   Payment transactions

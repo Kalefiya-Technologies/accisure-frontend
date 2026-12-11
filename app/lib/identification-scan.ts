@@ -338,7 +338,7 @@ export function mergeExtractedIdentification<T extends IdentificationFormFields>
     value: string | undefined
   ) => {
     if (!value?.trim()) return;
-    next[field] = value.trim() as T[FilledIdentificationField];
+    (next as Record<string, string>)[field] = value.trim();
     filled.push(field);
   };
 

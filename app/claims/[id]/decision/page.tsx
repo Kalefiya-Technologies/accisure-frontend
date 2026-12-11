@@ -1,10 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import { ClaimDetailShell } from "@/app/components/claims/ClaimDetailShell";
 import { ClaimNoteActions } from "@/app/claims/_components/ClaimNoteActions";
-import { AlertBanner, SelectDropdown, TextInput } from "@/app/components/ui";
+import {
+  AlertBanner,
+  PageLoader,
+  SelectDropdown,
+  TextInput,
+} from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
@@ -12,7 +17,7 @@ import {
   CLAIM_REJECT_REASONS,
 } from "@/app/lib/insurance-ops-core";
 
-export default function ClaimDecisionPage() {
+function ClaimDecisionPageContent() {
   const { id } = useParams<{ id: string }>();
   const { currentUser, effectivePermissions } = useAuth();
   const { state, recordClaimDecision } = useInsuranceOps();
@@ -178,5 +183,13 @@ export default function ClaimDecisionPage() {
         />
       </div>
     </ClaimDetailShell>
+  );
+}
+
+export default function ClaimDecisionPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading claim decision..." />}>
+      <ClaimDecisionPageContent />
+    </Suspense>
   );
 }

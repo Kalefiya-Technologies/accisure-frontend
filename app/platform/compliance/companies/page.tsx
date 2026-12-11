@@ -1,22 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
-import {
-  readPlatformWorkspaces,
-  type PlatformCompanyWorkspace,
-} from "@/app/lib/platform-workspace";
+import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
 
 export default function CompanyCompliancePage() {
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
-
-  useEffect(() => {
-    setWorkspaces(readPlatformWorkspaces());
-  }, []);
+  const workspaces = usePlatformWorkspaces();
 
   return (
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
@@ -46,7 +38,12 @@ export default function CompanyCompliancePage() {
                     >
                       {company.name}
                     </Link>
-                    <p className="text-xs text-navy/55">Workspace {company.status}</p>
+                    <p className="text-xs text-navy/55">
+                      Workspace {company.status} · {company.id}
+                      {company.applicationId
+                        ? ` · App ${company.applicationId}`
+                        : ""}
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <StatusBadge status={company.compliance.licenseVerification} />
@@ -57,7 +54,8 @@ export default function CompanyCompliancePage() {
               ))}
               {workspaces.length === 0 && (
                 <li className="px-5 py-8 text-sm text-navy/60">
-                  No company workspaces yet. Approved insurers appear here after activation.
+                  No company workspaces yet. Approved insurers appear here after
+                  application approval.
                 </li>
               )}
             </ul>

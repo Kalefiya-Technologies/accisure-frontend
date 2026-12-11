@@ -76,7 +76,18 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const { showToast } = useToast();
   const meta = SECTION_META[section];
   const [error, setError] = useState<string | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    section === "premium-rules"
+      ? ({
+          productType: "Motor",
+          coverageType: "Comprehensive",
+          vehicleCategory: "Private",
+          vehicleUsage: "Personal",
+          rateType: "Percentage",
+          deductibleType: "Fixed amount",
+        } satisfies Record<string, string>)
+      : ({} as Record<string, string>)
+  );
 
   const claimOptions = useMemo(
     () => [
@@ -160,11 +171,25 @@ export function WorkflowCreateForm({ section }: { section: string }) {
     } else if (section === "premium-rules") {
       result = savePremiumRule(currentUser.id, {
         name: values.name ?? "",
-        productType: values.productType ?? "Comprehensive",
-        version: values.version ?? "",
+        productType: values.productType ?? "Motor",
+        coverageType: values.coverageType ?? "Comprehensive",
+        vehicleCategory: values.vehicleCategory ?? "",
+        vehicleUsage: values.vehicleUsage ?? "",
         effectiveDate: values.effectiveDate ?? "",
+        effectiveEndDate: values.effectiveEndDate ?? "",
         baseRate: values.baseRate ?? "",
+        rateType:
+          values.rateType === "Fixed amount" ? "Fixed amount" : "Percentage",
         deductible: values.deductible ?? "",
+        deductibleType:
+          values.deductibleType === "Percentage"
+            ? "Percentage"
+            : "Fixed amount",
+        riskLoading: values.riskLoading ?? "",
+        discountConditions: values.discountConditions ?? "",
+        minimumPremium: values.minimumPremium ?? "",
+        maximumPremium: values.maximumPremium ?? "",
+        description: values.description ?? "",
         insurerId: scopedInsurer,
       });
     } else if (section === "assessments") {
@@ -339,42 +364,180 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
           {section === "premium-rules" ? (
             <>
-              <TextInput
-                label="Rule name"
-                required
-                value={values.name ?? ""}
-                onChange={(event) => setField("name", event.target.value)}
+              <AlertBanner
+                type="info"
+                title="Draft until approved"
+                message="Saving creates a draft rule. Version is assigned automatically. Submit for approval; an authorized Insurance Manager or Officer must activate it. You cannot activate your own rules."
               />
-              <TextInput
-                label="Product type"
-                value={values.productType ?? ""}
-                onChange={(event) => setField("productType", event.target.value)}
-              />
-              <TextInput
-                label="Version"
-                required
-                value={values.version ?? ""}
-                onChange={(event) => setField("version", event.target.value)}
-              />
-              <TextInput
-                label="Effective date"
-                type="date"
-                value={values.effectiveDate ?? ""}
-                onChange={(event) =>
-                  setField("effectiveDate", event.target.value)
-                }
-              />
-              <TextInput
-                label="Base rate"
-                required
-                value={values.baseRate ?? ""}
-                onChange={(event) => setField("baseRate", event.target.value)}
-              />
-              <TextInput
-                label="Deductible"
-                value={values.deductible ?? ""}
-                onChange={(event) => setField("deductible", event.target.value)}
-              />
+
+              <section className="space-y-3 rounded-lg border border-border bg-page/40 p-4">
+                <h2 className="text-sm font-semibold text-navy">A. Basic information</h2>
+                <TextInput
+                  label="Rule name"
+                  required
+                  value={values.name ?? ""}
+                  onChange={(event) => setField("name", event.target.value)}
+                  helperText="Name of the pricing rule."
+                />
+                <SelectDropdown
+                  label="Product type"
+                  required
+                  value={values.productType ?? "Motor"}
+                  options={[
+                    { value: "Motor", label: "Motor" },
+                    { value: "Motor Fleet", label: "Motor Fleet" },
+                  ]}
+                  onChange={(event) => setField("productType", event.target.value)}
+                />
+                <TextInput
+                  label="Rule version"
+                  value="Auto-generated on save"
+                  disabled
+                  helperText="Assigned automatically when the rule is created or revised."
+                />
+                <TextArea
+                  label="Description"
+                  value={values.description ?? ""}
+                  onChange={(event) => setField("description", event.target.value)}
+                  rows={3}
+                  helperText="Purpose and conditions of this rule."
+                />
+              </section>
+
+              <section className="space-y-3 rounded-lg border border-border bg-page/40 p-4">
+                <h2 className="text-sm font-semibold text-navy">B. Applicability</h2>
+                <SelectDropdown
+                  label="Vehicle category"
+                  required
+                  value={values.vehicleCategory ?? "Private"}
+                  options={[
+                    { value: "Private", label: "Private" },
+                    { value: "Commercial", label: "Commercial" },
+                    { value: "Motorcycle", label: "Motorcycle" },
+                    { value: "Bus", label: "Bus" },
+                    { value: "Truck", label: "Truck" },
+                  ]}
+                  onChange={(event) =>
+                    setField("vehicleCategory", event.target.value)
+                  }
+                />
+                <SelectDropdown
+                  label="Vehicle usage"
+                  value={values.vehicleUsage ?? "Personal"}
+                  options={[
+                    { value: "Personal", label: "Personal" },
+                    { value: "Business", label: "Business" },
+                    { value: "Hire", label: "Hire" },
+                  ]}
+                  onChange={(event) => setField("vehicleUsage", event.target.value)}
+                />
+                <SelectDropdown
+                  label="Coverage type"
+                  required
+                  value={values.coverageType ?? "Comprehensive"}
+                  options={[
+                    { value: "Comprehensive", label: "Comprehensive" },
+                    { value: "Third Party", label: "Third Party" },
+                    {
+                      value: "Third Party Fire & Theft",
+                      label: "Third Party Fire & Theft",
+                    },
+                  ]}
+                  onChange={(event) =>
+                    setField("coverageType", event.target.value)
+                  }
+                />
+              </section>
+
+              <section className="space-y-3 rounded-lg border border-border bg-page/40 p-4">
+                <h2 className="text-sm font-semibold text-navy">
+                  C. Premium calculation
+                </h2>
+                <TextInput
+                  label="Base rate"
+                  required
+                  value={values.baseRate ?? ""}
+                  onChange={(event) => setField("baseRate", event.target.value)}
+                />
+                <SelectDropdown
+                  label="Rate type"
+                  required
+                  value={values.rateType ?? "Percentage"}
+                  options={[
+                    { value: "Percentage", label: "Percentage" },
+                    { value: "Fixed amount", label: "Fixed amount" },
+                  ]}
+                  onChange={(event) => setField("rateType", event.target.value)}
+                />
+                <TextInput
+                  label="Deductible"
+                  value={values.deductible ?? ""}
+                  onChange={(event) => setField("deductible", event.target.value)}
+                />
+                <SelectDropdown
+                  label="Deductible type"
+                  value={values.deductibleType ?? "Fixed amount"}
+                  options={[
+                    { value: "Fixed amount", label: "Fixed amount" },
+                    { value: "Percentage", label: "Percentage" },
+                  ]}
+                  onChange={(event) =>
+                    setField("deductibleType", event.target.value)
+                  }
+                />
+                <TextArea
+                  label="Risk loading"
+                  value={values.riskLoading ?? ""}
+                  onChange={(event) => setField("riskLoading", event.target.value)}
+                  rows={2}
+                  helperText="Additional premium for applicable risk factors."
+                />
+                <TextArea
+                  label="Discount"
+                  value={values.discountConditions ?? ""}
+                  onChange={(event) =>
+                    setField("discountConditions", event.target.value)
+                  }
+                  rows={2}
+                  helperText="Permitted premium reductions."
+                />
+                <TextInput
+                  label="Minimum premium"
+                  value={values.minimumPremium ?? ""}
+                  onChange={(event) =>
+                    setField("minimumPremium", event.target.value)
+                  }
+                />
+                <TextInput
+                  label="Maximum premium"
+                  value={values.maximumPremium ?? ""}
+                  onChange={(event) =>
+                    setField("maximumPremium", event.target.value)
+                  }
+                />
+              </section>
+
+              <section className="space-y-3 rounded-lg border border-border bg-page/40 p-4">
+                <h2 className="text-sm font-semibold text-navy">D. Validity</h2>
+                <TextInput
+                  label="Effective date"
+                  type="date"
+                  required
+                  value={values.effectiveDate ?? ""}
+                  onChange={(event) =>
+                    setField("effectiveDate", event.target.value)
+                  }
+                />
+                <TextInput
+                  label="Expiry date"
+                  type="date"
+                  value={values.effectiveEndDate ?? ""}
+                  onChange={(event) =>
+                    setField("effectiveEndDate", event.target.value)
+                  }
+                  helperText="When the rule stops being effective."
+                />
+              </section>
             </>
           ) : null}
 

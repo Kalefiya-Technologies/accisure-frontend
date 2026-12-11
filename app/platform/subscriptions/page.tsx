@@ -17,16 +17,16 @@ import { panel } from "@/app/components/ui/styles";
 import {
   changeCompanyPlan,
   markCompanyPastDue,
-  readPlatformWorkspaces,
   displaySubscriptionStatus,
   type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
+import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
 
 function SubscriptionsContent() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const focusId = searchParams.get("company");
-  const [workspaces, setWorkspaces] = useState(() => readPlatformWorkspaces());
+  const workspaces = usePlatformWorkspaces();
   const [selectedId, setSelectedId] = useState(focusId ?? "");
 
   const rows = useMemo(() => {
@@ -71,7 +71,7 @@ function SubscriptionsContent() {
             variant="outline"
             size="xs"
             onClick={() => {
-              setWorkspaces(changeCompanyPlan(row.id));
+              changeCompanyPlan(row.id);
               setSelectedId(row.id);
               showToast({ type: "success", title: "Plan updated", message: row.name });
             }}
@@ -82,7 +82,7 @@ function SubscriptionsContent() {
             variant="outline"
             size="xs"
             onClick={() => {
-              setWorkspaces(markCompanyPastDue(row.id));
+              markCompanyPastDue(row.id);
               setSelectedId(row.id);
               showToast({ type: "warning", title: "Marked past due", message: row.name });
             }}

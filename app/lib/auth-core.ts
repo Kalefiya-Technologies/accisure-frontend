@@ -215,8 +215,6 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "policy:edit",
     "policy:activate",
     "policy:cancel",
-    "premium:view",
-    "premium:create",
     "premium-rule:manage",
     "notification:view",
     "report:view",

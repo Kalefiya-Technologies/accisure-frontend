@@ -9,12 +9,19 @@ import {
   submitFraudInvestigationReport,
   createGarage,
   updateGarageProfile,
+  approvePremiumRule,
   createPremiumRule,
+  returnPremiumRule,
+  submitPremiumRule,
   createRecoveryCase,
+  authorizeSettlementPayment,
   createSettlement,
   normalizeWorkflow,
+  prepareSettlementPayment,
+  processSettlementPayment,
   recordEvidenceReview as recordEvidenceReviewCore,
   recordRecoveryPayment,
+  retryFailedSettlementPayment,
   setAiAssessorDecision,
   setFraudOutcome,
   setGarageStatus,
@@ -160,6 +167,29 @@ export function changeSettlementStatus(
   return apply(setSettlementStatus(read(), settlementId, status, actorId));
 }
 
+export function preparePayment(
+  settlementId: string,
+  paymentMethod: string
+) {
+  return apply(prepareSettlementPayment(read(), settlementId, { paymentMethod }));
+}
+
+export function authorizePayment(settlementId: string, actorId: string) {
+  return apply(authorizeSettlementPayment(read(), settlementId, actorId));
+}
+
+export function processPayment(
+  settlementId: string,
+  actorId: string,
+  result: "Paid" | "Failed" = "Paid"
+) {
+  return apply(processSettlementPayment(read(), settlementId, actorId, result));
+}
+
+export function retryFailedPayment(settlementId: string, actorId: string) {
+  return apply(retryFailedSettlementPayment(read(), settlementId, actorId));
+}
+
 export function saveRecoveryCase(
   actorId: string,
   input: Parameters<typeof createRecoveryCase>[2]
@@ -183,6 +213,26 @@ export function savePremiumRule(
   input: Parameters<typeof createPremiumRule>[2]
 ) {
   return apply(createPremiumRule(read(), actorId, input));
+}
+
+export function submitPremiumRuleForApproval(ruleId: string, actorId: string) {
+  return apply(submitPremiumRule(read(), ruleId, actorId));
+}
+
+export function approvePremiumRuleForActivation(
+  ruleId: string,
+  actorId: string,
+  roles: readonly string[]
+) {
+  return apply(approvePremiumRule(read(), ruleId, actorId, roles));
+}
+
+export function returnPremiumRuleToDraft(
+  ruleId: string,
+  actorId: string,
+  roles: readonly string[]
+) {
+  return apply(returnPremiumRule(read(), ruleId, actorId, roles));
 }
 
 export function saveFraudCase(

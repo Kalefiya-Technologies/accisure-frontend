@@ -9,23 +9,38 @@ import {
   DataTable,
   type DataTableColumn,
   PageHeader,
+  SelectDropdown,
   StatusBadge,
   TextInput,
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
+import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
   isPlatformRole,
   PLATFORM_ADMIN_PERMISSIONS,
   PLATFORM_ADMIN_ROLE,
 } from "@/app/lib/auth-core";
-import type { AccountStatus, UserAccount } from "@/app/lib/auth-types";
+import type { AccountStatus, UserAccount, UserRole } from "@/app/lib/auth-types";
+import {
+  buildDemoInvitationLink,
+  invitationDisplayStatus,
+} from "@/app/lib/platform-onboarding-core";
+
+const PLATFORM_INVITE_ROLES: { value: UserRole; label: string }[] = [
+  { value: "Platform Administrator", label: "Platform Administrator" },
+  { value: "System Administrator", label: "System Administrator" },
+];
 
 export default function PlatformUsersPage() {
-  const { accounts, currentUser, createAccountByAdmin, updateAccountStatus } = useAuth();
+  const { accounts, currentUser, createAccountByAdmin, updateAccountStatus, effectivePermissions } =
+    useAuth();
+  const { state, issueInvitation } = usePlatformOnboarding();
   const { showToast } = useToast();
   const [error, setError] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [demoLink, setDemoLink] = useState<string | null>(null);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -33,6 +48,21 @@ export default function PlatformUsersPage() {
     phone: "+2519",
     password: "",
   });
+  const [inviteForm, setInviteForm] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "+251911000001",
+    role: "Platform Administrator" as UserRole,
+  });
+
+  const actor = currentUser
+    ? {
+        accountId: currentUser.id,
+        name: `${currentUser.firstName} ${currentUser.lastName}`,
+        permissions: effectivePermissions,
+      }
+    : null;
 
   const platformAccounts = useMemo(
     () =>
@@ -41,6 +71,16 @@ export default function PlatformUsersPage() {
           account.roles.length > 0 && account.roles.every((role) => isPlatformRole(role))
       ),
     [accounts]
+  );
+
+  const platformInvites = useMemo(
+    () =>
+      state.invitations.filter(
+        (invite) =>
+          invite.insurerId === "platform" ||
+          isPlatformRole(invite.role)
+      ),
+    [state.invitations]
   );
 
   const columns: DataTableColumn<UserAccount>[] = [
@@ -129,6 +169,33 @@ export default function PlatformUsersPage() {
     });
   }
 
+  function onInvite(event: FormEvent) {
+    event.preventDefault();
+    setInviteError("");
+    setDemoLink(null);
+    const recipientName = `${inviteForm.firstName} ${inviteForm.lastName}`.trim();
+    const result = issueInvitation(actor, {
+      insurerId: "platform",
+      insurerName: "AcciSure Platform",
+      recipientName,
+      email: inviteForm.email,
+      phone: inviteForm.phone,
+      role: inviteForm.role,
+      ttlHours: 72,
+    });
+    if (!result.ok) {
+      setInviteError(result.error);
+      return;
+    }
+    const link = buildDemoInvitationLink(result.data.rawToken);
+    setDemoLink(link);
+    showToast({
+      type: "success",
+      title: "Simulated invitation created",
+      message: "No email was sent. Copy the demo activation link below.",
+    });
+  }
+
   return (
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
       <AppShell breadcrumbs={[{ label: "Platform Users & Roles" }]}>
@@ -140,9 +207,122 @@ export default function PlatformUsersPage() {
 
           <section className={`${panel} space-y-4 p-5`}>
             <div>
+              <h2 className="text-sm font-semibold text-navy">Invite User (demo)</h2>
+              <p className="mt-1 text-xs text-navy/60">
+                Simulated invitation only — generates a demo activation link. No real email is sent.
+              </p>
+            </div>
+            {inviteError ? <AlertBanner type="error" message={inviteError} /> : null}
+            <form onSubmit={onInvite} className="grid gap-3 sm:grid-cols-2">
+              <TextInput
+                label="First name"
+                value={inviteForm.firstName}
+                onChange={(event) =>
+                  setInviteForm((prev) => ({ ...prev, firstName: event.target.value }))
+                }
+                required
+              />
+              <TextInput
+                label="Last name"
+                value={inviteForm.lastName}
+                onChange={(event) =>
+                  setInviteForm((prev) => ({ ...prev, lastName: event.target.value }))
+                }
+                required
+              />
+              <TextInput
+                label="Email"
+                type="email"
+                value={inviteForm.email}
+                onChange={(event) =>
+                  setInviteForm((prev) => ({ ...prev, email: event.target.value }))
+                }
+                required
+              />
+              <TextInput
+                label="Phone (+251)"
+                value={inviteForm.phone}
+                onChange={(event) =>
+                  setInviteForm((prev) => ({ ...prev, phone: event.target.value }))
+                }
+                required
+              />
+              <SelectDropdown
+                label="Platform role"
+                value={inviteForm.role}
+                options={PLATFORM_INVITE_ROLES}
+                onChange={(event) =>
+                  setInviteForm((prev) => ({
+                    ...prev,
+                    role: event.target.value as UserRole,
+                  }))
+                }
+              />
+              <div className="flex items-end">
+                <Button type="submit" className="w-full sm:w-auto">
+                  Create demo invitation
+                </Button>
+              </div>
+            </form>
+            {demoLink ? (
+              <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 p-3">
+                <p className="text-xs font-semibold text-navy">Demo invitation link</p>
+                <p className="break-all font-mono text-xs text-midnight">{demoLink}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(demoLink);
+                      showToast({
+                        type: "success",
+                        title: "Copied",
+                        message: "Demo invitation link copied.",
+                      });
+                    } catch {
+                      showToast({
+                        type: "error",
+                        title: "Copy failed",
+                        message: "Copy the link manually.",
+                      });
+                    }
+                  }}
+                >
+                  Copy Invitation Link
+                </Button>
+              </div>
+            ) : null}
+            {platformInvites.length > 0 ? (
+              <ul className="divide-y divide-navy/10 rounded-md border border-navy/10">
+                {platformInvites.slice(0, 8).map((invite) => (
+                  <li
+                    key={invite.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-navy">
+                        {invite.recipientName} · {invite.email}
+                      </p>
+                      <p className="text-navy/60">
+                        {invite.role}
+                        {invite.acceptedAt
+                          ? ` · Activated ${invite.acceptedAt.slice(0, 10)}`
+                          : ""}
+                      </p>
+                    </div>
+                    <StatusBadge status={invitationDisplayStatus(invite.status)} showDot />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          <section className={`${panel} space-y-4 p-5`}>
+            <div>
               <h2 className="text-sm font-semibold text-navy">Add platform staff</h2>
               <p className="mt-1 text-xs text-navy/60">
-                New accounts receive the {PLATFORM_ADMIN_ROLE} role with platform permissions only.
+                Immediate account create (no invitation). New accounts receive the{" "}
+                {PLATFORM_ADMIN_ROLE} role with platform permissions only.
               </p>
             </div>
             {error && <AlertBanner type="error" message={error} />}

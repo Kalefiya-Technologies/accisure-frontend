@@ -9,7 +9,7 @@ import {
   LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, Package, PanelLeftClose, PanelLeftOpen, Plug, Scale, SearchCheck,
   ShieldAlert, ShieldCheck, SlidersHorizontal, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
-import { ActionButton, Button, ConfirmDialog, StatusBadge, useToast } from "@/app/components/ui";
+import { ActionButton, Button, ConfirmDialog, DemoModeBanner, StatusBadge, useToast } from "@/app/components/ui";
 import { focusRing, panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useNotifications } from "@/app/context/NotificationContext";
@@ -27,6 +27,8 @@ export interface AppShellProps {
   breadcrumbs?: BreadcrumbItem[];
   navigationGroupsOverride?: NavigationGroupConfig[];
   notificationsOverride?: DashboardNotification[];
+  /** Widen the main content column (e.g. company dashboard KPIs). */
+  wideContent?: boolean;
   children: ReactNode;
 }
 
@@ -167,7 +169,12 @@ export function AppShell(props: AppShellProps) {
 }
 
 function AppWorkspace({
-  auth, breadcrumbs, navigationGroupsOverride, notificationsOverride, children,
+  auth,
+  breadcrumbs,
+  navigationGroupsOverride,
+  notificationsOverride,
+  wideContent = false,
+  children,
 }: AppShellProps & { auth: ReturnType<typeof useAuth> }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -294,6 +301,8 @@ function AppWorkspace({
   const garageHome = homeHref === "/garage";
   const surveyorHome = homeHref === "/operations/assessments";
   const fraudInvestigatorHome = homeHref === "/operations/investigations";
+  const paymentAdminHome = homeHref === "/operations/finance";
+  const underwriterHome = homeHref === "/operations/premium-rules";
   const shellTitle = platformHome
     ? "AcciSure Platform"
     : garageHome
@@ -302,9 +311,13 @@ function AppWorkspace({
         ? "Surveyor Workspace"
         : fraudInvestigatorHome
           ? "Claims Fraud Investigator Workspace"
-          : homeHref === "/insurer-application"
-            ? "Insurer application"
-            : "Insurer workspace";
+          : paymentAdminHome
+            ? "Payment Administrator Workspace"
+            : underwriterHome
+              ? "Underwriter Workspace"
+              : homeHref === "/insurer-application"
+                ? "Insurer application"
+                : "Insurer workspace";
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Guest";
   const initials = currentUser ? `${currentUser.firstName[0] ?? ""}${currentUser.lastName[0] ?? ""}`.toUpperCase() : "AS";
   const segments = pathname.split("/").filter(Boolean);
@@ -486,11 +499,22 @@ function AppWorkspace({
         </header>
 
         <Breadcrumbs trail={trail} />
-        <main id={`${id}-main`} tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          id={`${id}-main`}
+          tabIndex={-1}
+          className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 lg:px-8 ${
+            wideContent ? "max-w-[90rem]" : "max-w-7xl"
+          }`}
+        >
+          {platformHome ? <DemoModeBanner className="mb-4" /> : null}
           {children}
         </main>
         <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div
+            className={`mx-auto flex flex-wrap items-center justify-between gap-3 ${
+              wideContent ? "max-w-[90rem]" : "max-w-7xl"
+            }`}
+          >
             <span>
               {platformHome
                 ? "AcciSure manages insurance companies. This account does not run their insurance business."

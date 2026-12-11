@@ -195,7 +195,7 @@ type AccountProfile = Pick<
   "id" | "firstName" | "lastName" | "email" | "phone" | "role" | "createdAt"
 >;
 
-const STORAGE_KEY = "accisure_auth_store_v5";
+const STORAGE_KEY = "accisure_auth_store_v7";
 const DEMO_PASSWORD = "Password123!";
 const DEMO_INSURER_ID = "insurer-demo-001";
 
@@ -249,6 +249,16 @@ const SEED_ACCOUNTS: UserAccount[] = [
     id: "USR-1012", firstName: "Hanna", lastName: "Bekele",
     email: "underwriter@accisure.com", phone: "+251911201411",
     role: "Underwriter", createdAt: "2026-10-09",
+  }),
+  demoAccount({
+    id: "USR-1007", firstName: "Priya", lastName: "Nair",
+    email: "payments@accisure.com", phone: "+251911201407",
+    role: "Payment Administrator", createdAt: "2026-10-20",
+  }),
+  demoAccount({
+    id: "USR-1016", firstName: "Meron", lastName: "Alemu",
+    email: "support@accisure.com", phone: "+251911201415",
+    role: "Customer Service", createdAt: "2026-10-13",
   }),
 ];
 

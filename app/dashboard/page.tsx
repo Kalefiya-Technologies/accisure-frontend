@@ -13,8 +13,6 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   DateRangeValue,
-  computePresetDateRange,
-  formatIsoDateInTimeZone,
   getBusinessTimeZone,
 } from "@/app/lib/date-utils";
 import { deriveStaffDashboard } from "@/app/lib/dashboard-ops-core";
@@ -28,6 +26,7 @@ import {
   useScopedOpsState,
   useStaffInsurerScope,
 } from "@/app/lib/use-staff-insurer";
+import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { ActivityPanel } from "./_components/ActivityPanel";
 import { ClaimReferenceList } from "./_components/ClaimReferenceList";
 import { KpiStrip } from "./_components/KpiStrip";
@@ -53,11 +52,14 @@ export default function DashboardPage() {
     [rawWorkflow, rawState, insurerScope]
   );
   const businessTimezone = getBusinessTimeZone();
-  const today = formatIsoDateInTimeZone(new Date(), businessTimezone);
+  const today = useTodayDateOnly();
 
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    computePresetDateRange("all", getBusinessTimeZone())
-  );
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() => ({
+    preset: "all",
+    from: "",
+    to: "",
+    timezone: getBusinessTimeZone(),
+  }));
 
   const handleDateRangeApply = useCallback((next: DateRangeValue) => {
     setDateRange({
@@ -97,33 +99,40 @@ export default function DashboardPage() {
     [hasPermission]
   );
 
+  const welcomeTitle = currentUser?.firstName
+    ? `Welcome back, ${currentUser.firstName}`
+    : "Dashboard";
+
   return (
     <RoleGuard requiredPermission="dashboard:view">
-      <AppShell breadcrumbs={[{ label: "Main Dashboard" }]}>
-        <div className="space-y-6">
+      <AppShell wideContent breadcrumbs={[{ label: "Main Dashboard" }]}>
+        <div className="space-y-5">
           <PageHeader
-            title="Welcome back"
-            description={
-              currentUser?.roles.join(" · ") ?? "Company workspace"
-            }
+            className="gap-3 border-border sm:items-start"
+            title={welcomeTitle}
             badge={
               currentUser ? (
                 <StatusBadge status={currentUser.status} showDot />
               ) : null
             }
+            actions={
+              <div className="flex w-full max-w-full flex-col items-stretch gap-1.5 sm:max-w-sm sm:items-end lg:max-w-md">
+                <DateRangeFilter
+                  value={dateRange}
+                  onApply={handleDateRangeApply}
+                  align="end"
+                />
+                <p className="text-left text-xs leading-relaxed text-navy/60 sm:text-right">
+                  Timezone{" "}
+                  <span className="font-medium text-navy/75">
+                    {businessTimezone}
+                  </span>
+                  . Date range filters activity only. Snapshot KPIs use today (
+                  <span className="font-mono">{today}</span>).
+                </p>
+              </div>
+            }
           />
-
-          <section className="rounded-lg border border-border bg-card p-4">
-            <DateRangeFilter
-              value={dateRange}
-              onApply={handleDateRangeApply}
-            />
-            <p className="mt-2 text-xs text-navy/60">
-              Company operational timezone is {businessTimezone}. Date range
-              filters activity only. Snapshot KPIs use today (
-              <span className="font-mono">{today}</span>).
-            </p>
-          </section>
 
           {!isHydrated ? (
             <PageLoader label="Loading operational dashboard..." />

@@ -7,6 +7,7 @@ import {
   canRecordPaymentAgainstStatus,
   filterPremiumListRows,
   listPolicyPremiums,
+  summarizePremiumListRows,
 } from "./premium-list-core";
 
 function withPartialPayment(): InsuranceOpsState {
@@ -92,5 +93,63 @@ describe("premium list helpers", () => {
     expect(canCloseOpenPremium("Due", 100, 480)).toBe(true);
     expect(canCloseOpenPremium("Due", 480, 480)).toBe(false);
     expect(canCloseOpenPremium("Paid", 480, 480)).toBe(false);
+  });
+
+  test("summarizes invoice counts and balances for KPI cards", () => {
+    const summary = summarizePremiumListRows([
+      {
+        premium: {
+          id: "premium-a",
+          policyId: "policy-a",
+          customerId: "customer-a",
+          dueDate: "2026-11-01",
+          amount: 500,
+          currency: "ETB",
+          periodLabel: "Annual",
+          status: "Overdue",
+          invoiceNumber: "INV-A",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        displayStatus: "Overdue",
+        amountPaid: 100,
+        balanceRemaining: 400,
+        customer: undefined,
+        customerName: "Ada",
+        policy: undefined,
+        policyNumber: "POL-A",
+        transactions: [],
+      },
+      {
+        premium: {
+          id: "premium-b",
+          policyId: "policy-b",
+          customerId: "customer-b",
+          dueDate: "2026-12-20",
+          amount: 200,
+          currency: "ETB",
+          periodLabel: "Annual",
+          status: "Due",
+          invoiceNumber: "INV-B",
+          createdAt: "2026-02-01T00:00:00.000Z",
+          updatedAt: "2026-02-01T00:00:00.000Z",
+        },
+        displayStatus: "Due",
+        amountPaid: 80,
+        balanceRemaining: 120,
+        customer: undefined,
+        customerName: "Bea",
+        policy: undefined,
+        policyNumber: "POL-B",
+        transactions: [],
+      },
+    ]);
+    expect(summary).toEqual({
+      totalInvoices: 2,
+      totalCollected: 180,
+      outstandingBalance: 520,
+      overdueInvoices: 1,
+      currency: "ETB",
+    });
   });
 });

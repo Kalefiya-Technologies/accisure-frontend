@@ -1,7 +1,14 @@
 export type WorkspaceStatus = "Active" | "Suspended";
-export type SubscriptionBillingStatus = "Current" | "Past Due" | "Trial";
-export type SubscriptionDisplayStatus = "Active" | "Trial" | "Past Due" | "Suspended";
+export type SubscriptionBillingStatus = "Current" | "Past Due" | "Trial" | "Pending";
+export type SubscriptionDisplayStatus =
+  | "Active"
+  | "Trial"
+  | "Past Due"
+  | "Suspended"
+  | "Pending";
 export type SubscriptionPlan = "Starter" | "Professional" | "Enterprise";
+
+const WORKSPACE_CHANGE_EVENT = "accisure-platform-workspaces";
 
 export interface BillingHistoryEntry {
   id: string;
@@ -105,7 +112,9 @@ function normalizeWorkspace(
         ? "Past Due"
         : workspace.subscriptionStatus === "Trial"
           ? "Trial"
-          : "Current",
+          : workspace.subscriptionStatus === "Pending"
+            ? "Pending"
+            : "Current",
     administratorStatus: adminOptions.includes(
       workspace.administratorStatus as CompanyAdministratorStatus
     )
@@ -177,6 +186,113 @@ function writePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {
     PLATFORM_WORKSPACE_STORAGE_KEY,
     JSON.stringify(workspaces)
   );
+  window.dispatchEvent(new Event(WORKSPACE_CHANGE_EVENT));
+}
+
+export function subscribePlatformWorkspaces(listener: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PLATFORM_WORKSPACE_STORAGE_KEY) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(WORKSPACE_CHANGE_EVENT, listener);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(WORKSPACE_CHANGE_EVENT, listener);
+  };
+}
+
+export interface ApprovedCompanyWorkspaceInput {
+  id: string;
+  name: string;
+  applicationId: string;
+  administratorName: string;
+  nowIso?: string;
+  licenseVerification?: ComplianceCheckStatus;
+}
+
+/** Idempotent: creates or refreshes a company workspace when an application is approved. */
+export function upsertApprovedCompanyWorkspace(
+  input: ApprovedCompanyWorkspaceInput
+): PlatformCompanyWorkspace {
+  const now = input.nowIso ?? new Date().toISOString();
+  const existing = readPlatformWorkspaces();
+  const found = existing.find((workspace) => workspace.id === input.id);
+  if (found) {
+    const next = existing.map((workspace) =>
+      workspace.id === input.id
+        ? {
+            ...workspace,
+            name: input.name,
+            applicationId: input.applicationId,
+            administratorName:
+              input.administratorName.trim() || workspace.administratorName,
+            compliance: {
+              ...workspace.compliance,
+              licenseVerification:
+                input.licenseVerification ?? workspace.compliance.licenseVerification,
+            },
+            updatedAt: now,
+          }
+        : workspace
+    );
+    writePlatformWorkspaces(next);
+    return next.find((workspace) => workspace.id === input.id)!;
+  }
+
+  const workspace: PlatformCompanyWorkspace = {
+    id: input.id,
+    name: input.name,
+    status: "Active",
+    health: "Invitation Pending",
+    subscriptionStatus: "Pending",
+    administratorStatus: "Invitation Pending",
+    administratorName: input.administratorName.trim() || "Company Administrator",
+    branches: ["Head office"],
+    branchCount: 1,
+    employeeCount: 0,
+    plan: "Professional",
+    renewalDate: `${Number(now.slice(0, 4)) + 1}-03-01`,
+    billingHistory: [
+      {
+        id: `${input.id}-opened`,
+        at: now,
+        summary: "Demo subscription created with Pending status",
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+    applicationId: input.applicationId,
+    compliance: {
+      licenseVerification: input.licenseVerification ?? "In Review",
+      documentReview: "In Review",
+      regulatoryStatus: "Not Started",
+    },
+  };
+  writePlatformWorkspaces([workspace, ...existing]);
+  return workspace;
+}
+
+export function syncWorkspacesFromApprovedApplications(
+  applications: Array<{
+    id: string;
+    status: string;
+    companyName: string;
+    contactPersonName: string;
+    approvedInsurerId?: string;
+  }>
+): PlatformCompanyWorkspace[] {
+  for (const app of applications) {
+    if (app.status !== "Approved" || !app.approvedInsurerId) continue;
+    upsertApprovedCompanyWorkspace({
+      id: app.approvedInsurerId,
+      name: app.companyName,
+      applicationId: app.id,
+      administratorName: app.contactPersonName,
+      licenseVerification: "Verified",
+    });
+  }
+  return readPlatformWorkspaces();
 }
 
 export function getPlatformWorkspace(
@@ -256,6 +372,7 @@ export function displaySubscriptionStatus(
   workspace: PlatformCompanyWorkspace
 ): SubscriptionDisplayStatus {
   if (workspace.status === "Suspended") return "Suspended";
+  if (workspace.subscriptionStatus === "Pending") return "Pending";
   if (workspace.subscriptionStatus === "Past Due") return "Past Due";
   if (workspace.subscriptionStatus === "Trial") return "Trial";
   return "Active";

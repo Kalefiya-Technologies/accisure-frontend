@@ -18,6 +18,8 @@ import { focusRing, panel } from "./styles";
 export interface DateRangeFilterProps {
   value: DateRangeValue;
   onApply: (next: DateRangeValue) => void;
+  /** Anchor the desktop popover to the start or end of the trigger. */
+  align?: "start" | "end";
 }
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -41,7 +43,11 @@ function buildMonthGrid(year: number, monthIndex: number) {
  * Interactive Dashboard Date Range Picker with predefined presets, custom range inputs,
  * calendar day selection, validation, and timezone indicator.
  */
-export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
+export function DateRangeFilter({
+  value,
+  onApply,
+  align = "start",
+}: DateRangeFilterProps) {
   const popoverId = useId();
   const [open, setOpen] = useState(false);
   const [draftPreset, setDraftPreset] = useState<DatePresetKey>(value.preset);
@@ -188,7 +194,12 @@ export function DateRangeFilter({ value, onApply }: DateRangeFilterProps) {
       </div>
 
       {open && (
-        <div id={popoverId} className={`relative z-40 mt-2 w-full p-4 shadow-sm md:absolute md:left-0 md:w-[min(80vw,660px)] ${panel}`}>
+        <div
+          id={popoverId}
+          className={`relative z-40 mt-2 w-full p-4 shadow-sm md:absolute md:w-[min(80vw,660px)] ${
+            align === "end" ? "md:right-0 md:left-auto" : "md:left-0"
+          } ${panel}`}
+        >
           <div className="grid gap-4 md:grid-cols-12">
             {/* Left Sidebar: Predefined Ranges */}
             <div className="space-y-1 border-b border-border pb-3 md:col-span-4 md:border-b-0 md:border-r md:pb-0 md:pr-3">

@@ -27,7 +27,9 @@ import type { Permission } from "@/app/lib/auth-types";
 import { buildLiveOperationRecords } from "@/app/lib/operational-reports-core";
 import {
   investigationStatusCounts,
+  premiumRuleCounts,
   scopeWorkflowForInsurer,
+  settlementPaymentCounts,
 } from "@/app/lib/staff-workflow-core";
 import {
   EMPTY_WORKFLOW,
@@ -215,6 +217,51 @@ export function OperationsSectionClient({ section }: { section: string }) {
         { label: "Closed Cases", value: investigationCounts.closed },
       ]
     : [];
+  const financeCounts =
+    section === "finance" ? settlementPaymentCounts(workflow) : null;
+  const financeCards = financeCounts
+    ? [
+        {
+          label: "Pending Settlements",
+          value: financeCounts.pendingSettlements,
+        },
+        {
+          label: "Payments Processing",
+          value: financeCounts.paymentsProcessing,
+        },
+        {
+          label: "Completed Payments",
+          value: financeCounts.completedPayments,
+        },
+        { label: "Failed Payments", value: financeCounts.failedPayments },
+        {
+          label: "Awaiting Approval",
+          value: financeCounts.awaitingApproval,
+        },
+        {
+          label: "Total Paid",
+          value: financeCounts.totalPaid,
+          format: "currency" as const,
+        },
+      ]
+    : [];
+  const premiumCounts =
+    section === "premium-rules" ? premiumRuleCounts(workflow) : null;
+  const premiumCards = premiumCounts
+    ? [
+        { label: "Active Rules", value: premiumCounts.activeRules },
+        { label: "Draft Rules", value: premiumCounts.draftRules },
+        {
+          label: "Pending Approval",
+          value: premiumCounts.pendingApproval,
+        },
+      ]
+    : [];
+  const summaryCards = investigationCards.length
+    ? investigationCards
+    : financeCards.length
+      ? financeCards
+      : premiumCards;
 
   const columns: DataTableColumn<OperationRecord>[] = [
     {
@@ -323,16 +370,32 @@ export function OperationsSectionClient({ section }: { section: string }) {
                 message="A flagged claim is queued for investigation assignment by an Insurance Claims Officer or Claims Manager. AI risk indicators support investigation and do not declare fraud. Final claim decisions stay with authorized officers."
               />
             ) : null}
+            {section === "finance" ? (
+              <AlertBanner
+                type="info"
+                title="Approved amounts are locked"
+                message="Payment Administrators prepare and process payouts. They cannot change an already approved settlement amount. Failed or uncertain payments must be retried safely without creating duplicates."
+              />
+            ) : null}
+            {section === "premium-rules" ? (
+              <AlertBanner
+                type="info"
+                title="Approval required before activation"
+                message="Underwriters create and submit premium rules. An authorized Insurance Manager or Officer activates them. Issued policies keep the premium calculation recorded at issue and are not silently recalculated when rules change."
+              />
+            ) : null}
 
-            {investigationCards.length ? (
+            {summaryCards.length ? (
               <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-                {investigationCards.map((card) => (
+                {summaryCards.map((card) => (
                   <div key={card.label} className={`${panel} p-4`}>
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
                       {card.label}
                     </p>
                     <p className="mt-2 font-display text-3xl text-navy">
-                      {card.value}
+                      {"format" in card && card.format === "currency"
+                        ? card.value.toLocaleString()
+                        : card.value}
                     </p>
                   </div>
                 ))}

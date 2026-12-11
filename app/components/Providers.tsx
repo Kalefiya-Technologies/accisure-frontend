@@ -10,6 +10,7 @@ import {
   usePlatformOnboarding,
 } from "@/app/context/PlatformOnboardingContext";
 import { ToastProvider } from "@/app/components/ui";
+import { syncWorkspacesFromApprovedApplications } from "@/app/lib/platform-workspace";
 
 function InsurerDirectorySync() {
   const { accounts } = useAuth();
@@ -50,6 +51,8 @@ function InsurerDirectorySync() {
     if (needsSync) {
       syncInsuranceCompanies(list);
     }
+
+    syncWorkspacesFromApprovedApplications(onboardingState.applications);
   }, [
     accounts,
     onboardingHydrated,

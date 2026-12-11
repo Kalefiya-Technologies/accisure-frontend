@@ -13,6 +13,12 @@ export type ApplicationDocumentType =
   | "Insurance Licence"
   | "Additional Document";
 
+export type DocumentVerificationStatus =
+  | "Pending Review"
+  | "Verified"
+  | "Rejected"
+  | "Requires Re-upload";
+
 export interface ApplicationDocument {
   id: string;
   applicationId: string;
@@ -25,6 +31,12 @@ export interface ApplicationDocument {
   uploadedByRole: "Applicant" | "System Administrator";
   uploadedAt: string;
   note?: string;
+  /** Demo-only data URL so reviewers can preview/download without object storage. */
+  previewDataUrl?: string;
+  verificationStatus: DocumentVerificationStatus;
+  reviewerFeedback?: string;
+  verifiedByName?: string;
+  verifiedAt?: string;
 }
 
 export type LicenceVerificationMode = "Manual Document Review";
@@ -59,6 +71,7 @@ export type ApplicationReviewAction =
   | "Additional Documents Requested"
   | "Additional Documents Uploaded"
   | "Licence Verification Recorded"
+  | "Document Verification Updated"
   | "Approved"
   | "Rejected";
 

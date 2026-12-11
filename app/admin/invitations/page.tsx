@@ -36,6 +36,10 @@ import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import type { UserRole } from "@/app/lib/auth-types";
 import type { Invitation, InvitationStatus } from "@/app/lib/platform-onboarding-types";
+import {
+  buildDemoInvitationLink,
+  invitationDisplayStatus,
+} from "@/app/lib/platform-onboarding-core";
 
 const INVITE_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer" },
@@ -56,7 +60,7 @@ const STATUS_OPTIONS = [
   { value: "All", label: "All Invitation Statuses" },
   { value: "Pending", label: "Pending" },
   { value: "Resent", label: "Resent" },
-  { value: "Accepted", label: "Accepted" },
+  { value: "Accepted", label: "Activated" },
   { value: "Expired", label: "Expired" },
   { value: "Revoked", label: "Revoked" },
 ];
@@ -100,6 +104,7 @@ function AdminInvitationsContent() {
   const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [demoInviteLink, setDemoInviteLink] = useState<string | null>(null);
 
   const insurerChoices = useMemo(() => {
     const approvedFromApps = state.applications
@@ -189,10 +194,12 @@ function AdminInvitationsContent() {
       requiredPermission: "user:manage",
       targetPermission: "user:manage",
     });
+    const link = buildDemoInvitationLink(res.data.rawToken);
+    setDemoInviteLink(link);
     showToast({
       type: "success",
-      title: "Invitation created & logged",
-      message: `${res.data.invitation.id} issued for ${res.data.invitation.email}.`,
+      title: "Simulated invitation created",
+      message: `No email was sent. Copy the demo link for ${res.data.invitation.email}.`,
     });
     setRecipientName("");
     setEmail("");
@@ -216,10 +223,12 @@ function AdminInvitationsContent() {
       requiredPermission: "user:manage",
       targetPermission: "user:manage",
     });
+    const link = buildDemoInvitationLink(res.data.rawToken);
+    setDemoInviteLink(link);
     showToast({
       type: "info",
-      title: "Invitation resent",
-      message: `Resend #${res.data.invitation.resendCount} recorded; fresh token generated.`,
+      title: "Invitation resent (demo)",
+      message: `Resend #${res.data.invitation.resendCount}. No email was sent — copy the new demo link.`,
     });
   }
 
@@ -297,7 +306,7 @@ function AdminInvitationsContent() {
           </p>
           {i.acceptedAt && (
             <p className="font-mono text-[11px] text-success">
-              Accepted: {i.acceptedAt.replace("T", " ").slice(0, 16)}Z
+              Activated: {i.acceptedAt.replace("T", " ").slice(0, 16)}Z
             </p>
           )}
           {i.expiredAt && (
@@ -311,7 +320,9 @@ function AdminInvitationsContent() {
     {
       key: "status",
       header: "Status",
-      render: (i) => <StatusBadge status={i.status} showDot />,
+      render: (i) => (
+        <StatusBadge status={invitationDisplayStatus(i.status)} showDot />
+      ),
     },
     {
       key: "actions",
@@ -365,7 +376,7 @@ function AdminInvitationsContent() {
         <div className="space-y-5">
           <PageHeader
             title="Onboarding Invitations & Lifecycle Audit"
-            description="Every invitation creation, resending (with token rotation), acceptance, and expiry event is hashed and permanently recorded."
+            description="Simulated invitations for demo onboarding. Creation, resend, activation, and expiry are recorded locally — no real email is sent."
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -390,6 +401,39 @@ function AdminInvitationsContent() {
               </div>
             }
           />
+
+          {demoInviteLink ? (
+            <section className={`${panel} space-y-3 p-4`}>
+              <AlertBanner
+                type="info"
+                title="Demo invitation link"
+                message="Copy this link for simulated activation. No email was delivered."
+              />
+              <p className="break-all font-mono text-xs text-midnight">{demoInviteLink}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(demoInviteLink);
+                    showToast({
+                      type: "success",
+                      title: "Copied",
+                      message: "Demo invitation link copied.",
+                    });
+                  } catch {
+                    showToast({
+                      type: "error",
+                      title: "Copy failed",
+                      message: "Copy the link manually.",
+                    });
+                  }
+                }}
+              >
+                Copy Invitation Link
+              </Button>
+            </section>
+          ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className={`${panel} p-4`}>

@@ -26,8 +26,10 @@ import {
   filterPremiumListRows,
   formatMoney,
   premiumDetailHref,
+  premiumPaymentsHref,
   policyPremiumsHref,
   sortPremiumListRows,
+  summarizePremiumListRows,
   type PremiumListRow,
   type PremiumListSortDirection,
 } from "./premium-list-core";
@@ -42,6 +44,7 @@ const STATUS_OPTIONS = [
 ];
 
 const PAGE_SIZE = 8;
+const panel = "rounded-lg border border-border bg-card";
 
 function premiumStatusBadge(status: PremiumListRow["displayStatus"]) {
   return (
@@ -73,6 +76,10 @@ function PremiumsPageContent() {
       }),
     [rows, query, status]
   );
+  const summary = useMemo(
+    () => summarizePremiumListRows(filteredRows),
+    [filteredRows]
+  );
 
   function resetPage() {
     setPage(1);
@@ -81,30 +88,13 @@ function PremiumsPageContent() {
   const columns: DataTableColumn<PremiumListRow>[] = [
     {
       key: "invoiceNumber",
-      header: "Invoice",
+      header: "Invoice Number",
       sortable: true,
       sortValue: ({ premium }) => premium.invoiceNumber,
       render: ({ premium }) => (
         <span className="font-mono text-xs font-semibold text-primary">
           {premium.invoiceNumber}
         </span>
-      ),
-    },
-    {
-      key: "policyNumber",
-      header: "Policy",
-      sortable: true,
-      sortValue: ({ policyNumber }) => policyNumber,
-      render: ({ policyNumber, premium }) => (
-        <div onClick={(event) => event.stopPropagation()}>
-          <Link
-            href={policyPremiumsHref(premium.policyId)}
-            className="font-semibold text-midnight hover:text-primary"
-          >
-            {policyNumber}
-          </Link>
-          <p className="font-mono text-xs text-navy/65">{premium.policyId}</p>
-        </div>
       ),
     },
     {
@@ -120,15 +110,39 @@ function PremiumsPageContent() {
           >
             {customerName}
           </Link>
-          <p className="font-mono text-xs text-navy/65">
-            {premium.customerId}
-          </p>
         </div>
       ),
     },
     {
+      key: "policyNumber",
+      header: "Policy Number",
+      sortable: true,
+      sortValue: ({ policyNumber }) => policyNumber,
+      render: ({ policyNumber, premium }) => (
+        <div onClick={(event) => event.stopPropagation()}>
+          <Link
+            href={policyPremiumsHref(premium.policyId)}
+            className="font-semibold text-midnight hover:text-primary"
+          >
+            {policyNumber}
+          </Link>
+        </div>
+      ),
+    },
+    {
+      key: "issueDate",
+      header: "Issue Date",
+      sortable: true,
+      sortValue: ({ premium }) => premium.createdAt,
+      render: ({ premium }) => (
+        <span className="font-mono text-xs text-navy/75">
+          {formatDisplayDate(premium.createdAt.slice(0, 10))}
+        </span>
+      ),
+    },
+    {
       key: "dueDate",
-      header: "Due date",
+      header: "Due Date",
       sortable: true,
       sortValue: ({ premium }) => premium.dueDate,
       render: ({ premium }) => (
@@ -139,7 +153,7 @@ function PremiumsPageContent() {
     },
     {
       key: "amount",
-      header: "Amount",
+      header: "Total Amount",
       align: "right",
       sortable: true,
       sortValue: ({ premium }) => premium.amount,
@@ -151,7 +165,7 @@ function PremiumsPageContent() {
     },
     {
       key: "amountPaid",
-      header: "Paid",
+      header: "Amount Paid",
       align: "right",
       sortable: true,
       sortValue: ({ amountPaid }) => amountPaid,
@@ -163,7 +177,7 @@ function PremiumsPageContent() {
     },
     {
       key: "balance",
-      header: "Balance",
+      header: "Outstanding Balance",
       align: "right",
       sortable: true,
       sortValue: ({ balanceRemaining }) => balanceRemaining,
@@ -174,17 +188,8 @@ function PremiumsPageContent() {
       ),
     },
     {
-      key: "period",
-      header: "Period",
-      sortable: true,
-      sortValue: ({ premium }) => premium.periodLabel,
-      render: ({ premium }) => (
-        <span className="text-sm text-navy/80">{premium.periodLabel}</span>
-      ),
-    },
-    {
       key: "status",
-      header: "Status",
+      header: "Payment Status",
       sortable: true,
       sortValue: ({ displayStatus }) => displayStatus,
       render: ({ displayStatus }) => premiumStatusBadge(displayStatus),
@@ -195,14 +200,23 @@ function PremiumsPageContent() {
       align: "right",
       render: ({ premium }) => (
         <div
-          className="flex items-center justify-end gap-1"
+          className="flex flex-wrap items-center justify-end gap-1"
           onClick={(event) => event.stopPropagation()}
         >
           <ActionButton
             intent="view"
             size="xs"
             onClick={() => router.push(premiumDetailHref(premium.id))}
-          />
+          >
+            View Invoice
+          </ActionButton>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => router.push(premiumPaymentsHref(premium.id))}
+          >
+            View Payments
+          </Button>
         </div>
       ),
     },
@@ -219,13 +233,32 @@ function PremiumsPageContent() {
     page * PAGE_SIZE
   );
 
+  const summaryCards = [
+    {
+      label: "Total Invoices",
+      value: String(summary.totalInvoices),
+    },
+    {
+      label: "Total Collected",
+      value: formatMoney(summary.totalCollected, summary.currency),
+    },
+    {
+      label: "Outstanding Balance",
+      value: formatMoney(summary.outstandingBalance, summary.currency),
+    },
+    {
+      label: "Overdue Invoices",
+      value: String(summary.overdueInvoices),
+    },
+  ];
+
   return (
     <RoleGuard requiredPermission="premium:view">
       <AppShell breadcrumbs={[{ label: "Premiums" }]}>
         <div className="space-y-5">
           <PageHeader
             title="Premiums"
-            description="Browse premium invoices and payment balances. Record payments from an invoice detail page."
+            description="Browse premium invoices and payment balances. Record and verify payments from an invoice detail page. Payment Administrators manage collections; underwriters manage premium rules separately."
             badge={
               <StatusBadge
                 status={`${filteredRows.length} records`}
@@ -234,6 +267,22 @@ function PremiumsPageContent() {
               />
             }
           />
+
+          <section
+            aria-label="Premium summary"
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {summaryCards.map((card) => (
+              <div key={card.label} className={`${panel} p-4`}>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-navy/55">
+                  {card.label}
+                </p>
+                <p className="mt-2 font-display text-3xl text-navy">
+                  {card.value}
+                </p>
+              </div>
+            ))}
+          </section>
 
           <section
             aria-label="Premium filters"

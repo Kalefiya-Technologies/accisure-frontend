@@ -270,10 +270,14 @@ export function buildLiveOperationRecords(
   if (section === "finance") {
     return workflow.settlements.map((settlement) => ({
       id: settlement.id,
-      primary: `${settlement.kind} · ${settlement.claimId}`,
-      secondary: settlement.breakdown,
-      ownerOrActor: settlement.preparedBy,
-      date: settlement.createdAt.slice(0, 10),
+      primary: `${settlement.claimId} · ${settlement.payee || "Recipient TBD"}`,
+      secondary: `${settlement.kind}${
+        settlement.paymentReference
+          ? ` · Ref ${settlement.paymentReference}`
+          : ""
+      }`,
+      ownerOrActor: settlement.paymentMethod || "Method not prepared",
+      date: (settlement.paymentProcessedAt || settlement.updatedAt).slice(0, 10),
       metric: settlement.amount,
       status: settlement.status,
       href: `/operations/settlements/${settlement.id}`,
@@ -307,11 +311,18 @@ export function buildLiveOperationRecords(
     return workflow.premiumRules.map((rule) => ({
       id: rule.id,
       primary: rule.name,
-      secondary: `${rule.productType} · v${rule.version}`,
-      ownerOrActor: rule.createdBy,
+      secondary: `${rule.coverageType || rule.productType}${
+        rule.vehicleCategory ? ` · ${rule.vehicleCategory}` : ""
+      }${rule.vehicleUsage ? ` · ${rule.vehicleUsage}` : ""}`,
+      ownerOrActor: `${rule.baseRate}${
+        rule.rateType === "Percentage" ? "%" : ""
+      } / ${rule.deductible || "—"}${
+        rule.deductible && rule.deductibleType === "Percentage" ? "%" : ""
+      }`,
       date: rule.effectiveDate,
-      metric: `${rule.baseRate} / ${rule.deductible}`,
+      metric: rule.version ? `v${rule.version}` : "—",
       status: rule.status,
+      href: `/operations/premium-rules/${rule.id}`,
     }));
   }
   if (section === "audit") {

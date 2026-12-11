@@ -180,11 +180,21 @@ describe("insurer workspace separation", () => {
     }).state;
     workflow = createPremiumRule(workflow, "USR-NYALA", {
       name: "Nyala Comprehensive",
-      productType: "Comprehensive",
-      version: "1.0",
+      productType: "Motor",
+      coverageType: "Comprehensive",
+      vehicleCategory: "Private",
+      vehicleUsage: "Personal",
       effectiveDate: "2026-01-01",
-      baseRate: "3%",
+      effectiveEndDate: "",
+      baseRate: "3",
+      rateType: "Percentage",
       deductible: "500",
+      deductibleType: "Fixed amount",
+      riskLoading: "",
+      discountConditions: "",
+      minimumPremium: "",
+      maximumPremium: "",
+      description: "Nyala demo rule",
       insurerId: "insurer-nyala",
     }).state;
     workflow = createRepairRequest(workflow, "USR-NYALA", {

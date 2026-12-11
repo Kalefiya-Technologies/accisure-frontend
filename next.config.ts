@@ -18,8 +18,10 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Client-heavy localStorage demo routes use useParams/useSearchParams extensively.
+  // Keep Cache Components / partial prefetch off until those pages are Suspense-wrapped.
+  cacheComponents: false,
+  partialPrefetching: false,
   turbopack: {
     rules: {
       "*.css": {

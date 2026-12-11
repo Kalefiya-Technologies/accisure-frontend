@@ -61,6 +61,8 @@ export {
   type UploadedFileItem,
 } from "./FileUpload";
 
+export { DemoModeBanner } from "./DemoModeBanner";
+
 export {
   ConfirmDialog,
   type ConfirmDialogProps,

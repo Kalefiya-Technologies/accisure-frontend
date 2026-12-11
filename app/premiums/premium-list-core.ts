@@ -142,8 +142,44 @@ export function premiumDetailHref(premiumId: string): string {
   return `/premiums/${premiumId}`;
 }
 
+export function premiumPaymentsHref(premiumId: string): string {
+  return `/premiums/${premiumId}#payment-transactions`;
+}
+
 export function policyPremiumsHref(policyId: string): string {
   return `/policies/${policyId}`;
+}
+
+export interface PremiumListSummary {
+  totalInvoices: number;
+  totalCollected: number;
+  outstandingBalance: number;
+  overdueInvoices: number;
+  currency: string;
+}
+
+export function summarizePremiumListRows(
+  rows: PremiumListRow[]
+): PremiumListSummary {
+  const currency =
+    rows.find((row) => row.premium.currency)?.premium.currency ?? "ETB";
+  return rows.reduce<PremiumListSummary>(
+    (summary, row) => ({
+      totalInvoices: summary.totalInvoices + 1,
+      totalCollected: summary.totalCollected + row.amountPaid,
+      outstandingBalance: summary.outstandingBalance + row.balanceRemaining,
+      overdueInvoices:
+        summary.overdueInvoices + (row.displayStatus === "Overdue" ? 1 : 0),
+      currency: summary.currency || row.premium.currency || "ETB",
+    }),
+    {
+      totalInvoices: 0,
+      totalCollected: 0,
+      outstandingBalance: 0,
+      overdueInvoices: 0,
+      currency,
+    }
+  );
 }
 
 export function canRecordPaymentAgainstStatus(

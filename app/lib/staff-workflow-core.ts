@@ -20,7 +20,9 @@ export type SettlementStatus =
   | "Submitted"
   | "Approved"
   | "Returned"
+  | "Processing"
   | "Paid"
+  | "Failed"
   | "Reversed";
 export type RecoveryStatus =
   | "Open"
@@ -111,6 +113,12 @@ export interface Settlement {
   approvedBy?: string;
   payee: string;
   status: SettlementStatus;
+  /** Configured payout rail; amount is immutable after settlement approval. */
+  paymentMethod: string;
+  paymentReference: string;
+  paymentProcessedAt: string;
+  paymentAuthorizedBy: string;
+  lastPaymentAttemptAt: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -129,17 +137,42 @@ export interface RecoveryCase {
   createdBy: string;
 }
 
+export type PremiumRuleStatus =
+  | "Draft"
+  | "Pending Approval"
+  | "Active"
+  | "Expired"
+  | "Superseded";
+
+export type PremiumAmountType = "Percentage" | "Fixed amount";
+
 export interface PremiumRule {
   id: string;
   insurerId?: string;
   name: string;
+  /** Motor product family, e.g. Motor Private. */
   productType: string;
+  /** Coverage such as Comprehensive or Third Party. */
+  coverageType: string;
+  vehicleCategory: string;
+  vehicleUsage: string;
   version: string;
   effectiveDate: string;
+  effectiveEndDate: string;
   baseRate: string;
+  rateType: PremiumAmountType;
   deductible: string;
-  status: "Draft" | "Active" | "Superseded";
+  deductibleType: PremiumAmountType;
+  riskLoading: string;
+  discountConditions: string;
+  minimumPremium: string;
+  maximumPremium: string;
+  description: string;
+  status: PremiumRuleStatus;
+  approvedBy: string;
+  approvedAt: string;
   createdAt: string;
+  updatedAt: string;
   createdBy: string;
 }
 
@@ -342,6 +375,7 @@ export function createSettlement(
   actorId: string,
   input: Pick<Settlement, "claimId" | "kind" | "amount" | "breakdown" | "payee"> & {
     insurerId?: string;
+    paymentMethod?: string;
   }
 ): WorkflowResult {
   const missing =
@@ -349,10 +383,20 @@ export function createSettlement(
   if (missing) return { ok: false, error: missing, state };
   const timestamp = nowIso();
   const settlement: Settlement = {
-    ...input,
+    claimId: input.claimId.trim(),
+    kind: input.kind,
+    amount: input.amount.trim(),
+    breakdown: (input.breakdown ?? "").trim(),
+    payee: (input.payee ?? "").trim(),
+    ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     id: createId("settlement"),
     preparedBy: actorId,
     status: "Draft",
+    paymentMethod: (input.paymentMethod ?? "").trim(),
+    paymentReference: "",
+    paymentProcessedAt: "",
+    paymentAuthorizedBy: "",
+    lastPaymentAttemptAt: "",
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -360,6 +404,21 @@ export function createSettlement(
     ok: true,
     id: settlement.id,
     state: { ...state, settlements: [...state.settlements, settlement] },
+  };
+}
+
+function patchSettlement(
+  state: StaffWorkflowState,
+  settlementId: string,
+  patch: Partial<Settlement>
+): StaffWorkflowState {
+  return {
+    ...state,
+    settlements: state.settlements.map((entry) =>
+      entry.id === settlementId
+        ? { ...entry, ...patch, updatedAt: nowIso() }
+        : entry
+    ),
   };
 }
 
@@ -381,19 +440,197 @@ export function setSettlementStatus(
   return {
     ok: true,
     id: settlementId,
-    state: {
-      ...state,
-      settlements: state.settlements.map((entry) =>
-        entry.id === settlementId
-          ? {
-              ...entry,
-              status,
-              approvedBy: status === "Approved" ? actorId : entry.approvedBy,
-              updatedAt: nowIso(),
-            }
-          : entry
-      ),
-    },
+    state: patchSettlement(state, settlementId, {
+      status,
+      approvedBy: status === "Approved" ? actorId : existing.approvedBy,
+    }),
+  };
+}
+
+/** Payment Admin confirms payout details; approved settlement amount stays locked. */
+export function prepareSettlementPayment(
+  state: StaffWorkflowState,
+  settlementId: string,
+  input: { paymentMethod: string }
+): WorkflowResult {
+  const existing = state.settlements.find((entry) => entry.id === settlementId);
+  if (!existing) return { ok: false, error: "Settlement not found.", state };
+  if (existing.status !== "Approved" && existing.status !== "Failed") {
+    return {
+      ok: false,
+      error: "Only approved (or failed) settlements can be prepared for payment.",
+      state,
+    };
+  }
+  const missing = requireText(input.paymentMethod, "Payment method");
+  if (missing) return { ok: false, error: missing, state };
+  return {
+    ok: true,
+    id: settlementId,
+    state: patchSettlement(state, settlementId, {
+      paymentMethod: input.paymentMethod.trim(),
+      status: "Approved",
+    }),
+  };
+}
+
+export function authorizeSettlementPayment(
+  state: StaffWorkflowState,
+  settlementId: string,
+  actorId: string
+): WorkflowResult {
+  const existing = state.settlements.find((entry) => entry.id === settlementId);
+  if (!existing) return { ok: false, error: "Settlement not found.", state };
+  if (existing.status !== "Approved") {
+    return {
+      ok: false,
+      error: "Authorize payment only after the settlement is approved.",
+      state,
+    };
+  }
+  if (!existing.paymentMethod.trim()) {
+    return {
+      ok: false,
+      error: "Payment Administrator must prepare the payment method first.",
+      state,
+    };
+  }
+  if (existing.preparedBy === actorId) {
+    return {
+      ok: false,
+      error: "A different authorized approver must authorize this payment.",
+      state,
+    };
+  }
+  return {
+    ok: true,
+    id: settlementId,
+    state: patchSettlement(state, settlementId, {
+      paymentAuthorizedBy: actorId,
+    }),
+  };
+}
+
+export function processSettlementPayment(
+  state: StaffWorkflowState,
+  settlementId: string,
+  actorId: string,
+  result: "Paid" | "Failed" = "Paid"
+): WorkflowResult {
+  const existing = state.settlements.find((entry) => entry.id === settlementId);
+  if (!existing) return { ok: false, error: "Settlement not found.", state };
+  if (existing.status === "Paid") {
+    return {
+      ok: false,
+      error: "This settlement is already paid. Duplicate payment blocked.",
+      state,
+    };
+  }
+  if (
+    existing.status !== "Approved" &&
+    existing.status !== "Failed" &&
+    existing.status !== "Processing"
+  ) {
+    return {
+      ok: false,
+      error:
+        "Process payment only for authorized approved, processing, or failed settlements.",
+      state,
+    };
+  }
+  if (!existing.paymentMethod.trim()) {
+    return {
+      ok: false,
+      error: "Prepare the payment method before processing.",
+      state,
+    };
+  }
+  if (!existing.paymentAuthorizedBy) {
+    return {
+      ok: false,
+      error: "An authorized approver must authorize payment before processing.",
+      state,
+    };
+  }
+  const timestamp = nowIso();
+  const reference =
+    existing.paymentReference ||
+    `PAY-${settlementId.replace(/^settlement-?/i, "").slice(0, 8)}-${Date.now()
+      .toString(36)
+      .toUpperCase()}`;
+  return {
+    ok: true,
+    id: settlementId,
+    state: patchSettlement(state, settlementId, {
+      status: result,
+      paymentReference: reference,
+      lastPaymentAttemptAt: timestamp,
+      paymentProcessedAt: result === "Paid" ? timestamp : existing.paymentProcessedAt,
+      preparedBy: existing.preparedBy || actorId,
+    }),
+  };
+}
+
+export function retryFailedSettlementPayment(
+  state: StaffWorkflowState,
+  settlementId: string,
+  actorId: string
+): WorkflowResult {
+  const existing = state.settlements.find((entry) => entry.id === settlementId);
+  if (!existing) return { ok: false, error: "Settlement not found.", state };
+  if (existing.status !== "Failed") {
+    return {
+      ok: false,
+      error:
+        existing.status === "Paid" || existing.status === "Processing"
+          ? "Duplicate payment blocked for paid or in-flight settlements."
+          : "Only failed payments can be safely retried.",
+      state,
+    };
+  }
+  const timestamp = nowIso();
+  return {
+    ok: true,
+    id: settlementId,
+    state: patchSettlement(state, settlementId, {
+      status: "Processing",
+      lastPaymentAttemptAt: timestamp,
+      paymentReference: `RETRY-${existing.id.slice(-6)}-${Date.now()
+        .toString(36)
+        .toUpperCase()}`,
+      preparedBy: existing.preparedBy || actorId,
+    }),
+  };
+}
+
+export function settlementPaymentCounts(state: StaffWorkflowState) {
+  let pendingSettlements = 0;
+  let paymentsProcessing = 0;
+  let completedPayments = 0;
+  let failedPayments = 0;
+  let awaitingApproval = 0;
+  let totalPaid = 0;
+
+  for (const entry of state.settlements) {
+    if (entry.status === "Draft") pendingSettlements += 1;
+    if (entry.status === "Submitted") awaitingApproval += 1;
+    if (entry.status === "Approved") pendingSettlements += 1;
+    if (entry.status === "Processing") paymentsProcessing += 1;
+    if (entry.status === "Paid") {
+      completedPayments += 1;
+      const amount = Number(String(entry.amount).replace(/,/g, "").match(/-?\d+(\.\d+)?/)?.[0]);
+      if (Number.isFinite(amount)) totalPaid += amount;
+    }
+    if (entry.status === "Failed") failedPayments += 1;
+  }
+
+  return {
+    pendingSettlements,
+    paymentsProcessing,
+    completedPayments,
+    failedPayments,
+    awaitingApproval,
+    totalPaid,
   };
 }
 
@@ -489,24 +726,91 @@ export function outstandingRecovery(record: RecoveryCase): number {
   return Math.max(0, record.amountToRecover - record.amountReceived);
 }
 
+function nextPremiumRuleVersion(
+  state: StaffWorkflowState,
+  name: string,
+  coverageType: string,
+  insurerId?: string
+) {
+  const related = state.premiumRules.filter(
+    (rule) =>
+      rule.name.trim().toLowerCase() === name.trim().toLowerCase() &&
+      rule.coverageType.trim().toLowerCase() === coverageType.trim().toLowerCase() &&
+      (!insurerId || rule.insurerId === insurerId)
+  );
+  return String(related.length + 1);
+}
+
 export function createPremiumRule(
   state: StaffWorkflowState,
   actorId: string,
   input: Pick<
     PremiumRule,
-    "name" | "productType" | "version" | "effectiveDate" | "baseRate" | "deductible"
-  > & { insurerId?: string }
+    | "name"
+    | "productType"
+    | "coverageType"
+    | "vehicleCategory"
+    | "vehicleUsage"
+    | "effectiveDate"
+    | "effectiveEndDate"
+    | "baseRate"
+    | "rateType"
+    | "deductible"
+    | "deductibleType"
+    | "riskLoading"
+    | "discountConditions"
+    | "minimumPremium"
+    | "maximumPremium"
+    | "description"
+  > & { insurerId?: string; version?: string }
 ): WorkflowResult {
   const missing =
     requireText(input.name, "Rule name") ||
-    requireText(input.version, "Version") ||
-    requireText(input.baseRate, "Base rate");
+    requireText(input.productType, "Product type") ||
+    requireText(input.coverageType, "Coverage type") ||
+    requireText(input.vehicleCategory, "Vehicle category") ||
+    requireText(input.baseRate, "Base rate") ||
+    requireText(input.effectiveDate, "Effective date");
   if (missing) return { ok: false, error: missing, state };
+  const baseRate = Number(String(input.baseRate).replace(/,/g, ""));
+  if (!Number.isFinite(baseRate) || baseRate < 0) {
+    return {
+      ok: false,
+      error: "Base rate must be a valid non-negative number.",
+      state,
+    };
+  }
+  const timestamp = nowIso();
+  const coverageType = input.coverageType.trim();
+  const version =
+    input.version?.trim() ||
+    nextPremiumRuleVersion(state, input.name, coverageType, input.insurerId);
   const rule: PremiumRule = {
-    ...input,
+    name: input.name.trim(),
+    productType: input.productType.trim(),
+    coverageType,
+    vehicleCategory: input.vehicleCategory.trim(),
+    vehicleUsage: (input.vehicleUsage ?? "").trim(),
+    version,
+    effectiveDate: input.effectiveDate.trim(),
+    effectiveEndDate: (input.effectiveEndDate ?? "").trim(),
+    baseRate: input.baseRate.trim(),
+    rateType: input.rateType === "Fixed amount" ? "Fixed amount" : "Percentage",
+    deductible: (input.deductible ?? "").trim(),
+    deductibleType:
+      input.deductibleType === "Percentage" ? "Percentage" : "Fixed amount",
+    riskLoading: (input.riskLoading ?? "").trim(),
+    discountConditions: (input.discountConditions ?? "").trim(),
+    minimumPremium: (input.minimumPremium ?? "").trim(),
+    maximumPremium: (input.maximumPremium ?? "").trim(),
+    description: (input.description ?? "").trim(),
+    ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     id: createId("premium-rule"),
     status: "Draft",
-    createdAt: nowIso(),
+    approvedBy: "",
+    approvedAt: "",
+    createdAt: timestamp,
+    updatedAt: timestamp,
     createdBy: actorId,
   };
   return {
@@ -514,6 +818,146 @@ export function createPremiumRule(
     id: rule.id,
     state: { ...state, premiumRules: [...state.premiumRules, rule] },
   };
+}
+
+function patchPremiumRule(
+  state: StaffWorkflowState,
+  ruleId: string,
+  patch: Partial<PremiumRule>
+): StaffWorkflowState {
+  return {
+    ...state,
+    premiumRules: state.premiumRules.map((entry) =>
+      entry.id === ruleId ? { ...entry, ...patch, updatedAt: nowIso() } : entry
+    ),
+  };
+}
+
+export function canApprovePremiumRule(
+  roles: readonly string[],
+  actorId: string,
+  rule: PremiumRule
+) {
+  if (rule.createdBy === actorId) return false;
+  return roles.some(
+    (role) => role === "Insurance Officer" || role === "Management"
+  );
+}
+
+export function submitPremiumRule(
+  state: StaffWorkflowState,
+  ruleId: string,
+  actorId: string
+): WorkflowResult {
+  const existing = state.premiumRules.find((entry) => entry.id === ruleId);
+  if (!existing) return { ok: false, error: "Premium rule not found.", state };
+  if (existing.createdBy !== actorId) {
+    return {
+      ok: false,
+      error: "Only the creating underwriter can submit this rule for approval.",
+      state,
+    };
+  }
+  if (existing.status !== "Draft") {
+    return { ok: false, error: "Only draft rules can be submitted for approval.", state };
+  }
+  return {
+    ok: true,
+    id: ruleId,
+    state: patchPremiumRule(state, ruleId, { status: "Pending Approval" }),
+  };
+}
+
+export function approvePremiumRule(
+  state: StaffWorkflowState,
+  ruleId: string,
+  actorId: string,
+  roles: readonly string[]
+): WorkflowResult {
+  const existing = state.premiumRules.find((entry) => entry.id === ruleId);
+  if (!existing) return { ok: false, error: "Premium rule not found.", state };
+  if (existing.status !== "Pending Approval") {
+    return {
+      ok: false,
+      error: "Only rules pending approval can be activated.",
+      state,
+    };
+  }
+  if (!canApprovePremiumRule(roles, actorId, existing)) {
+    return {
+      ok: false,
+      error:
+        "An authorized Insurance Manager or Officer must approve. Underwriters cannot activate their own rules.",
+      state,
+    };
+  }
+  const timestamp = nowIso();
+  const nextRules = state.premiumRules.map((entry) => {
+    if (entry.id === ruleId) {
+      return {
+        ...entry,
+        status: "Active" as const,
+        approvedBy: actorId,
+        approvedAt: timestamp,
+        updatedAt: timestamp,
+      };
+    }
+    if (
+      entry.status === "Active" &&
+      entry.coverageType === existing.coverageType &&
+      entry.vehicleCategory === existing.vehicleCategory &&
+      entry.id !== ruleId
+    ) {
+      return {
+        ...entry,
+        status: "Superseded" as const,
+        updatedAt: timestamp,
+      };
+    }
+    return entry;
+  });
+  return {
+    ok: true,
+    id: ruleId,
+    state: { ...state, premiumRules: nextRules },
+  };
+}
+
+export function returnPremiumRule(
+  state: StaffWorkflowState,
+  ruleId: string,
+  actorId: string,
+  roles: readonly string[]
+): WorkflowResult {
+  const existing = state.premiumRules.find((entry) => entry.id === ruleId);
+  if (!existing) return { ok: false, error: "Premium rule not found.", state };
+  if (existing.status !== "Pending Approval") {
+    return { ok: false, error: "Only pending rules can be returned.", state };
+  }
+  if (!canApprovePremiumRule(roles, actorId, existing)) {
+    return {
+      ok: false,
+      error: "Only an authorized Insurance Manager or Officer can return this rule.",
+      state,
+    };
+  }
+  return {
+    ok: true,
+    id: ruleId,
+    state: patchPremiumRule(state, ruleId, { status: "Draft" }),
+  };
+}
+
+export function premiumRuleCounts(state: StaffWorkflowState) {
+  let activeRules = 0;
+  let draftRules = 0;
+  let pendingApproval = 0;
+  for (const rule of state.premiumRules) {
+    if (rule.status === "Active") activeRules += 1;
+    else if (rule.status === "Draft") draftRules += 1;
+    else if (rule.status === "Pending Approval") pendingApproval += 1;
+  }
+  return { activeRules, draftRules, pendingApproval };
 }
 
 export function createFraudCase(
@@ -853,6 +1297,83 @@ function normalizeGarageQuote(raw: unknown): GarageQuote | null {
   };
 }
 
+function normalizePremiumRule(raw: unknown): PremiumRule | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<PremiumRule>;
+  const id = workflowText(value.id);
+  const name = workflowText(value.name);
+  if (!id || !name) return null;
+  const legacyProduct = workflowText(value.productType);
+  const coverageChoices = [
+    "Comprehensive",
+    "Third Party",
+    "Third Party Fire & Theft",
+  ];
+  const legacyWasCoverage = coverageChoices.includes(legacyProduct);
+  const productType = legacyWasCoverage
+    ? "Motor"
+    : legacyProduct || "Motor";
+  const coverageType =
+    workflowText(value.coverageType) ||
+    (legacyWasCoverage ? legacyProduct : "Comprehensive");
+  return {
+    id,
+    ...(value.insurerId ? { insurerId: workflowText(value.insurerId) } : {}),
+    name,
+    productType,
+    coverageType,
+    vehicleCategory: workflowText(value.vehicleCategory),
+    vehicleUsage: workflowText(value.vehicleUsage),
+    version: workflowText(value.version) || "1",
+    effectiveDate: workflowText(value.effectiveDate),
+    effectiveEndDate: workflowText(value.effectiveEndDate),
+    baseRate: workflowText(value.baseRate),
+    rateType:
+      value.rateType === "Fixed amount" ? "Fixed amount" : "Percentage",
+    deductible: workflowText(value.deductible),
+    deductibleType:
+      value.deductibleType === "Percentage" ? "Percentage" : "Fixed amount",
+    riskLoading: workflowText(value.riskLoading),
+    discountConditions: workflowText(value.discountConditions),
+    minimumPremium: workflowText(value.minimumPremium),
+    maximumPremium: workflowText(value.maximumPremium),
+    description: workflowText(value.description),
+    status: (value.status as PremiumRuleStatus | undefined) ?? "Draft",
+    approvedBy: workflowText(value.approvedBy),
+    approvedAt: workflowText(value.approvedAt),
+    createdAt: workflowText(value.createdAt) || nowIso(),
+    updatedAt: workflowText(value.updatedAt) || nowIso(),
+    createdBy: workflowText(value.createdBy),
+  };
+}
+
+function normalizeSettlement(raw: unknown): Settlement | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Partial<Settlement>;
+  const id = workflowText(value.id);
+  const claimId = workflowText(value.claimId);
+  if (!id || !claimId) return null;
+  return {
+    id,
+    ...(value.insurerId ? { insurerId: workflowText(value.insurerId) } : {}),
+    claimId,
+    kind: (value.kind as SettlementKind | undefined) ?? "Cash in lieu",
+    amount: workflowText(value.amount),
+    breakdown: workflowText(value.breakdown),
+    preparedBy: workflowText(value.preparedBy),
+    ...(value.approvedBy ? { approvedBy: workflowText(value.approvedBy) } : {}),
+    payee: workflowText(value.payee),
+    status: (value.status as SettlementStatus | undefined) ?? "Draft",
+    paymentMethod: workflowText(value.paymentMethod),
+    paymentReference: workflowText(value.paymentReference),
+    paymentProcessedAt: workflowText(value.paymentProcessedAt),
+    paymentAuthorizedBy: workflowText(value.paymentAuthorizedBy),
+    lastPaymentAttemptAt: workflowText(value.lastPaymentAttemptAt),
+    createdAt: workflowText(value.createdAt) || nowIso(),
+    updatedAt: workflowText(value.updatedAt) || nowIso(),
+  };
+}
+
 function normalizeFraudCase(raw: unknown): FraudCase | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Partial<FraudCase>;
@@ -900,9 +1421,19 @@ export function normalizeWorkflow(raw: unknown): StaffWorkflowState {
           return quote ? [quote] : [];
         })
       : [],
-    settlements: Array.isArray(value?.settlements) ? value.settlements : [],
+    settlements: Array.isArray(value?.settlements)
+      ? value.settlements.flatMap((entry) => {
+          const settlement = normalizeSettlement(entry);
+          return settlement ? [settlement] : [];
+        })
+      : [],
     recoveries: Array.isArray(value?.recoveries) ? value.recoveries : [],
-    premiumRules: Array.isArray(value?.premiumRules) ? value.premiumRules : [],
+    premiumRules: Array.isArray(value?.premiumRules)
+      ? value.premiumRules.flatMap((entry) => {
+          const rule = normalizePremiumRule(entry);
+          return rule ? [rule] : [];
+        })
+      : [],
     fraudCases: Array.isArray(value?.fraudCases)
       ? value.fraudCases.flatMap((entry) => {
           const fraud = normalizeFraudCase(entry);

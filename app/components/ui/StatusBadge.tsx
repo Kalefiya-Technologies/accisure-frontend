@@ -74,6 +74,16 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Reminder: { tone: "warning" },
   Unread: { tone: "info" },
   Read: { tone: "neutral" },
+  // Settlement payment statuses
+  Processing: { tone: "info", icon: Clock },
+  Failed: { tone: "error", icon: XCircle },
+  // Premium rule statuses
+  "Pending Approval": { tone: "warning", icon: Clock },
+  Superseded: { tone: "neutral", icon: Clock },
+  // Document & invitation demo statuses
+  "Pending Review": { tone: "warning", icon: Clock },
+  "Requires Re-upload": { tone: "warning", icon: AlertCircle },
+  Activated: { tone: "success", icon: CheckCircle2 },
   // Claims fraud investigation statuses
   Flagged: { tone: "error", icon: AlertCircle },
   Assigned: { tone: "warning", icon: Clock },

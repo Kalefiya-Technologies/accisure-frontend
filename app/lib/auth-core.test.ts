@@ -232,11 +232,16 @@ describe("resolveEffectivePermissions", () => {
   });
 
   it("grants specialized permissions to the added spec roles", () => {
-    expect(
-      resolveEffectivePermissions({ role: "Underwriter", roles: ["Underwriter"] })
-    ).toEqual(
+    const underwriterPermissions = resolveEffectivePermissions({
+      role: "Underwriter",
+      roles: ["Underwriter"],
+    });
+    expect(underwriterPermissions).toEqual(
       expect.arrayContaining(["policy:view", "policy:activate", "premium-rule:manage"])
     );
+    expect(underwriterPermissions).not.toContain("premium:view");
+    expect(underwriterPermissions).not.toContain("premium:create");
+    expect(underwriterPermissions).not.toContain("premium:record-payment");
     expect(
       resolveEffectivePermissions({
         role: "Settlement Approver",

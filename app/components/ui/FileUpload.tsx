@@ -9,6 +9,8 @@ export interface UploadedFileItem {
   name: string;
   size: number;
   type: string;
+  /** Demo preview payload (data URL). Omitted when the file is too large for localStorage. */
+  dataUrl?: string;
 }
 
 export interface FileUploadProps {
@@ -17,6 +19,8 @@ export interface FileUploadProps {
   accept?: string;
   multiple?: boolean;
   maxSizeMB?: number;
+  /** Max bytes retained as a data URL for demo preview (default 1.5 MB). */
+  previewMaxBytes?: number;
   files: UploadedFileItem[];
   onChange: (files: UploadedFileItem[]) => void;
   error?: string;
@@ -29,6 +33,15 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
 /** Drag-and-drop and click file upload control with file size validation and preview list. */
 export function FileUpload({
   label = "Supporting Documents & Evidence",
@@ -36,6 +49,7 @@ export function FileUpload({
   accept = ".png,.jpg,.jpeg,.pdf",
   multiple = true,
   maxSizeMB = 10,
+  previewMaxBytes = 1.5 * 1024 * 1024,
   files,
   onChange,
   error,
@@ -46,7 +60,7 @@ export function FileUpload({
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  function addFiles(fileList: FileList | null) {
+  async function addFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     setLocalError(null);
 
@@ -58,6 +72,14 @@ export function FileUpload({
         setLocalError(`${file.name} exceeds the ${maxSizeMB} MB limit.`);
         continue;
       }
+      let dataUrl: string | undefined;
+      if (file.size <= previewMaxBytes) {
+        try {
+          dataUrl = await readFileAsDataUrl(file);
+        } catch {
+          dataUrl = undefined;
+        }
+      }
       accepted.push({
         id: `${file.name}-${file.size}-${Date.now()}-${Math.random()
           .toString(36)
@@ -65,6 +87,7 @@ export function FileUpload({
         name: file.name,
         size: file.size,
         type: file.type,
+        dataUrl,
       });
     }
 
@@ -100,7 +123,7 @@ export function FileUpload({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          addFiles(e.dataTransfer.files);
+          void addFiles(e.dataTransfer.files);
         }}
         className={`rounded-lg border border-dashed transition-colors ${
           dragging
@@ -118,7 +141,7 @@ export function FileUpload({
           multiple={multiple}
           hidden
           onChange={(e) => {
-            addFiles(e.target.files);
+            void addFiles(e.target.files);
             e.target.value = "";
           }}
         />
@@ -169,6 +192,7 @@ export function FileUpload({
                     </p>
                     <p className="text-xs text-navy/70">
                       {formatBytes(item.size)}
+                      {item.dataUrl ? " · Demo preview ready" : ""}
                     </p>
                   </div>
                 </div>

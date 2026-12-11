@@ -111,18 +111,21 @@ export function InsurerApplyClient() {
         fileName: f.name,
         mimeType: f.type || "application/pdf",
         sizeBytes: f.size,
+        previewDataUrl: f.dataUrl,
       })),
       ...authFiles.map((f) => ({
         docType: "Insurance Authorization" as const,
         fileName: f.name,
         mimeType: f.type || "application/pdf",
         sizeBytes: f.size,
+        previewDataUrl: f.dataUrl,
       })),
       ...licenceFiles.map((f) => ({
         docType: "Insurance Licence" as const,
         fileName: f.name,
         mimeType: f.type || "application/pdf",
         sizeBytes: f.size,
+        previewDataUrl: f.dataUrl,
       })),
     ];
 
@@ -170,6 +173,7 @@ export function InsurerApplyClient() {
         fileName: f.name,
         mimeType: f.type || "application/pdf",
         sizeBytes: f.size,
+        previewDataUrl: f.dataUrl,
       })),
       extraNote
     );

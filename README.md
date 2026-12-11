@@ -33,6 +33,8 @@ Company login (`/login`):
 - Surveyor: `surveyor@accisure.com`
 - Claims Fraud Investigator: `investigator@accisure.com`
 - Underwriter: `underwriter@accisure.com`
+- Payment Administrator: `payments@accisure.com`
+- Customer Service: `support@accisure.com`
 
 Create additional company staff from company administration after sign-in. Public registration still creates Vehicle Owner or Insurer Applicant accounts.
 

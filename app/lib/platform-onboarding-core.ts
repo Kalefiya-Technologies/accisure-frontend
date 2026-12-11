@@ -4,9 +4,11 @@ import type {
   ApplicationDocument,
   ApplicationDocumentType,
   ApplicationReviewEntry,
+  DocumentVerificationStatus,
   InsurerApplication,
   Invitation,
   InvitationEvent,
+  InvitationStatus,
   LicenceVerificationMethod,
   LicenceVerificationRecord,
   LicenceVerificationResult,
@@ -180,6 +182,7 @@ export interface SubmitApplicationInput {
     mimeType: string;
     sizeBytes: number;
     note?: string;
+    previewDataUrl?: string;
   }>;
 }
 
@@ -254,6 +257,8 @@ export function submitInsurerApplication(
       uploadedByRole: "Applicant",
       uploadedAt: nowIso,
       note: doc.note,
+      previewDataUrl: doc.previewDataUrl,
+      verificationStatus: "Pending Review" as const,
     };
   });
 
@@ -384,6 +389,7 @@ export function submitAdditionalDocuments(
     mimeType: string;
     sizeBytes: number;
     note?: string;
+    previewDataUrl?: string;
   }>,
   applicantNote: string,
   nowIso: string
@@ -417,6 +423,8 @@ export function submitAdditionalDocuments(
       uploadedByRole: "Applicant",
       uploadedAt: nowIso,
       note: doc.note ?? (applicantNote.trim() || undefined),
+      previewDataUrl: doc.previewDataUrl,
+      verificationStatus: "Pending Review" as const,
     };
   });
 
@@ -689,6 +697,7 @@ export function createInvitation(
     phone: normalizedPhone,
     role: input.role,
     tokenHash,
+    demoToken: rawToken,
     status: "Pending",
     resendCount: 0,
     expiresAt,
@@ -750,7 +759,7 @@ export function resendInvitation(
   const updated: Invitation = {
     ...invite,
     tokenHash,
-    demoToken: undefined,
+    demoToken: rawToken,
     status: "Resent",
     resendCount: invite.resendCount + 1,
     expiresAt,
@@ -953,4 +962,75 @@ export function revokeInvitation(
     },
     info: `Invitation ${invite.id} revoked.`,
   };
+}
+
+export function updateDocumentVerification(
+  state: PlatformOnboardingState,
+  actor: PlatformActor | null,
+  documentId: string,
+  verificationStatus: DocumentVerificationStatus,
+  reviewerFeedback: string,
+  nowIso: string
+): PlatformActionResult<PlatformOnboardingState> {
+  if (!hasAdminPermission(actor)) {
+    return {
+      ok: false,
+      error: "Only System Administrators can update document verification status.",
+    };
+  }
+  const document = state.documents.find((entry) => entry.id === documentId);
+  if (!document) return { ok: false, error: "Document not found." };
+  if (
+    verificationStatus !== "Verified" &&
+    verificationStatus !== "Pending Review" &&
+    !reviewerFeedback.trim()
+  ) {
+    return {
+      ok: false,
+      error: "Add reviewer feedback when rejecting or requesting a re-upload.",
+    };
+  }
+
+  const updated = {
+    ...document,
+    verificationStatus,
+    reviewerFeedback: reviewerFeedback.trim() || undefined,
+    verifiedByName: actor!.name,
+    verifiedAt: nowIso,
+  };
+
+  const entry: ApplicationReviewEntry = {
+    id: nextSeqId("APPREV", state.reviewHistory.map((r) => r.id)),
+    applicationId: document.applicationId,
+    action: "Document Verification Updated",
+    note: `Document ${document.fileName} marked ${verificationStatus}${
+      reviewerFeedback.trim() ? `: ${reviewerFeedback.trim()}` : ""
+    }.`,
+    actorId: actor!.accountId,
+    actorName: actor!.name,
+    occurredAt: nowIso,
+  };
+
+  return {
+    ok: true,
+    data: {
+      ...state,
+      documents: state.documents.map((entryDoc) =>
+        entryDoc.id === documentId ? updated : entryDoc
+      ),
+      reviewHistory: [entry, ...state.reviewHistory],
+    },
+    info: `Document marked as ${verificationStatus}.`,
+  };
+}
+
+export function buildDemoInvitationLink(rawToken: string, origin?: string): string {
+  const base =
+    origin ??
+    (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+  return `${base}/invite/accept?token=${encodeURIComponent(rawToken)}`;
+}
+
+export function invitationDisplayStatus(status: InvitationStatus): string {
+  return status === "Accepted" ? "Activated" : status;
 }

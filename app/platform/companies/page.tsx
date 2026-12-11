@@ -19,13 +19,13 @@ import {
   useToast,
 } from "@/app/components/ui";
 import {
-  readPlatformWorkspaces,
   searchPlatformWorkspaces,
   setPlatformWorkspaceStatus,
   type PlatformCompanyWorkspace,
   type WorkspaceHealth,
   type WorkspaceStatus,
 } from "@/app/lib/platform-workspace";
+import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
 
 const HEALTH_OPTIONS = [
   { value: "all", label: "All workspace health" },
@@ -38,17 +38,11 @@ const HEALTH_OPTIONS = [
 function CompaniesContent() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>(() =>
-    readPlatformWorkspaces()
-  );
+  const workspaces = usePlatformWorkspaces();
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [healthFilter, setHealthFilter] = useState(
     () => searchParams.get("health") ?? "all"
   );
-
-  useEffect(() => {
-    setWorkspaces(readPlatformWorkspaces());
-  }, []);
 
   useEffect(() => {
     setQuery(searchParams.get("q") ?? "");
@@ -118,8 +112,7 @@ function CompaniesContent() {
                 intent={nextStatus === "Suspended" ? "reject" : "approve"}
                 size="xs"
                 onClick={() => {
-                  const next = setPlatformWorkspaceStatus(row.id, nextStatus);
-                  setWorkspaces(next);
+                  setPlatformWorkspaceStatus(row.id, nextStatus);
                   showToast({
                     type: nextStatus === "Suspended" ? "warning" : "success",
                     title: `${row.name} ${nextStatus.toLowerCase()}`,

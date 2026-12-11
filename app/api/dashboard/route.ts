@@ -401,6 +401,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/premiums",
         iconKey: "finance",
         requiredPermission: "premium:view",
+        hideForRoles: ["Underwriter"],
       },
       {
         id: "nav-settlements",
@@ -498,7 +499,13 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         iconKey: "security",
         requiredPermission: "profile:password",
         hideOnPlatform: true,
-        hideForRoles: ["Garage Manager", "Surveyor", "Claims Fraud Investigator"],
+        hideForRoles: [
+          "Garage Manager",
+          "Surveyor",
+          "Claims Fraud Investigator",
+          "Payment Administrator",
+          "Underwriter",
+        ],
       },
     ],
   },
