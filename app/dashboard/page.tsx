@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -14,11 +14,20 @@ import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   DateRangeValue,
   computePresetDateRange,
-  getLocalTimeZone,
+  formatIsoDateInTimeZone,
+  getBusinessTimeZone,
 } from "@/app/lib/date-utils";
 import { deriveStaffDashboard } from "@/app/lib/dashboard-ops-core";
-import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
-import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
+import {
+  EMPTY_WORKFLOW,
+  readWorkflow,
+  subscribeWorkflow,
+} from "@/app/lib/staff-workflow-store";
+import { scopeWorkflowForInsurer } from "@/app/lib/staff-workflow-core";
+import {
+  useScopedOpsState,
+  useStaffInsurerScope,
+} from "@/app/lib/use-staff-insurer";
 import { ActivityPanel } from "./_components/ActivityPanel";
 import { ClaimReferenceList } from "./_components/ClaimReferenceList";
 import { KpiStrip } from "./_components/KpiStrip";
@@ -29,18 +38,32 @@ import {
 import { RecentAccidentList } from "./_components/RecentAccidentList";
 import { WorkQueuePanel } from "./_components/WorkQueuePanel";
 
+function useWorkflow() {
+  return useSyncExternalStore(subscribeWorkflow, readWorkflow, () => EMPTY_WORKFLOW);
+}
+
 export default function DashboardPage() {
-  const { currentUser, hasPermission } = useAuth();
+  const { currentUser, effectivePermissions, hasPermission } = useAuth();
   const { state: rawState, isHydrated } = useInsuranceOps();
   const state = useScopedOpsState(rawState);
-  const today = useTodayDateOnly();
+  const insurerScope = useStaffInsurerScope();
+  const rawWorkflow = useWorkflow();
+  const workflow = useMemo(
+    () => scopeWorkflowForInsurer(rawWorkflow, rawState, insurerScope),
+    [rawWorkflow, rawState, insurerScope]
+  );
+  const businessTimezone = getBusinessTimeZone();
+  const today = formatIsoDateInTimeZone(new Date(), businessTimezone);
 
   const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    computePresetDateRange("all", getLocalTimeZone())
+    computePresetDateRange("all", getBusinessTimeZone())
   );
 
   const handleDateRangeApply = useCallback((next: DateRangeValue) => {
-    setDateRange(next);
+    setDateRange({
+      ...next,
+      timezone: getBusinessTimeZone(),
+    });
   }, []);
 
   const dashboard = useMemo(
@@ -50,8 +73,20 @@ export default function DashboardPage() {
         activityFrom: dateRange.from || undefined,
         activityTo: dateRange.to || undefined,
         assignedOfficerAccountId: currentUser?.id,
+        workflow,
+        permissions: effectivePermissions,
+        roles: currentUser?.roles,
       }),
-    [state, today, dateRange.from, dateRange.to, currentUser?.id]
+    [
+      state,
+      today,
+      dateRange.from,
+      dateRange.to,
+      currentUser?.id,
+      currentUser?.roles,
+      workflow,
+      effectivePermissions,
+    ]
   );
 
   const quickActions = useMemo(
@@ -61,54 +96,6 @@ export default function DashboardPage() {
       ),
     [hasPermission]
   );
-  const kpiCards = useMemo(
-    () =>
-      dashboard.kpiCards.filter((card) => {
-        if (
-          card.id === "customers" ||
-          card.id === "pending-verification" ||
-          card.id === "more-info-requested"
-        ) {
-          return hasPermission("customer:view");
-        }
-        if (card.id === "active-ownerships") return hasPermission("vehicle:view");
-        if (card.id === "effective-policies") return hasPermission("policy:view");
-        if (card.id === "premiums-due" || card.id === "premiums-overdue") {
-          return hasPermission("premium:view");
-        }
-        if (
-          card.id === "open-claim-refs" ||
-          card.id === "claims-pending" ||
-          card.id === "claims-approved" ||
-          card.id === "claims-rejected"
-        ) {
-          return hasPermission("claim:view");
-        }
-        if (card.id === "open-accidents") return hasPermission("accident:view");
-        return false;
-      }),
-    [dashboard.kpiCards, hasPermission]
-  );
-  const workQueues = useMemo(
-    () =>
-      dashboard.workQueues.filter((item) => {
-        if (item.kind === "customer-verification") {
-          return hasPermission("customer:view");
-        }
-        if (item.kind === "premium-collection") {
-          return hasPermission("premium:view");
-        }
-        return hasPermission("claim:view");
-      }),
-    [dashboard.workQueues, hasPermission]
-  );
-  const showInsuranceActivity =
-    hasPermission("customer:view") ||
-    hasPermission("claim:view") ||
-    hasPermission("audit:view");
-  const claimReferences = hasPermission("claim:view")
-    ? dashboard.claimReferenceItems
-    : [];
 
   return (
     <RoleGuard requiredPermission="dashboard:view">
@@ -132,7 +119,8 @@ export default function DashboardPage() {
               onApply={handleDateRangeApply}
             />
             <p className="mt-2 text-xs text-navy/60">
-              Date range filters activity only. Snapshot KPIs use today (
+              Company operational timezone is {businessTimezone}. Date range
+              filters activity only. Snapshot KPIs use today (
               <span className="font-mono">{today}</span>).
             </p>
           </section>
@@ -141,24 +129,16 @@ export default function DashboardPage() {
             <PageLoader label="Loading operational dashboard..." />
           ) : (
             <>
-              <KpiStrip cards={kpiCards} />
+              <KpiStrip cards={dashboard.kpiCards} />
 
               <div className="grid gap-6 lg:grid-cols-2">
-                <WorkQueuePanel items={workQueues} />
-                <ActivityPanel
-                  items={showInsuranceActivity ? dashboard.activity : []}
-                />
+                <WorkQueuePanel items={dashboard.workQueues} />
+                <ActivityPanel items={dashboard.activity} />
               </div>
 
-              <RecentAccidentList
-                items={
-                  hasPermission("accident:view")
-                    ? dashboard.recentAccidents
-                    : []
-                }
-              />
+              <RecentAccidentList items={dashboard.recentAccidents} />
 
-              <ClaimReferenceList items={claimReferences} />
+              <ClaimReferenceList items={dashboard.claimReferenceItems} />
 
               <QuickActions actions={quickActions} />
             </>

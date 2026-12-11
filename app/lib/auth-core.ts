@@ -144,6 +144,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "claim:review",
     "claim:approve",
     "claim:assign",
+    "assessment:view",
     "investigation:view",
     "investigation:manage",
     "repair:manage",
