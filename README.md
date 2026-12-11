@@ -24,10 +24,17 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 Fresh local installs start with bootstrap accounts. Password: `Password123!`.
 
+Platform login (`/platform/login`):
 - Platform Administrator: `admin@accisure.com`
-- Garage Manager: `garage@accisure.com` (company login → Garage workspace)
 
-Create other company staff roles from Platform Users & Roles or company administration after sign-in. Public registration still creates Vehicle Owner or Insurer Applicant accounts.
+Company login (`/login`):
+- Insurance Officer: `officer@accisure.com`
+- Garage Manager: `garage@accisure.com`
+- Surveyor: `surveyor@accisure.com`
+- Claims Fraud Investigator: `investigator@accisure.com`
+- Underwriter: `underwriter@accisure.com`
+
+Create additional company staff from company administration after sign-in. Public registration still creates Vehicle Owner or Insurer Applicant accounts.
 
 ## Learn More
 

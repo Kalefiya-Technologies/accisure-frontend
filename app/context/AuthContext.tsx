@@ -195,8 +195,9 @@ type AccountProfile = Pick<
   "id" | "firstName" | "lastName" | "email" | "phone" | "role" | "createdAt"
 >;
 
-const STORAGE_KEY = "accisure_auth_store_v4";
+const STORAGE_KEY = "accisure_auth_store_v5";
 const DEMO_PASSWORD = "Password123!";
+const DEMO_INSURER_ID = "insurer-demo-001";
 
 function demoAccount(
   profile: AccountProfile,
@@ -206,6 +207,9 @@ function demoAccount(
     ...profile,
     password: DEMO_PASSWORD,
     roles: [profile.role],
+    ...(isInsurerWorkspaceRole(profile.role)
+      ? { insurerId: DEMO_INSURER_ID }
+      : {}),
     customPermissions: [],
     status,
     emailVerified: status !== "Pending",
@@ -214,7 +218,7 @@ function demoAccount(
   };
 }
 
-/** Dev/bootstrap accounts only. Not re-injected into saved sessions. */
+/** Dev/bootstrap accounts only. Merged into local sessions when missing. */
 const SEED_ACCOUNTS: UserAccount[] = [
   demoAccount({
     id: "USR-1004", firstName: "David", lastName: "Kerr",
@@ -222,9 +226,29 @@ const SEED_ACCOUNTS: UserAccount[] = [
     role: "Platform Administrator", createdAt: "2026-08-01",
   }),
   demoAccount({
+    id: "USR-1002", firstName: "Elena", lastName: "Rostova",
+    email: "officer@accisure.com", phone: "+251911201402",
+    role: "Insurance Officer", createdAt: "2026-09-18",
+  }),
+  demoAccount({
     id: "USR-GARAGE-01", firstName: "Helen", lastName: "Bekele",
     email: "garage@accisure.com", phone: "+251911201401",
     role: "Garage Manager", createdAt: "2026-08-01",
+  }),
+  demoAccount({
+    id: "USR-1005", firstName: "Nadia", lastName: "Chen",
+    email: "surveyor@accisure.com", phone: "+251911201405",
+    role: "Surveyor", createdAt: "2026-10-03",
+  }),
+  demoAccount({
+    id: "USR-1006", firstName: "Liam", lastName: "Grant",
+    email: "investigator@accisure.com", phone: "+251911201406",
+    role: "Claims Fraud Investigator", createdAt: "2026-10-15",
+  }),
+  demoAccount({
+    id: "USR-1012", firstName: "Hanna", lastName: "Bekele",
+    email: "underwriter@accisure.com", phone: "+251911201411",
+    role: "Underwriter", createdAt: "2026-10-09",
   }),
 ];
 
@@ -317,13 +341,19 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
     const seedMatch = SEED_ACCOUNTS.find(
       (seed) => seed.id === account.id || emailKey(seed.email) === emailKey(account.email)
     );
+    const insurerId =
+      account.insurerId ??
+      seedMatch?.insurerId ??
+      (roles.some((role) => isInsurerWorkspaceRole(role))
+        ? DEMO_INSURER_ID
+        : undefined);
     return [{
       ...account,
       password: seedMatch ? seedMatch.password : account.password,
       isSeed: seedMatch ? true : account.isSeed,
       role: roles[0],
       roles,
-      insurerId: account.insurerId,
+      ...(insurerId ? { insurerId } : {}),
       customPermissions: platformOnly
         ? customPermissions.filter((permission) => allowedPlatform.has(permission))
         : customPermissions,
