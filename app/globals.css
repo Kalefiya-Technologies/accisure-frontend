@@ -98,6 +98,20 @@ body {
   animation-range: entry 10% cover 30%;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-fade-up,
+  .animate-hero-media,
+  .reveal-on-scroll {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* Staff AppShell sidebar — force readable light text on Abyssal Midnight */
 .accisure-staff-sidebar {
   color: #ffffff;

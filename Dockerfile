@@ -5,10 +5,13 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm ci
+RUN npm ci \
+  && cp -a /app/node_modules /opt/node_modules
 
 COPY . .
 
 EXPOSE 3000
 
-CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+# Anonymous/named node_modules volumes start empty and hide image deps.
+# Seed from the image copy when motion (or node_modules) is missing.
+CMD ["sh", "-c", "if [ ! -f node_modules/motion/dist/es/react.mjs ]; then rm -rf node_modules/*; cp -a /opt/node_modules/. node_modules/; fi; npm run dev -- --hostname 0.0.0.0"]

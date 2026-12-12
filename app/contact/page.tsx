@@ -82,51 +82,41 @@ export default function ContactPage() {
             <dl className="divide-y divide-navy/10 border-y border-navy/10">
               <div className="py-6">
                 <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  Platform support
+                  Platform email
                 </dt>
                 <dd className="mt-2">
-                  <p className="font-mono text-lg font-semibold text-navy">
-                    +1 (800) 555-0194
-                  </p>
-                  <p className="mt-1 text-sm text-navy/65">
-                    Help with company registration and workspaces. Claim decisions stay with the insurance company.
-                  </p>
-                </dd>
-              </div>
-
-              <div className="py-6">
-                <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  General &amp; Partner Inquiries
-                </dt>
-                <dd className="mt-2">
-                  <p className="font-mono text-lg font-semibold text-navy">
+                  <a
+                    href="mailto:platform@accisure.com"
+                    className="font-mono text-lg font-semibold text-navy transition hover:underline"
+                  >
                     platform@accisure.com
-                  </p>
+                  </a>
                   <p className="mt-1 text-sm text-navy/65">
-                    Platform questions for insurance companies.
+                    Company registration, workspace access, and platform
+                    questions. Claim decisions stay with the insurance company.
                   </p>
                 </dd>
               </div>
 
               <div className="py-6">
                 <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  Corporate Headquarters
+                  Contact form
                 </dt>
                 <dd className="mt-2">
                   <p className="text-base font-medium text-navy">
-                    400 Harbor View Plaza, Suite 900
+                    Use the form on this page
                   </p>
                   <p className="mt-1 text-sm text-navy/65">
-                    Office hours: Mon – Fri, 8:00 AM – 7:00 PM
+                    Send an onboarding or support message to the platform team.
                   </p>
                 </dd>
               </div>
             </dl>
 
             <p className="mt-6 border-l-2 border-accent pl-4 text-sm leading-relaxed text-navy/75">
-              Every inquiry logged through this form receives a tracked
-              reference ticket and a specialist response within two business
-              hours.
+              Messages go to the AcciSure platform team. Responses are handled
+              as capacity allows for registered and prospective insurance
+              companies.
             </p>
           </div>
 

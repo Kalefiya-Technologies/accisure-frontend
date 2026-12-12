@@ -71,9 +71,19 @@ export function PublicFooter() {
               Support
             </h3>
             <ul className="space-y-2.5 text-sm text-card/75">
-              <li>+1 (800) 555-0194</li>
-              <li>platform@accisure.com</li>
-              <li>400 Harbor View Plaza, Suite 900</li>
+              <li>
+                <a
+                  href="mailto:platform@accisure.com"
+                  className="transition hover:text-card"
+                >
+                  platform@accisure.com
+                </a>
+              </li>
+              <li>
+                <Link href="/contact" className="transition hover:text-card">
+                  Contact form
+                </Link>
+              </li>
             </ul>
           </div>
         </div>
