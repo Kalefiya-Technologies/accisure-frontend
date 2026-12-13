@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Mail, User } from "lucide-react";
+import { ArrowRight, Building2, ClipboardList, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { normalizePhoneNumber } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
@@ -126,19 +126,21 @@ export default function RegisterInsurerApplicantPage() {
 
   return (
     <AuthPageShell
-      maxWidth="lg"
+      maxWidth="md"
       hero={<RegisterInsurerHero />}
-      headerLabel="Company registration"
+      showBrandMark
+      backHref="/"
+      backLabel="Back to Home"
     >
       <div className="space-y-1">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan">
-          Company registration
+          Company
         </p>
         <h1 className="font-display text-3xl tracking-tight text-navy">
-          Register your company
+          Register company
         </h1>
         <p className="text-sm text-navy/65">
-          For insurance companies only.
+          For insurance companies. Customers use the mobile app.
         </p>
       </div>
 
@@ -153,89 +155,78 @@ export default function RegisterInsurerApplicantPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold text-navy">Company</h2>
+      <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
+        <TextInput
+          label="Company legal name"
+          required
+          value={companyLegalName}
+          onChange={(event) => setCompanyLegalName(event.target.value)}
+          placeholder=""
+          leftIcon={<Building2 className="h-4 w-4" />}
+          error={errors.companyLegalName}
+        />
+
+        <TextInput
+          label="Official company email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder=""
+          leftIcon={<Mail className="h-4 w-4" />}
+          error={errors.email}
+        />
+
+        <CountryPhoneInput
+          label="Company telephone"
+          required
+          value={companyPhone}
+          onChange={setCompanyPhone}
+          error={errors.companyPhone}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextInput
-            label="Company legal name"
+            label="Authorized representative"
             required
-            value={companyLegalName}
-            onChange={(event) => setCompanyLegalName(event.target.value)}
+            value={representativeName}
+            onChange={(event) => setRepresentativeName(event.target.value)}
             placeholder=""
-            leftIcon={<Building2 className="h-4 w-4" />}
-            error={errors.companyLegalName}
+            leftIcon={<User className="h-4 w-4" />}
+            error={errors.representativeName}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextInput
-              label="Official company email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder=""
-              leftIcon={<Mail className="h-4 w-4" />}
-              error={errors.email}
-            />
-            <CountryPhoneInput
-              label="Company telephone"
-              required
-              value={companyPhone}
-              onChange={setCompanyPhone}
-              error={errors.companyPhone}
-            />
-          </div>
-        </section>
+          <TextInput
+            label="Position at company"
+            required
+            value={representativeTitle}
+            onChange={(event) => setRepresentativeTitle(event.target.value)}
+            placeholder=""
+            error={errors.representativeTitle}
+          />
+        </div>
 
-        <section className="space-y-4 border-t border-navy/10 pt-5">
-          <div>
-            <h2 className="text-sm font-semibold text-navy">Representative</h2>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextInput
-              label="Representative full name"
-              required
-              value={representativeName}
-              onChange={(event) => setRepresentativeName(event.target.value)}
-              placeholder=""
-              leftIcon={<User className="h-4 w-4" />}
-              error={errors.representativeName}
-            />
-            <TextInput
-              label="Company position"
-              required
-              value={representativeTitle}
-              onChange={(event) => setRepresentativeTitle(event.target.value)}
-              placeholder=""
-              error={errors.representativeTitle}
-            />
-          </div>
-        </section>
-
-        <section className="space-y-4 border-t border-navy/10 pt-5">
-          <h2 className="text-sm font-semibold text-navy">Password</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <PasswordInput
-              label="Password"
-              required
-              showStrength
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder=""
-              error={errors.password}
-            />
-            <PasswordInput
-              label="Confirm password"
-              required
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder=""
-              error={errors.confirmPassword}
-            />
-          </div>
-        </section>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <PasswordInput
+            label="Password"
+            required
+            showStrength
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder=""
+            error={errors.password}
+          />
+          <PasswordInput
+            label="Confirm password"
+            required
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            placeholder=""
+            error={errors.confirmPassword}
+          />
+        </div>
 
         <CheckboxField
           checked={agreed}
@@ -243,8 +234,7 @@ export default function RegisterInsurerApplicantPage() {
           error={errors.agreed}
           label={
             <span>
-              I am authorized to register this insurance company on AcciSure and
-              I agree to the{" "}
+              I am authorized to register this insurance company and agree to the{" "}
               <Link href="/terms" className="font-semibold text-primary hover:underline">
                 Terms &amp; Conditions
               </Link>{" "}
@@ -271,23 +261,21 @@ export default function RegisterInsurerApplicantPage() {
         </Button>
       </form>
 
-      <div className="mt-6 space-y-2 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
-        <p>
-          Already registered?{" "}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
-            Sign in to this company's workspace
-          </Link>
-        </p>
-        <p>
-          Submitted an application already?{" "}
-          <Link
-            href="/insurer-apply?tab=status"
-            className="font-semibold text-primary hover:underline"
-          >
-            Check application status
-          </Link>
-        </p>
-      </div>
+      <section className="mt-4 space-y-2 border-t border-navy/10 pt-4">
+        <Link
+          href="/login"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+        >
+          Already registered? Sign in
+        </Link>
+        <Link
+          href="/insurer-apply?tab=status"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+        >
+          <ClipboardList className="h-4 w-4 text-primary" />
+          Check application status
+        </Link>
+      </section>
     </AuthPageShell>
   );
 }

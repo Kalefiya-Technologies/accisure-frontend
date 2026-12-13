@@ -12,6 +12,10 @@ export interface AuthPageShellProps {
   headerLabel?: string;
   /** When false, hide the brand mark icon in the top header. */
   showBrandMark?: boolean;
+  /** Destination for the header back control. */
+  backHref?: string;
+  /** Visible label for the header back control. */
+  backLabel?: string;
 }
 
 /** Shared layout for authentication and access states. */
@@ -21,11 +25,13 @@ export function AuthPageShell({
   hero,
   headerLabel,
   showBrandMark = true,
+  backHref = "/",
+  backLabel = "Back to Home",
 }: AuthPageShellProps) {
   const footerLink = `rounded-sm underline-offset-4 hover:underline ${focusRing}`;
   const widthClass =
     maxWidth === "sm" ? "max-w-md" : maxWidth === "lg" ? "max-w-2xl" : "max-w-xl";
-  const formPanel = `w-full min-w-0 p-5 shadow-sm sm:p-8 ${widthClass} ${panel}`;
+  const formPanel = `w-full min-w-0 p-5 shadow-sm sm:p-6 ${widthClass} ${panel}`;
 
   return (
     <div className="flex min-h-dvh flex-col bg-[linear-gradient(165deg,#f4f7fa_0%,#eef3f8_42%,#fafbfd_100%)] text-slate-900">
@@ -39,21 +45,22 @@ export function AuthPageShell({
               </span>
             ) : null}
             <Link
-              href="/"
-              aria-label="Back to website"
-              title="Back to website"
-              className={`inline-flex size-10 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 ${focusRing}`}
+              href={backHref}
+              aria-label={backLabel}
+              title={backLabel}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 ${focusRing}`}
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
+              <span>{backLabel}</span>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="flex flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:py-12">
+      <main className="flex flex-1 items-center px-4 py-5 sm:px-6 sm:py-6 lg:py-8">
         {hero ? (
-          <div className="mx-auto grid w-full max-w-6xl gap-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] md:items-start md:gap-10">
-            <div className="min-w-0 md:sticky md:top-8 md:pt-1">{hero}</div>
+          <div className="mx-auto grid w-full max-w-7xl gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:items-center md:gap-8 lg:gap-10">
+            <div className="min-w-0">{hero}</div>
             <div className="flex min-w-0 justify-center md:justify-end">
               <div className={formPanel}>{children}</div>
             </div>
@@ -65,7 +72,7 @@ export function AuthPageShell({
         )}
       </main>
 
-      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-2 px-4 pb-6 text-xs text-slate-600">
+      <footer className="flex flex-wrap justify-center gap-x-4 gap-y-2 px-4 pb-4 text-xs text-slate-600">
         <Link href="/privacy-policy" className={footerLink}>
           Privacy policy
         </Link>

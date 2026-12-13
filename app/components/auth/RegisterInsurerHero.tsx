@@ -1,12 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import {
   ArrowRight,
   Building2,
-  CheckCircle2,
-  ClipboardList,
+  ClipboardCheck,
   FileCheck2,
   MailCheck,
   ShieldCheck,
@@ -15,120 +13,136 @@ import {
 } from "lucide-react";
 import { panel } from "@/app/components/ui/styles";
 
-const JOURNEY = [
-  { id: "register", title: "Register", icon: Building2 },
-  { id: "verify", title: "Verify", icon: MailCheck },
-  { id: "apply", title: "Apply", icon: FileCheck2 },
-  { id: "activate", title: "Activate", icon: ShieldCheck },
+const STEPS = [
+  { id: "register", label: "Register", icon: Building2 },
+  { id: "verify", label: "Verify", icon: MailCheck },
+  { id: "apply", label: "Apply", icon: FileCheck2 },
+  { id: "activate", label: "Activate", icon: ShieldCheck },
 ] as const;
 
-const WORKSPACE = [
-  { title: "Workspace", icon: Building2 },
-  { title: "Staff & roles", icon: Users },
-  { title: "Claims & repairs", icon: Wrench },
+const CAPABILITIES = [
+  {
+    id: "workspace",
+    title: "Company workspace",
+    description: "Your own secure space for customers and policies.",
+    icon: Building2,
+  },
+  {
+    id: "staff",
+    title: "Staff & roles",
+    description: "Invite officers, surveyors, and managers with clear access.",
+    icon: Users,
+  },
+  {
+    id: "claims",
+    title: "Claims & repairs",
+    description: "Run claims through assessment, repair, and settlement.",
+    icon: Wrench,
+  },
 ] as const;
 
+/** Left column for company registration — mirrors company login professional tone. */
 export function RegisterInsurerHero() {
-  const [activeStep, setActiveStep] = useState<(typeof JOURNEY)[number]["id"]>("register");
+  const [activeStep, setActiveStep] = useState(0);
+  const [activeCapability, setActiveCapability] =
+    useState<(typeof CAPABILITIES)[number]["id"]>("workspace");
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan">
-          Company onboarding
+    <div className="flex h-full flex-col justify-center space-y-5">
+      <div className="space-y-3">
+        <p className="font-display text-5xl leading-[0.92] tracking-tight text-navy sm:text-6xl">
+          AcciSure
         </p>
-        <h2 className="font-display text-3xl leading-tight tracking-tight text-navy sm:text-[2.35rem]">
-          Join AcciSure
+        <h2 className="max-w-xl text-2xl font-semibold leading-snug text-navy sm:text-3xl">
+          Register your insurance company
         </h2>
+        <p className="max-w-lg text-base leading-relaxed text-navy/70">
+          Start company onboarding for a dedicated workspace. After email
+          verification you submit licence documents for review—then activate
+          when approved.
+        </p>
       </div>
 
-      <section
-        aria-label="Onboarding steps"
-        className={`relative overflow-hidden p-5 sm:p-6 ${panel}`}
-      >
-        <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(86,200,232,0.16),transparent_55%),linear-gradient(180deg,rgba(250,251,253,0.95),rgba(232,238,244,0.4))]"
-          aria-hidden="true"
-        />
-        <div className="relative space-y-5">
-          <div className="flex items-center justify-between">
-            <p className="font-display text-xl text-navy">4 simple steps</p>
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-navy text-gold">
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {JOURNEY.map((step, index) => {
-              const Icon = step.icon;
-              const selected = step.id === activeStep;
-              return (
+      <section aria-label="Onboarding path" className={`px-3 py-3 ${panel}`}>
+        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-navy/50">
+          Company onboarding
+        </p>
+        <ol className="flex flex-wrap items-center gap-x-1 gap-y-2">
+          {STEPS.map((step, index) => {
+            const Icon = step.icon;
+            const selected = index === activeStep;
+            return (
+              <li key={step.id} className="flex items-center gap-1">
                 <button
-                  key={step.id}
                   type="button"
-                  onClick={() => setActiveStep(step.id)}
+                  onClick={() => setActiveStep(index)}
                   aria-pressed={selected}
-                  className={`flex flex-col items-center gap-2 rounded-md border px-2 py-4 transition ${
-                    selected
-                      ? "border-cyan/50 bg-white ring-1 ring-cyan/30"
-                      : "border-navy/10 bg-white/85 hover:bg-white"
-                  }`}
+                  className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1"
                 >
                   <span
-                    className={`flex h-10 w-10 items-center justify-center rounded-md text-sm font-bold ${
-                      selected ? "bg-navy text-gold" : "bg-mist text-navy"
+                    className={`flex h-8 w-8 items-center justify-center rounded-md border transition ${
+                      selected
+                        ? "border-cyan/50 bg-navy text-gold"
+                        : "border-navy/10 bg-page text-navy hover:bg-white"
                     }`}
                   >
-                    {index + 1}
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
-                  <Icon
-                    className={`h-5 w-5 ${selected ? "text-navy" : "text-navy/60"}`}
+                  <span className="text-[10px] font-semibold text-navy">
+                    {step.label}
+                  </span>
+                </button>
+                {index < STEPS.length - 1 ? (
+                  <ArrowRight
+                    className="h-3 w-3 text-navy/30"
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-semibold text-navy">{step.title}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-center gap-2 text-navy/35" aria-hidden="true">
-            <span className="h-px w-10 bg-navy/15" />
-            <ArrowRight className="h-4 w-4" />
-            <span className="h-px w-10 bg-navy/15" />
-          </div>
-        </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
       </section>
 
-      <section aria-label="After approval" className="grid grid-cols-3 gap-3">
-        {WORKSPACE.map(({ title, icon: Icon }) => (
-          <article
-            key={title}
-            className={`flex flex-col items-center gap-2 px-3 py-4 text-center ${panel}`}
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-md bg-navy text-gold">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <h3 className="text-xs font-semibold text-navy">{title}</h3>
-          </article>
-        ))}
+      <section
+        aria-label="What your company gets"
+        className="grid gap-2.5 sm:grid-cols-3"
+      >
+        {CAPABILITIES.map((item) => {
+          const Icon = item.icon;
+          const selected = item.id === activeCapability;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveCapability(item.id)}
+              aria-pressed={selected}
+              className={`px-3.5 py-3 text-left transition ${panel} ${
+                selected ? "border-cyan/45 ring-1 ring-cyan/30" : "hover:border-navy/25"
+              }`}
+            >
+              <span
+                className={`mb-2 inline-flex h-8 w-8 items-center justify-center rounded-md ${
+                  selected ? "bg-navy text-gold" : "bg-mist text-navy"
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="block text-sm font-semibold text-navy">
+                {item.title}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-navy/65">
+                {item.description}
+              </span>
+            </button>
+          );
+        })}
       </section>
 
-      <section className={`flex flex-wrap items-center gap-2 p-4 ${panel}`}>
-        <Link
-          href="/insurer-apply?tab=status"
-          className="inline-flex items-center gap-2 rounded-md border border-navy/15 bg-white px-3 py-2 text-xs font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-        >
-          <ClipboardList className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          Check status
-        </Link>
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-2 rounded-md border border-navy/15 bg-page px-3 py-2 text-xs font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-        >
-          Sign in
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-      </section>
+      <p className="flex items-center gap-2 text-xs text-navy/55">
+        <ClipboardCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+        For licensed insurance companies only—not for vehicle owners.
+      </p>
     </div>
   );
 }

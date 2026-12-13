@@ -311,7 +311,6 @@ export function CountryPhoneInput({
     [countryCode]
   );
   const national = extractNationalNumber(value, countryCode);
-  const normalized = value ? normalizePhoneNumber(value) : null;
 
   function handleCountryChange(nextCode: PhoneCountryCode) {
     const digits = extractNationalNumber(value, countryCode);
@@ -347,8 +346,8 @@ export function CountryPhoneInput({
         </label>
       ) : null}
 
-      <div className="space-y-2">
-        <div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        <div className="sm:w-[11.5rem] sm:shrink-0">
           <label className="sr-only" htmlFor={`${fieldId}-country`}>
             Country
           </label>
@@ -368,9 +367,9 @@ export function CountryPhoneInput({
           </select>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-1 gap-2">
           <span
-            className={`${INPUT_BASE} ${fieldBorder(error)} inline-flex w-[5.5rem] shrink-0 items-center justify-center bg-mist px-2 font-semibold text-navy`}
+            className={`${INPUT_BASE} ${fieldBorder(error)} inline-flex w-[4.75rem] shrink-0 items-center justify-center bg-mist px-2 font-semibold text-navy`}
             aria-hidden="true"
           >
             {country.dial}
@@ -405,16 +404,14 @@ export function CountryPhoneInput({
         <p id={feedbackId} className="text-xs font-medium text-error">
           {error}
         </p>
+      ) : helperText ? (
+        <p id={feedbackId} className="text-xs leading-relaxed text-navy/60">
+          {helperText}
+        </p>
       ) : (
-        <div id={feedbackId} className="space-y-0.5">
-          <p className="text-xs font-medium text-navy/80">
-            {country.name} · {country.dial}
-            {normalized ? ` · ${normalized}` : ""}
-          </p>
-          <p className="text-xs leading-relaxed text-navy/60">
-            {helperText ?? country.description}
-          </p>
-        </div>
+        <span id={feedbackId} className="sr-only">
+          {country.name} {country.dial}
+        </span>
       )}
     </div>
   );

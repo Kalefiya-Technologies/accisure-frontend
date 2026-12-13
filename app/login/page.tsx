@@ -28,13 +28,17 @@ import {
   useToast,
 } from "@/app/components/ui";
 
-const PLATFORM_FEATURES = [
-  "Multi-Company Workspaces",
-  "Branch Management",
-  "Employee & Role Management",
-  "Audit & Compliance Tracking",
-  "Subscription Management",
-  "Analytics & Reporting",
+/** Real company workspace roles that sign in here. */
+const COMPANY_SIGN_IN_ROLES = [
+  "Insurance Officer",
+  "Underwriter",
+  "Payment Administrator",
+  "Customer Service",
+  "Garage Manager",
+  "Surveyor",
+  "Claims Fraud Investigator",
+  "Settlement Approver",
+  "Management",
 ] as const;
 
 function formatCountdown(seconds: number): string {
@@ -63,7 +67,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
   const [nowMs, setNowMs] = useState(0);
   const [formError, setFormError] = useState<string | null>(
     initialStateParam === "suspended"
-      ? "This account has been suspended and cannot access protected screens. Contact a Platform Administrator."
+      ? "This account has been suspended. Contact platform support for help."
       : null
   );
   const [fieldErrors, setFieldErrors] = useState<{
@@ -147,24 +151,21 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     if (entry === "public" && openedPlatform) {
       logout();
       setFormError(
-        "Platform Administrator accounts must use Platform Login at /platform/login."
+        "Platform administrators should sign in from Platform login."
       );
       return;
     }
     if (entry === "platform" && !openedPlatform) {
       logout();
       setFormError(
-        "This is Platform Login only. Insurance company staff must use Company Login."
+        "This page is for platform administrators. Company staff should use company sign in."
       );
       return;
     }
 
     showToast({
       type: "success",
-      title:
-        entry === "platform"
-          ? "Signed in to Platform Control"
-          : "Signed in to company workspace",
+      title: entry === "platform" ? "Signed in" : "Signed in",
       message: "Welcome back.",
     });
     router.push(result.redirectTo ?? "/dashboard");
@@ -175,17 +176,15 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan">
-            {entry === "platform" ? "Platform login" : "Company login"}
+            {entry === "platform" ? "Platform" : "Company"}
           </p>
           <h1 className="font-display text-3xl tracking-tight text-navy">
-            {entry === "platform"
-              ? "Platform Administrator sign in"
-              : "Company workspace sign in"}
+            {entry === "platform" ? "Platform sign in" : "Sign in"}
           </h1>
           <p className="text-sm text-navy/65">
             {entry === "platform"
-              ? "Sign in to manage insurer onboarding, invitations and platform governance. This does not open a company workspace."
-              : "Sign in to your insurance company workspace to manage policies, claims, staff and operations."}
+              ? "Sign in to manage company onboarding and platform settings."
+              : "Sign in to manage your company's policies, claims, and repairs."}
           </p>
         </div>
         {(isLocked || accountState === "Locked") && (
@@ -200,8 +199,8 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
         <div className="mt-5">
           <AlertBanner
             type="error"
-            title="Account locked (15 minutes)"
-            message={`Your account is temporarily locked after 5 unsuccessful attempts. Time remaining: ${formatCountdown(lockRemainingSeconds)}.`}
+            title="Account locked"
+            message={`Too many unsuccessful attempts. Try again in ${formatCountdown(lockRemainingSeconds)}.`}
           />
         </div>
       )}
@@ -269,7 +268,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           disabled={isLocked}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          {entry === "platform" ? "Sign in to platform" : "Sign in to workspace"}
+          Sign in
         </Button>
       </form>
 
@@ -283,23 +282,21 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
             </li>
           </ul>
           <p className="text-xs text-navy/55">
-            Insurance company staff must use Company Login.
+            Company staff should use{" "}
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              company sign in
+            </Link>
+            .
           </p>
         </section>
       )}
 
       {entry === "public" && (
         <>
-          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
+          <section className="mt-5 space-y-2.5 border-t border-navy/10 pt-4">
             <h2 className="text-sm font-semibold text-navy">Who can sign in?</h2>
-            <ul className="space-y-1.5">
-              {[
-                "Insurance Company Administrators",
-                "Underwriters",
-                "Claims Officers",
-                "Finance Officers",
-                "Customer Service Officers",
-              ].map((role) => (
+            <ul className="grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
+              {COMPANY_SIGN_IN_ROLES.map((role) => (
                 <li key={role} className="flex items-center gap-2 text-sm text-navy/75">
                   <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
                   <span>{role}</span>
@@ -307,35 +304,24 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
               ))}
             </ul>
             <p className="text-xs text-navy/55">
-              Customers use the mobile application.
+              Customers use the mobile app.
             </p>
           </section>
 
-          <section className="mt-6 space-y-3 border-t border-navy/10 pt-5">
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {PLATFORM_FEATURES.map((feature) => (
-                <li
-                  key={feature}
-                  className="flex items-center gap-2 text-xs text-navy/70"
-                >
-                  <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
+          <section className="mt-4 space-y-2 border-t border-navy/10 pt-4">
             <Link
               href="/register/insurer"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
               <UserPlus className="h-4 w-4 text-primary" />
-              Register company
+              Register your company
             </Link>
             <Link
               href="/insurer-apply?tab=status"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
               <ClipboardList className="h-4 w-4 text-primary" />
-              Check status
+              Check application status
             </Link>
           </section>
         </>
@@ -349,8 +335,9 @@ export default function LoginPage() {
     <AuthPageShell
       maxWidth="md"
       hero={<LoginEcosystemHero />}
-      headerLabel="Company login"
-      showBrandMark={false}
+      showBrandMark
+      backHref="/"
+      backLabel="Back to Home"
     >
       <Suspense fallback={<LoadingSpinner label="Loading..." />}>
         <LoginForm entry="public" />

@@ -195,7 +195,7 @@ type AccountProfile = Pick<
   "id" | "firstName" | "lastName" | "email" | "phone" | "role" | "createdAt"
 >;
 
-const STORAGE_KEY = "accisure_auth_store_v7";
+const STORAGE_KEY = "accisure_auth_store_v8";
 const DEMO_PASSWORD = "Password123!";
 const DEMO_INSURER_ID = "insurer-demo-001";
 
@@ -357,10 +357,34 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
       (roles.some((role) => isInsurerWorkspaceRole(role))
         ? DEMO_INSURER_ID
         : undefined);
+    // Bootstrap demos always keep the documented password and Active access.
+    if (seedMatch) {
+      return [{
+        ...seedMatch,
+        ...account,
+        id: seedMatch.id,
+        email: seedMatch.email,
+        phone: seedMatch.phone,
+        firstName: seedMatch.firstName,
+        lastName: seedMatch.lastName,
+        password: seedMatch.password,
+        role: seedMatch.role,
+        roles: seedMatch.roles,
+        status: "Active",
+        emailVerified: true,
+        phoneVerified: true,
+        isSeed: true,
+        ...(seedMatch.insurerId || insurerId
+          ? { insurerId: seedMatch.insurerId ?? insurerId }
+          : {}),
+        customPermissions: platformOnly
+          ? customPermissions.filter((permission) => allowedPlatform.has(permission))
+          : customPermissions,
+      }];
+    }
     return [{
       ...account,
-      password: seedMatch ? seedMatch.password : account.password,
-      isSeed: seedMatch ? true : account.isSeed,
+      isSeed: account.isSeed,
       role: roles[0],
       roles,
       ...(insurerId ? { insurerId } : {}),
@@ -379,10 +403,19 @@ function restoreAccounts(saved: UserAccount[]): UserAccount[] {
   return accounts;
 }
 
+function readLegacyAuthRaw(): string | null {
+  if (typeof window === "undefined") return null;
+  return (
+    window.localStorage.getItem(STORAGE_KEY) ??
+    window.localStorage.getItem("accisure_auth_store_v7") ??
+    window.localStorage.getItem("accisure_auth_store_v6")
+  );
+}
+
 function readStore(): AuthStoreState {
   if (typeof window === "undefined") return INITIAL_STORE;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = readLegacyAuthRaw();
     if (raw === null) return INITIAL_STORE;
     if (cached?.raw === raw) return cached.state;
 
@@ -405,9 +438,18 @@ function readStore(): AuthStoreState {
       verificationCodes: saved.verificationCodes ?? {},
       recoveryRequests: saved.recoveryRequests ?? {},
       otpChallenges: saved.otpChallenges ?? {},
-      loginAttempts: saved.loginAttempts ?? {},
+      // Drop lockouts so bootstrap demos remain usable after failed attempts.
+      loginAttempts: {},
     };
     cached = { raw, state };
+    // Persist healed seed passwords into the current store key.
+    if (typeof window !== "undefined") {
+      const healed = JSON.stringify(state);
+      if (window.localStorage.getItem(STORAGE_KEY) !== healed) {
+        window.localStorage.setItem(STORAGE_KEY, healed);
+        cached = { raw: healed, state };
+      }
+    }
     return state;
   } catch {
     return INITIAL_STORE;
