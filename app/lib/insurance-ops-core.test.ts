@@ -24,6 +24,7 @@ import {
   getPremiumAmountPaid,
   getPremiumBalanceRemaining,
   hasActiveOwnerConflict,
+  hasActiveOwnerOverlap,
   hasOverlappingActivePolicy,
   isActiveOwnership,
   isOpenClaimStatus,
@@ -219,6 +220,77 @@ describe("hasActiveOwnerConflict", () => {
         registrationNumber: "BB-2",
         vin: " VIN-123 ",
       })
+    ).toBe(true);
+  });
+});
+
+describe("hasActiveOwnerOverlap", () => {
+  const owner: Vehicle = {
+    id: "a",
+    customerId: "c1",
+    registrationNumber: "AA-1",
+    make: "T",
+    model: "C",
+    year: 2020,
+    color: "W",
+    vehicleType: "Private",
+    ownershipStartDate: "2026-03-01",
+    verificationStatus: "Verified",
+    status: "Active",
+    createdAt: "",
+    updatedAt: "",
+  };
+  const identity = { registrationNumber: "AA-1" };
+
+  it("flags periods that run into a later owner and allows touching ones", () => {
+    expect(
+      hasActiveOwnerOverlap([owner], identity, { start: "2026-01-01" })
+    ).toBe(true);
+    expect(
+      hasActiveOwnerOverlap([owner], identity, {
+        start: "2026-01-01",
+        end: "2026-04-01",
+      })
+    ).toBe(true);
+    expect(
+      hasActiveOwnerOverlap([owner], identity, {
+        start: "2026-01-01",
+        end: "2026-03-01",
+      })
+    ).toBe(false);
+    const ended = { ...owner, ownershipEndDate: "2026-06-01" };
+    expect(
+      hasActiveOwnerOverlap([ended], identity, { start: "2026-06-01" })
+    ).toBe(false);
+    expect(
+      hasActiveOwnerOverlap([ended], identity, { start: "2026-05-31" })
+    ).toBe(true);
+  });
+
+  it("ignores the excluded row, inactive rows, other vehicles and empty periods", () => {
+    const window = { start: "2026-04-01" };
+    expect(hasActiveOwnerOverlap([owner], identity, window, "a")).toBe(false);
+    expect(
+      hasActiveOwnerOverlap([{ ...owner, status: "Inactive" }], identity, window)
+    ).toBe(false);
+    expect(
+      hasActiveOwnerOverlap([owner], { registrationNumber: "BB-2" }, window)
+    ).toBe(false);
+    expect(
+      hasActiveOwnerOverlap([owner], identity, {
+        start: "2026-04-01",
+        end: "2026-04-01",
+      })
+    ).toBe(false);
+  });
+
+  it("matches the same physical vehicle by VIN", () => {
+    expect(
+      hasActiveOwnerOverlap(
+        [{ ...owner, registrationNumber: "ZZ-9", vin: "VIN1" }],
+        { registrationNumber: "AA-1", vin: "vin1" },
+        { start: "2026-04-01" }
+      )
     ).toBe(true);
   });
 });
@@ -951,6 +1023,101 @@ describe("permission-gated domain mutations", () => {
       status: "Active",
     });
     expect(transferred.state.policies[0].vehicleId).toBe("v1");
+  });
+
+  describe("ownership periods", () => {
+    const laterOwner: Vehicle = {
+      ...ownedVehicle,
+      id: "later",
+      customerId: "c2",
+      ownershipStartDate: "2026-03-01",
+    };
+    const stateWith = (...vehicles: Vehicle[]): InsuranceOpsState => ({
+      ...emptyState(),
+      customers: [owner, nextOwner],
+      vehicles,
+    });
+    const newVehicle = (ownershipStartDate: string) => ({
+      customerId: "c1",
+      registrationNumber: laterOwner.registrationNumber,
+      make: "Honda",
+      model: "Civic",
+      year: 2025,
+      color: "Blue",
+      vehicleType: "Private" as const,
+      ownershipStartDate,
+    });
+
+    it("rejects a backdated open-ended vehicle that runs into a later active owner", () => {
+      const state = stateWith(laterOwner);
+      const result = createVehicle(state, actor, newVehicle("2026-01-01"));
+      expect(result.result.ok).toBe(false);
+      expect(result.state).toBe(state);
+    });
+
+    it("allows a vehicle that starts when an earlier owner ended", () => {
+      const state = stateWith({
+        ...laterOwner,
+        ownershipStartDate: "2026-01-01",
+        ownershipEndDate: "2026-03-01",
+      });
+      expect(
+        createVehicle(state, actor, newVehicle("2026-03-01")).result.ok
+      ).toBe(true);
+      expect(
+        createVehicle(state, actor, newVehicle("2026-02-28")).result.ok
+      ).toBe(false);
+    });
+
+    it("rejects extending an ownership end date over a later active owner", () => {
+      const state = stateWith(
+        { ...ownedVehicle, ownershipEndDate: "2026-03-01" },
+        laterOwner
+      );
+      const extended = updateVehicle(state, actor, "v1", {
+        ownershipEndDate: "2026-04-01",
+      });
+      expect(extended.result.ok).toBe(false);
+      expect(extended.state).toBe(state);
+      expect(
+        updateVehicle(state, actor, "v1", { color: "Black" }).result.ok
+      ).toBe(true);
+    });
+
+    it("rejects an ownership end date before the start date", () => {
+      const state = stateWith(ownedVehicle);
+      expect(
+        updateVehicle(state, actor, "v1", { ownershipEndDate: "2025-12-31" })
+          .result.ok
+      ).toBe(false);
+    });
+
+    it("rejects reactivating an ended row that overlaps another active owner", () => {
+      const state = stateWith(
+        {
+          ...ownedVehicle,
+          status: "Inactive",
+          ownershipEndDate: "2026-04-01",
+        },
+        laterOwner
+      );
+      const result = setVehicleStatus(state, actor, "v1", "Active");
+      expect(result.result.ok).toBe(false);
+      expect(result.state).toBe(state);
+    });
+
+    it("rejects a transfer whose new period overlaps another active owner", () => {
+      const state = stateWith(ownedVehicle, {
+        ...laterOwner,
+        ownershipStartDate: "2026-09-01",
+      });
+      const result = transferVehicle(state, actor, "v1", {
+        toCustomerId: "c2",
+        transferDate: "2026-06-01",
+      });
+      expect(result.result.ok).toBe(false);
+      expect(result.state).toBe(state);
+    });
   });
 
   it("creates and updates Draft policies and normalizes expired Active policies", () => {

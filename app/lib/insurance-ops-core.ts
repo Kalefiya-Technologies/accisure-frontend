@@ -171,6 +171,44 @@ export function hasActiveOwnerConflict(
   });
 }
 
+export type OwnershipWindow = { start: string; end?: string | null };
+
+function isEmptyOwnershipWindow(window: OwnershipWindow): boolean {
+  return Boolean(window.end) && (window.end as string) <= window.start;
+}
+
+// Half-open periods [start, end); a missing end is open-ended and an empty period owns nothing.
+export function ownershipWindowsOverlap(
+  a: OwnershipWindow,
+  b: OwnershipWindow
+): boolean {
+  if (isEmptyOwnershipWindow(a) || isEmptyOwnershipWindow(b)) return false;
+  return (
+    (!b.end || a.start < b.end) && (!a.end || b.start < a.end)
+  );
+}
+
+// True when another Active row of the same physical vehicle owns it at any time
+// inside the window. Checking one date is not enough: a backdated or extended
+// period can run into a later owner.
+export function hasActiveOwnerOverlap(
+  vehicles: Vehicle[],
+  identity: VehicleIdentity,
+  window: OwnershipWindow,
+  excludeVehicleId?: string
+): boolean {
+  return vehicles.some(
+    (vehicle) =>
+      vehicle.id !== excludeVehicleId &&
+      vehicle.status === "Active" &&
+      samePhysicalIdentity(vehicle, identity) &&
+      ownershipWindowsOverlap(window, {
+        start: vehicle.ownershipStartDate,
+        end: vehicle.ownershipEndDate,
+      })
+  );
+}
+
 export function samePhysicalIdentity(
   a: VehicleIdentity,
   b: VehicleIdentity
@@ -1034,12 +1072,9 @@ export function createVehicle(
     return failed(state, "Customer not found");
   }
   if (
-    hasActiveOwnerConflict(
-      state.vehicles,
-      input,
-      undefined,
-      input.ownershipStartDate
-    )
+    hasActiveOwnerOverlap(state.vehicles, input, {
+      start: input.ownershipStartDate,
+    })
   ) {
     return failed(state, "Vehicle already has an active owner");
   }
@@ -1087,12 +1122,21 @@ export function updateVehicle(
   }
   const candidate = { ...current, ...updates };
   if (
+    candidate.ownershipEndDate &&
+    candidate.ownershipEndDate < candidate.ownershipStartDate
+  ) {
+    return failed(state, "Ownership end date precedes ownership start date");
+  }
+  if (
     candidate.status === "Active" &&
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       candidate,
-      vehicleId,
-      candidate.ownershipStartDate
+      {
+        start: candidate.ownershipStartDate,
+        end: candidate.ownershipEndDate,
+      },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has an active owner");
@@ -1140,11 +1184,11 @@ export function setVehicleStatus(
   }
   if (
     status === "Active" &&
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       vehicle,
-      vehicleId,
-      vehicle.ownershipStartDate
+      { start: vehicle.ownershipStartDate, end: vehicle.ownershipEndDate },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has an active owner");
@@ -1241,11 +1285,11 @@ export function transferVehicle(
     return failed(state, "Active policies must be resolved before transfer");
   }
   if (
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       source,
-      vehicleId,
-      input.transferDate
+      { start: input.transferDate },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has another active owner");
