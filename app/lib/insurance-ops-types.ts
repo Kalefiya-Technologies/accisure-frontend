@@ -207,7 +207,8 @@ export interface ActivityEvent {
     | "premium"
     | "payment"
     | "accident"
-    | "claim";
+    | "claim"
+    | "premium-rule";
   entityId: string;
   customerId?: string;
   action: string;
@@ -271,6 +272,8 @@ export interface Policy {
   coverageDetails: string;
   sumInsured: number;
   deductible: number;
+  /** Set by the server (ETB, USD or EUR); browser-only policies have none. */
+  currency?: string;
   startDate: string;
   endDate: string;
   status: PolicyStatus;
