@@ -54,7 +54,7 @@ interface PolicyFormProps {
   insuranceCompanies: InsuranceCompany[];
   initialValues?: PolicyFormValues;
   cancelHref: string;
-  submit: (payload: PolicyFormPayload) => OpsActionResult;
+  submit: (payload: PolicyFormPayload) => OpsActionResult | Promise<OpsActionResult>;
   onSuccess: (policyId: string) => void;
 }
 
@@ -178,6 +178,7 @@ export function PolicyForm({
     initialValues ?? emptyPolicyFormValues()
   );
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const startDate = values.startDate || today;
   const asOfDate = startDate;
 
@@ -218,20 +219,26 @@ export function PolicyForm({
     setError(null);
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     const payload = toPayload(resolvePolicyFormValues(values, today));
     if (typeof payload === "string") {
       setError(payload);
       return;
     }
 
-    const result = submit(payload);
-    if (result.ok) {
-      onSuccess(result.id ?? policyId ?? "");
-      return;
+    setSubmitting(true);
+    try {
+      const result = await submit(payload);
+      if (result.ok) {
+        onSuccess(result.id ?? policyId ?? "");
+        return;
+      }
+      setError(result.error);
+    } finally {
+      setSubmitting(false);
     }
-    setError(result.error);
   }
 
   const actionLabel = mode === "create" ? "Create Policy" : "Save Policy";
@@ -384,7 +391,7 @@ export function PolicyForm({
         <Link href={cancelHref}>
           <ActionButton intent="cancel" />
         </Link>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={submitting}>
           {actionLabel}
         </Button>
       </div>

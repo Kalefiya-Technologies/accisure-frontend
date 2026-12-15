@@ -832,6 +832,21 @@ describe("permission-gated domain mutations", () => {
     ).toBe(false);
   });
 
+  it("keeps the picked file out of stored document metadata", () => {
+    const state = { ...emptyState(), customers: [owner] };
+    const added = addCustomerDocument(state, actor, "c1", {
+      fileName: "id.pdf",
+      fileType: "application/pdf",
+      sizeBytes: 3,
+      purpose: "National ID scan",
+      storageRef: "local://identification/id.pdf",
+      file: new Blob(["pdf"]),
+    });
+
+    expect(added.result.ok).toBe(true);
+    expect(added.state.documents[0]).not.toHaveProperty("file");
+  });
+
   it.each(["Unverified", "More info requested"] as const)(
     "submits a customer for review from %s",
     (verificationStatus) => {

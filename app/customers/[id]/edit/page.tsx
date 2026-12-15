@@ -69,7 +69,7 @@ function EditCustomerContent() {
               customerId={customer.id}
               initialValues={customerToFormValues(customer)}
               cancelHref={`/customers/${customer.id}`}
-              submit={(payload: CustomerFormPayload, review) => {
+              submit={async (payload: CustomerFormPayload, review) => {
                 if (!currentUser) {
                   return { ok: false, error: "No authenticated user." };
                 }
@@ -79,14 +79,25 @@ function EditCustomerContent() {
                   name: `${currentUser.firstName} ${currentUser.lastName}`,
                   permissions: effectivePermissions,
                 };
-                const updated = updateCustomer(
+                const updated = await updateCustomer(
                   actor,
                   customer.id,
                   customerFields,
                   review
                 );
                 if (updated.ok && identificationScan) {
-                  addCustomerDocument(actor, customer.id, identificationScan);
+                  const uploaded = await addCustomerDocument(
+                    actor,
+                    customer.id,
+                    identificationScan
+                  );
+                  if (!uploaded.ok) {
+                    showToast({
+                      type: "warning",
+                      title: "ID scan not saved",
+                      message: `${uploaded.error} Try adding the scan again.`,
+                    });
+                  }
                 }
                 return updated;
               }}

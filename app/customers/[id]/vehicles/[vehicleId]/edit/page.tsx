@@ -50,13 +50,15 @@ function EditCustomerVehicleContent() {
     };
   }
 
-  function submitEdit(payload: VehicleFormPayload): OpsActionResult {
+  async function submitEdit(
+    payload: VehicleFormPayload
+  ): Promise<OpsActionResult> {
     const currentActor = actor();
     if (!currentActor || !vehicle) {
       return { ok: false, error: "No authenticated user." };
     }
 
-    const updateResult = updateVehicle(currentActor, vehicle.id, {
+    const updateResult = await updateVehicle(currentActor, vehicle.id, {
       registrationNumber: payload.registrationNumber,
       make: payload.make,
       model: payload.model,
@@ -69,7 +71,7 @@ function EditCustomerVehicleContent() {
     if (!updateResult.ok) return updateResult;
 
     if (payload.status !== vehicle.status) {
-      const statusResult = setVehicleStatus(
+      const statusResult = await setVehicleStatus(
         currentActor,
         vehicle.id,
         payload.status
@@ -81,7 +83,7 @@ function EditCustomerVehicleContent() {
       canVerify &&
       payload.verificationStatus !== vehicle.verificationStatus
     ) {
-      const verificationResult = setVehicleVerificationStatus(
+      const verificationResult = await setVehicleVerificationStatus(
         currentActor,
         vehicle.id,
         payload.verificationStatus

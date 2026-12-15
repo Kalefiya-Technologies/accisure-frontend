@@ -71,12 +71,12 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     setMatch(account);
   }
 
-  function linkAccount() {
+  async function linkAccount() {
     if (!match || !actor) {
       setError("You must be signed in to link a portal account.");
       return;
     }
-    const result = linkPortalAccount(actor, customer.id, {
+    const result = await linkPortalAccount(actor, customer.id, {
       ...match,
       role: "Vehicle Owner",
     });
@@ -90,14 +90,14 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     setMessage("Portal account linked.");
   }
 
-  function unlinkAccount() {
+  async function unlinkAccount() {
     if (!actor) {
       setError("You must be signed in to unlink a portal account.");
       setConfirmingUnlink(false);
       return;
     }
-    const result = unlinkPortalAccount(actor, customer.id);
     setConfirmingUnlink(false);
+    const result = await unlinkPortalAccount(actor, customer.id);
     if (!result.ok) {
       setError(result.error ?? "Unable to unlink the portal account.");
       return;

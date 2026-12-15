@@ -12,6 +12,18 @@ import {
 import type { ReactNode } from "react";
 import { useToast } from "@/app/components/ui";
 import {
+  crmApiActions,
+  isCrmAction,
+  type CrmActionName,
+} from "@/app/context/crm-api-actions";
+import { BACKEND_SESSION_EVENT } from "@/app/lib/backend-session";
+import {
+  EMPTY_CRM,
+  fetchCrmSnapshot,
+  pickCrmSlice,
+  type CrmSnapshot,
+} from "@/app/lib/crm-api";
+import {
   activatePolicy,
   addAccidentAttachment,
   addClaimAttachment,
@@ -56,6 +68,8 @@ import type {
   OpsActionResult,
   StorageStatus,
 } from "@/app/lib/insurance-ops-types";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 
 /** Bumped so browsers drop previously seeded demo dashboard records. */
 export const STORAGE_KEY = "accisure.insuranceOps.v5";
@@ -385,21 +399,55 @@ const mutationReducers = {
   appealRejectedClaim,
 };
 
+type MutationName = keyof typeof mutationReducers;
+
 type DropState<Arguments extends readonly unknown[]> =
   Arguments extends readonly [unknown, ...infer Rest] ? Rest : never;
 
+type ActionResult<Name extends MutationName> = Name extends CrmActionName
+  ? Promise<OpsActionResult>
+  : OpsActionResult;
+
 export type InsuranceOpsActions = {
-  [Name in keyof typeof mutationReducers]: (
+  [Name in MutationName]: (
     ...args: DropState<Parameters<(typeof mutationReducers)[Name]>>
-  ) => OpsActionResult;
+  ) => ActionResult<Name>;
 };
 
 export type InsuranceOpsContextValue = InsuranceOpsActions & {
   state: InsuranceOpsState;
   storageStatus: StorageStatus;
   isHydrated: boolean;
+  /** CRM records come from the Nest API instead of browser storage. */
+  apiMode: boolean;
+  loadError: string | null;
   retryHydrate: () => void;
 };
+
+/** Server CRM lists replace the browser ones; the company joins the insurer list. */
+export function withCrmSnapshot(
+  state: InsuranceOpsState,
+  crm: CrmSnapshot
+): InsuranceOpsState {
+  return {
+    ...state,
+    ...pickCrmSlice(crm),
+    insuranceCompanies: [
+      ...state.insuranceCompanies.filter(
+        (company) => company.id !== crm.company.id
+      ),
+      crm.company,
+    ],
+  };
+}
+
+/** Browser storage keeps its own CRM lists; server records are never written to it. */
+export function keepStoredCrm(
+  next: InsuranceOpsState,
+  stored: InsuranceOpsState
+): InsuranceOpsState {
+  return { ...next, ...pickCrmSlice(stored) };
+}
 
 const initialSnapshot = (): StoreSnapshot => ({
   state: createEmptyState(),
@@ -413,23 +461,63 @@ const InsuranceOpsContext = createContext<InsuranceOpsContextValue | null>(
   null
 );
 
+/** Counts storage reloads so a snapshot answer that arrives after a newer load is dropped. */
+let loadSequence = 0;
+
 export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
+  const apiMode = useCompanyApiSession();
   const [snapshot, setSnapshot] = useState<StoreSnapshot>(initialSnapshot);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [crm, setCrm] = useState<CrmSnapshot | null>(null);
   const didHydrate = useRef(false);
   const didToastCorruptReset = useRef(false);
 
-  const hydrateFromStorage = useCallback(() => {
-    if (typeof window === "undefined") return;
-    const hydration = hydrateInsuranceOpsStorage(window.localStorage);
-    const next = { ...hydration, isHydrated: true };
-    setSnapshot(next);
+  const pullCrm = useCallback(async () => {
+    const seq = loadSequence;
+    try {
+      const crm = await fetchCrmSnapshot();
+      if (seq !== loadSequence) return;
+      setCrm(crm);
+      setLoadError(null);
+      setSnapshot((current) => ({
+        ...current,
+        state: withCrmSnapshot(current.state, crm),
+        isHydrated: true,
+      }));
+    } catch (error) {
+      if (seq !== loadSequence) return;
+      setLoadError(nestErrorMessage(error));
+      setSnapshot((current) => ({ ...current, isHydrated: true }));
+    }
   }, []);
 
+  const hydrateFromStorage = useCallback(() => {
+    if (typeof window === "undefined") return;
+    loadSequence += 1;
+    setCrm(null);
+    const hydration = hydrateInsuranceOpsStorage(window.localStorage);
+    if (!isCompanyApiSession()) {
+      setLoadError(null);
+      setSnapshot({ ...hydration, isHydrated: true });
+      return;
+    }
+    setSnapshot({
+      ...hydration,
+      state: { ...hydration.state, ...EMPTY_CRM },
+      isHydrated: false,
+    });
+    void pullCrm();
+  }, [pullCrm]);
+
   useEffect(() => {
-    if (didHydrate.current) return;
-    didHydrate.current = true;
-    hydrateFromStorage();
+    if (!didHydrate.current) {
+      didHydrate.current = true;
+      hydrateFromStorage();
+    }
+    window.addEventListener(BACKEND_SESSION_EVENT, hydrateFromStorage);
+    return () =>
+      window.removeEventListener(BACKEND_SESSION_EVENT, hydrateFromStorage);
   }, [hydrateFromStorage]);
 
   useEffect(() => {
@@ -449,8 +537,17 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
     });
   }, [showToast, snapshot.storageStatus]);
 
-  const execute = useCallback(
-    (name: keyof typeof mutationReducers, args: unknown[]): OpsActionResult => {
+  useEffect(() => {
+    if (!loadError) return;
+    showToast({
+      type: "error",
+      title: "Company records unavailable",
+      message: loadError,
+    });
+  }, [loadError, showToast]);
+
+  const runLocal = useCallback(
+    (name: MutationName, args: unknown[]): OpsActionResult => {
       if (!snapshot.isHydrated) {
         return { ok: false, error: "Insurance operations are still loading." };
       }
@@ -460,16 +557,26 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
       ) {
         return { ok: false, error: NEWER_VERSION_ERROR };
       }
+      if (!crm && isCompanyApiSession()) {
+        return { ok: false, error: "Company records are not loaded yet." };
+      }
 
       const reducer = mutationReducers[name] as unknown as (
         state: InsuranceOpsState,
         ...parameters: unknown[]
       ) => OpsMutation;
-      const current = hydrateInsuranceOpsStorage(window.localStorage);
+      const stored = hydrateInsuranceOpsStorage(window.localStorage);
+      const current = crm
+        ? { ...stored, state: withCrmSnapshot(stored.state, crm) }
+        : stored;
       const mutation = runInsuranceOpsMutation(
         current,
         (state) => reducer(state, ...args),
-        (state) => window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+        (state) =>
+          window.localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(crm ? keepStoredCrm(state, stored.state) : state)
+          )
       );
 
       if (
@@ -484,16 +591,39 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
       }
       return mutation.result;
     },
-    [snapshot.isHydrated, snapshot.persistAllowed, snapshot.storageStatus]
+    [crm, snapshot.isHydrated, snapshot.persistAllowed, snapshot.storageStatus]
+  );
+
+  const runCrm = useCallback(
+    async (name: CrmActionName, args: unknown[]): Promise<OpsActionResult> => {
+      const action = crmApiActions[name] as unknown as (
+        ...parameters: unknown[]
+      ) => Promise<OpsActionResult>;
+      const result = await action(...args.slice(1));
+      if (result.ok) await pullCrm();
+      return result;
+    },
+    [pullCrm]
+  );
+
+  const dispatch = useCallback(
+    (name: MutationName, args: unknown[]) => {
+      if (!isCrmAction(name)) return runLocal(name, args);
+      return isCompanyApiSession()
+        ? runCrm(name, args)
+        : Promise.resolve(runLocal(name, args));
+    },
+    [runCrm, runLocal]
   );
 
   const actions = useMemo(() => {
     return Object.fromEntries(
-      (Object.keys(mutationReducers) as Array<keyof typeof mutationReducers>).map(
-        (name) => [name, (...args: unknown[]) => execute(name, args)]
-      )
-    ) as InsuranceOpsActions;
-  }, [execute]);
+      (Object.keys(mutationReducers) as MutationName[]).map((name) => [
+        name,
+        (...args: unknown[]) => dispatch(name, args),
+      ])
+    ) as unknown as InsuranceOpsActions;
+  }, [dispatch]);
 
   const value = useMemo<InsuranceOpsContextValue>(
     () => ({
@@ -501,9 +631,11 @@ export function InsuranceOpsProvider({ children }: { children: ReactNode }) {
       state: snapshot.state,
       storageStatus: snapshot.storageStatus,
       isHydrated: snapshot.isHydrated,
+      apiMode,
+      loadError,
       retryHydrate: hydrateFromStorage,
     }),
-    [actions, hydrateFromStorage, snapshot]
+    [actions, apiMode, hydrateFromStorage, loadError, snapshot]
   );
 
   return (

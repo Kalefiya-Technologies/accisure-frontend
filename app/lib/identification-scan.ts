@@ -45,6 +45,8 @@ export interface IdentificationScanMeta {
   sizeBytes: number;
   purpose: string;
   storageRef: string;
+  /** Uploaded with the customer in a company API session; never stored in the browser. */
+  file?: Blob;
 }
 
 export interface ExtractedIdentification {
@@ -384,5 +386,6 @@ export function buildIdentificationScanMeta(
     sizeBytes: file.size,
     purpose: identificationScanPurpose(idType),
     storageRef: `local://identification/${encodeURIComponent(file.name)}`,
+    file: file instanceof Blob ? file : undefined,
   };
 }

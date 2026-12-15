@@ -77,18 +77,15 @@ export function CustomerAccountStatusActions({
   );
   const confirmation = pendingStatus ? STATUS_CONFIRM[pendingStatus] : null;
 
-  function confirmStatusChange() {
+  async function confirmStatusChange() {
     if (!pendingStatus || !actor) {
       setError("No authenticated user.");
       setPendingStatus(null);
       return;
     }
-    const result = setCustomerAccountStatus(
-      actor,
-      customerId,
-      pendingStatus
-    );
+    const status = pendingStatus;
     setPendingStatus(null);
+    const result = await setCustomerAccountStatus(actor, customerId, status);
     setError(result.ok ? "" : (result.error ?? "Unable to update account status."));
   }
 

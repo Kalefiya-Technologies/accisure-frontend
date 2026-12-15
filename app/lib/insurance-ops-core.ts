@@ -967,7 +967,7 @@ export function addCustomerDocument(
   input: Omit<
     CustomerDocument,
     "id" | "customerId" | "uploadedBy" | "uploadedAt"
-  >
+  > & { file?: Blob }
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
@@ -1000,7 +1000,13 @@ export function addCustomerDocument(
   }
 
   const document: CustomerDocument = {
-    ...input,
+    fileName: input.fileName,
+    fileType: input.fileType,
+    sizeBytes: input.sizeBytes,
+    purpose: input.purpose,
+    storageRef: input.storageRef,
+    vehicleId: input.vehicleId,
+    policyId: input.policyId,
     id: createId("document"),
     customerId,
     uploadedBy: actor.accountId,
