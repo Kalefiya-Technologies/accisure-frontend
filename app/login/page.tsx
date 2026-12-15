@@ -1,12 +1,13 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Check,
   ClipboardList,
+  Fingerprint,
   KeyRound,
   UserPlus,
 } from "lucide-react";
@@ -15,6 +16,22 @@ import {
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
 } from "@/app/lib/auth-core";
+import {
+  isBackendAuthConfigured,
+  isNestAuthError,
+  nestLogin,
+  type AuthPortal,
+  type TokenPair,
+} from "@/app/lib/backend-auth";
+import {
+  nestPasskeyAuthenticateOptions,
+  nestPasskeyAuthenticateVerify,
+} from "@/app/lib/backend-mfa";
+import {
+  formatPasskeyError,
+  isPasskeySupported,
+  startPasskeyAuthentication,
+} from "@/app/lib/webauthn-browser";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { LoginEcosystemHero } from "@/app/components/auth/LoginEcosystemHero";
 import {
@@ -41,6 +58,8 @@ const COMPANY_SIGN_IN_ROLES = [
   "Management",
 ] as const;
 
+const subscribeNoop = () => () => {};
+
 function formatCountdown(seconds: number): string {
   const safe = Math.max(0, seconds);
   const mins = Math.floor(safe / 60);
@@ -51,7 +70,13 @@ function formatCountdown(seconds: number): string {
 export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, logout, getLockoutStatus, rememberedEmail } = useAuth();
+  const {
+    logout,
+    getLockoutStatus,
+    rememberedEmail,
+    establishBackendSession,
+    beginBackendTotpChallenge,
+  } = useAuth();
   const { showToast } = useToast();
 
   const initialStateParam = searchParams.get("state");
@@ -59,6 +84,13 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
   const [identifier, setIdentifier] = useState(rememberedEmail ?? "");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(Boolean(rememberedEmail));
+  const [submitting, setSubmitting] = useState(false);
+  const [passkeySubmitting, setPasskeySubmitting] = useState(false);
+  const passkeySupported = useSyncExternalStore(
+    subscribeNoop,
+    isPasskeySupported,
+    () => false
+  );
 
   const [accountState, setAccountState] = useState<"Locked" | "Suspended" | null>(
     initialStateParam === "suspended" ? "Suspended" : null
@@ -127,48 +159,134 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     if (Object.keys(nextFieldErrors).length > 0 || !parsed) return;
 
     setIdentifier(parsed.value);
-    completeSignIn(parsed.value, password);
+    void completeSignIn(parsed.value, password);
   }
 
-  function completeSignIn(nextIdentifier: string, nextPassword: string) {
-    const result = login(nextIdentifier, nextPassword, rememberMe);
+  function finalizeBackendSignIn(tokens: TokenPair, nextIdentifier: string) {
+    const result = establishBackendSession(tokens, nextIdentifier, rememberMe);
     if (!result.ok) {
-      if (result.accountState === "Locked") {
-        setAccountState("Locked");
-        setLockedUntil(result.lockedUntil ?? null);
-      } else if (result.accountState === "Suspended") {
-        setAccountState("Suspended");
-      }
-
-      setFormError(result.error ?? "Unable to sign in.");
-      if (result.redirectTo) {
-        router.push(result.redirectTo);
-      }
+      setFormError(result.error ?? "Unable to establish session.");
       return;
     }
 
     const openedPlatform = result.redirectTo === "/platform";
     if (entry === "public" && openedPlatform) {
       logout();
-      setFormError(
-        "Platform administrators should sign in from Platform login."
-      );
+      setFormError("This portal is for company accounts only.");
       return;
     }
     if (entry === "platform" && !openedPlatform) {
       logout();
-      setFormError(
-        "This page is for platform administrators. Company staff should use company sign in."
-      );
+      setFormError("This portal is for platform administrators only.");
       return;
     }
 
     showToast({
       type: "success",
-      title: entry === "platform" ? "Signed in" : "Signed in",
+      title: "Signed in",
       message: "Welcome back.",
     });
     router.push(result.redirectTo ?? "/dashboard");
+  }
+
+  function handleNestAuthError(error: unknown, fallbackMessage: string) {
+    if (isNestAuthError(error)) {
+      if (error.code === "AUTH_ACCOUNT_LOCKED" || error.status === 423) {
+        setAccountState("Locked");
+        const until =
+          typeof error.details?.lockedUntil === "string"
+            ? error.details.lockedUntil
+            : null;
+        setLockedUntil(until);
+        setFormError(error.message);
+        return;
+      }
+      if (error.code === "AUTH_ACCOUNT_SUSPENDED") {
+        setAccountState("Suspended");
+        setFormError(error.message);
+        return;
+      }
+      if (error.code === "AUTH_FORBIDDEN_PORTAL") {
+        setFormError(
+          entry === "platform"
+            ? "This portal is for platform administrators only."
+            : "This portal is for company accounts only."
+        );
+        return;
+      }
+      setFormError(error.message);
+      return;
+    }
+    setFormError(fallbackMessage);
+  }
+
+  async function completeSignIn(nextIdentifier: string, nextPassword: string) {
+    if (!isBackendAuthConfigured()) {
+      setFormError(
+        "Authentication API is not configured. Set NEXT_PUBLIC_API_BASE_URL."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    const portal: AuthPortal = entry === "platform" ? "PLATFORM" : "COMPANY";
+    try {
+      const outcome = await nestLogin(portal, nextIdentifier, nextPassword);
+      if (outcome.kind === "mfa") {
+        const mfa = beginBackendTotpChallenge({
+          mfaToken: outcome.mfaToken,
+          portal,
+          email: nextIdentifier,
+          rememberMe,
+        });
+        router.push(mfa.redirectTo ?? "/verify-otp");
+        return;
+      }
+
+      finalizeBackendSignIn(outcome.tokens, nextIdentifier);
+    } catch (error) {
+      handleNestAuthError(error, "Unable to reach the authentication service.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePasskeySignIn() {
+    setFormError(null);
+    setAccountState(null);
+    setFieldErrors({});
+
+    if (!isBackendAuthConfigured()) {
+      setFormError(
+        "Authentication API is not configured. Set NEXT_PUBLIC_API_BASE_URL."
+      );
+      return;
+    }
+
+    setPasskeySubmitting(true);
+    const portal: AuthPortal = entry === "platform" ? "PLATFORM" : "COMPANY";
+    try {
+      const { options, challengeId } = await nestPasskeyAuthenticateOptions();
+      const responsePayload = await startPasskeyAuthentication(options);
+      const { tokens, email } = await nestPasskeyAuthenticateVerify({
+        challengeId,
+        portal,
+        response: responsePayload,
+      });
+      finalizeBackendSignIn(tokens, email);
+    } catch (error) {
+      if (isNestAuthError(error)) {
+        handleNestAuthError(error, "Unable to sign in with passkey.");
+      } else if ((error as { name?: unknown } | null)?.name === "NotAllowedError") {
+        setFormError(
+          "Passkey sign-in was cancelled. No passkey yet? Sign in with your password, then add one under Profile → Passkeys."
+        );
+      } else {
+        setFormError(formatPasskeyError(error, "Unable to sign in with passkey."));
+      }
+    } finally {
+      setPasskeySubmitting(false);
+    }
   }
 
   return (
@@ -265,31 +383,26 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
           variant="primary"
           size="lg"
           fullWidth
-          disabled={isLocked}
+          disabled={isLocked || submitting || passkeySubmitting}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          Sign in
+          {submitting ? "Signing in…" : "Sign in"}
         </Button>
-      </form>
 
-      {entry === "platform" && (
-        <section className="mt-6 space-y-2 border-t border-navy/10 pt-5">
-          <h2 className="text-sm font-semibold text-navy">Who can sign in here?</h2>
-          <ul className="space-y-1.5">
-            <li className="flex items-center gap-2 text-sm text-navy/75">
-              <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-              <span>Platform Administrator</span>
-            </li>
-          </ul>
-          <p className="text-xs text-navy/55">
-            Company staff should use{" "}
-            <Link href="/login" className="font-semibold text-primary hover:underline">
-              company sign in
-            </Link>
-            .
-          </p>
-        </section>
-      )}
+        {passkeySupported && (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            fullWidth
+            disabled={isLocked || submitting || passkeySubmitting}
+            leftIcon={<Fingerprint className="h-4 w-4" />}
+            onClick={() => void handlePasskeySignIn()}
+          >
+            {passkeySubmitting ? "Waiting for passkey…" : "Sign in with Passkey"}
+          </Button>
+        )}
+      </form>
 
       {entry === "public" && (
         <>

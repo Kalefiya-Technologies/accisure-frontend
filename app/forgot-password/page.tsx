@@ -3,11 +3,16 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, KeyRound, Phone, RefreshCw } from "lucide-react";
-import { useAuth, type OtpChallengeSummary } from "@/app/context/AuthContext";
+import type { OtpChallengeSummary } from "@/app/context/AuthContext";
 import {
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
 } from "@/app/lib/auth-core";
+import {
+  isBackendAuthConfigured,
+  isNestAuthError,
+  nestForgotPassword,
+} from "@/app/lib/backend-auth";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
@@ -32,11 +37,11 @@ function secondsUntil(iso?: string, nowMs = 0): number {
 }
 
 export default function ForgotPasswordPage() {
-  const { requestPasswordReset } = useAuth();
   const { showToast } = useToast();
 
   const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(null);
   const [recoveryInfo, setRecoveryInfo] = useState<{
     message: string;
@@ -65,47 +70,63 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  function submitRecovery() {
+  async function submitRecovery() {
     setError(null);
 
     const parsed = normalizeAuthIdentifier(identifier);
     if (!identifier.trim()) {
-      setError("Phone number (+251) or email address is required.");
+      setError("Email address is required.");
       return;
     }
-    if (!parsed) {
-      setError("Enter a valid +251 phone number (e.g. +251911000000) or email address.");
+    if (!parsed || parsed.kind !== "email") {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    if (!isBackendAuthConfigured()) {
+      setError("Authentication API is not configured.");
       return;
     }
 
     setIdentifier(parsed.value);
     setNowMs(Date.now());
-    const result = requestPasswordReset(parsed.value);
-    if (result.otpChallenge) {
-      setChallenge(result.otpChallenge);
+    setSubmitting(true);
+    try {
+      await nestForgotPassword(parsed.value);
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      setChallenge({
+        identifier: parsed.value,
+        purpose: "recovery",
+        status: "sent",
+        expiresAt,
+        resendAvailableAt: new Date(Date.now() + 60 * 1000).toISOString(),
+        remainingResends: 2,
+      });
+      setRecoveryInfo({
+        message:
+          "If that account exists, a recovery code was sent to your email.",
+        code: "",
+        identifier: parsed.value,
+      });
+      showToast({
+        type: "info",
+        title: "Check your email",
+        message: "Use the 6-digit code from your inbox to reset the password.",
+      });
+    } catch (err) {
+      if (isNestAuthError(err)) {
+        setError(err.message);
+      } else {
+        setError("Unable to reach the authentication service.");
+      }
+    } finally {
+      setSubmitting(false);
     }
-
-    if (!result.ok) {
-      setError(result.error ?? "Unable to initiate password recovery.");
-      return;
-    }
-
-    setRecoveryInfo({
-      message:
-        result.info ?? "Recovery OTP sent. Proceed to reset password.",
-      code: result.recoveryCode ?? "",
-      identifier: parsed.value,
-    });
-    showToast({
-      type: "info",
-      title: "Recovery OTP sent",
-      message: "Use the 6-digit OTP to reset your password.",
-    });
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    submitRecovery();
+    void submitRecovery();
   }
 
   return (
@@ -120,7 +141,7 @@ export default function ForgotPasswordPage() {
               Forgot password
             </h1>
             <p className="text-sm text-navy/65">
-              Enter your +251 phone number or email to receive a recovery OTP.
+              Enter your email to receive a real recovery code in your inbox.
             </p>
           </div>
         </div>
@@ -184,7 +205,7 @@ export default function ForgotPasswordPage() {
             <Link
               href={`/reset-password?identifier=${encodeURIComponent(
                 recoveryInfo.identifier
-              )}&code=${encodeURIComponent(recoveryInfo.code)}`}
+              )}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-card transition hover:bg-primary/90"
             >
               Reset password
@@ -196,19 +217,15 @@ export default function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
         <TextInput
-          label="Phone Number (+251) or Email"
-          type="text"
+          label="Email"
+          type="email"
           required
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           onBlur={handleNormalizeBlur}
-          placeholder="+251911000000 or owner@accisure.com"
+          placeholder="you@example.com"
           leftIcon={<Phone className="h-4 w-4" />}
-          helperText={
-            normalizedPhone
-              ? `Normalized Ethiopian phone: ${normalizedPhone}`
-              : "Ethiopian mobile numbers are normalized to +251."
-          }
+          helperText="We email a 6-digit recovery code to this address."
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -217,8 +234,8 @@ export default function ForgotPasswordPage() {
               type="button"
               variant="outline"
               size="lg"
-              disabled={resendRemaining > 0}
-              onClick={submitRecovery}
+              disabled={submitting || resendRemaining > 0}
+              onClick={() => void submitRecovery()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               {resendRemaining > 0
@@ -231,9 +248,10 @@ export default function ForgotPasswordPage() {
             variant="primary"
             size="lg"
             className="flex-1"
+            disabled={submitting}
             rightIcon={<ArrowRight className="h-4 w-4" />}
           >
-            Send recovery OTP
+            {submitting ? "Sending…" : "Send recovery OTP"}
           </Button>
         </div>
       </form>

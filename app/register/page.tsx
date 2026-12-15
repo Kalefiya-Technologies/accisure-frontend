@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { normalizePhoneNumber } from "@/app/lib/auth-core";
+import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
@@ -49,11 +49,13 @@ export default function RegisterPage() {
       nextErrors.email = "Enter a valid email address.";
     }
 
-    const normalizedPhone = normalizePhoneNumber(phone);
-    if (!phone.trim()) {
+    const digitsOnly = phone.replace(/\D/g, "");
+    const hasLocalNumber = digitsOnly.replace(/^251/, "").length >= 9;
+    const normalizedPhone = normalizeEthiopianPhone(phone);
+    if (!hasLocalNumber) {
       nextErrors.phone = "Phone number is required.";
     } else if (!normalizedPhone) {
-      nextErrors.phone = "Enter a valid phone number with country code.";
+      nextErrors.phone = "Enter a valid Ethiopian mobile number, for example 911555010.";
     }
 
     if (!password) {

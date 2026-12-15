@@ -40,6 +40,16 @@ import type {
   UserAccount,
   UserRole,
 } from "@/app/lib/auth-types";
+import type { AuthPortal, TokenPair } from "@/app/lib/backend-auth";
+import {
+  clearBackendMfaChallenge,
+  clearBackendTokens,
+  decodeAccessToken,
+  mapNestRolesToFrontend,
+  redirectForBackendPortal,
+  saveBackendMfaChallenge,
+  saveBackendTokens,
+} from "@/app/lib/backend-session";
 
 export {
   ALL_GRANULAR_PERMISSIONS,
@@ -130,6 +140,19 @@ interface AuthContextValue {
     email: string;
   } | null;
   login: (identifier: string, password: string, rememberMe?: boolean) => AuthActionResult;
+  /** Persist Nest JWT session into the local auth store so existing shells/guards work. */
+  establishBackendSession: (
+    tokens: TokenPair,
+    email: string,
+    rememberMe?: boolean
+  ) => AuthActionResult;
+  /** Hold Nest MFA challenge and point the UI at the TOTP step. */
+  beginBackendTotpChallenge: (input: {
+    mfaToken: string;
+    portal: AuthPortal;
+    email: string;
+    rememberMe?: boolean;
+  }) => AuthActionResult;
   requestOtp: (identifier: string, purpose?: OtpPurpose) => AuthActionResult;
   verifyOtp: (
     identifier: string,
@@ -190,77 +213,27 @@ interface AuthStoreState {
   loginAttempts: Record<string, LoginAttemptState>;
 }
 
-type AccountProfile = Pick<
-  UserAccount,
-  "id" | "firstName" | "lastName" | "email" | "phone" | "role" | "createdAt"
->;
-
-const STORAGE_KEY = "accisure_auth_store_v8";
-const DEMO_PASSWORD = "Password123!";
+const STORAGE_KEY = "accisure_auth_store_v9";
+/** Legacy demo insurer id kept only for migrating old local sessions. */
 const DEMO_INSURER_ID = "insurer-demo-001";
 
-function demoAccount(
-  profile: AccountProfile,
-  status: AccountStatus = "Active",
-): UserAccount {
-  return {
-    ...profile,
-    password: DEMO_PASSWORD,
-    roles: [profile.role],
-    ...(isInsurerWorkspaceRole(profile.role)
-      ? { insurerId: DEMO_INSURER_ID }
-      : {}),
-    customPermissions: [],
-    status,
-    emailVerified: status !== "Pending",
-    phoneVerified: status !== "Pending",
-    isSeed: true,
-  };
-}
+/** Former mock-only accounts (never used for Nest JWT sessions). */
+const LEGACY_DEMO_EMAILS = new Set([
+  "officer@accisure.com",
+  "garage@accisure.com",
+  "surveyor@accisure.com",
+  "investigator@accisure.com",
+  "underwriter@accisure.com",
+  "payments@accisure.com",
+  "support@accisure.com",
+  "owner@accisure.com",
+  "staff@accisure.com",
+  "suspended@accisure.com",
+  "pending@accisure.com",
+]);
 
-/** Dev/bootstrap accounts only. Merged into local sessions when missing. */
-const SEED_ACCOUNTS: UserAccount[] = [
-  demoAccount({
-    id: "USR-1004", firstName: "David", lastName: "Kerr",
-    email: "admin@accisure.com", phone: "+251911201400",
-    role: "Platform Administrator", createdAt: "2026-08-01",
-  }),
-  demoAccount({
-    id: "USR-1002", firstName: "Elena", lastName: "Rostova",
-    email: "officer@accisure.com", phone: "+251911201402",
-    role: "Insurance Officer", createdAt: "2026-09-18",
-  }),
-  demoAccount({
-    id: "USR-GARAGE-01", firstName: "Helen", lastName: "Bekele",
-    email: "garage@accisure.com", phone: "+251911201401",
-    role: "Garage Manager", createdAt: "2026-08-01",
-  }),
-  demoAccount({
-    id: "USR-1005", firstName: "Nadia", lastName: "Chen",
-    email: "surveyor@accisure.com", phone: "+251911201405",
-    role: "Surveyor", createdAt: "2026-10-03",
-  }),
-  demoAccount({
-    id: "USR-1006", firstName: "Liam", lastName: "Grant",
-    email: "investigator@accisure.com", phone: "+251911201406",
-    role: "Claims Fraud Investigator", createdAt: "2026-10-15",
-  }),
-  demoAccount({
-    id: "USR-1012", firstName: "Hanna", lastName: "Bekele",
-    email: "underwriter@accisure.com", phone: "+251911201411",
-    role: "Underwriter", createdAt: "2026-10-09",
-  }),
-  demoAccount({
-    id: "USR-1007", firstName: "Priya", lastName: "Nair",
-    email: "payments@accisure.com", phone: "+251911201407",
-    role: "Payment Administrator", createdAt: "2026-10-20",
-  }),
-  demoAccount({
-    id: "USR-1016", firstName: "Meron", lastName: "Alemu",
-    email: "support@accisure.com", phone: "+251911201415",
-    role: "Customer Service", createdAt: "2026-10-13",
-  }),
-];
+/** No bootstrap mock users — sign-in is Nest/Postgres only. */
+const SEED_ACCOUNTS: UserAccount[] = [];
 
 const INITIAL_STORE: AuthStoreState = {
   accounts: SEED_ACCOUNTS,
@@ -321,8 +294,19 @@ function normalizeStoredRole(role: string): UserRole {
   return migrateLegacyPlatformRole(role);
 }
 
-function isRemovedStaffDemo(account: { id: string; email: string }) {
-  return account.id === "USR-DEMO-STAFF" || emailKey(account.email) === "staff@accisure.com";
+function isRemovedStaffDemo(account: {
+  id: string;
+  email: string;
+  isSeed?: boolean;
+  password?: string;
+}) {
+  // Keep Nest-backed sessions (UUID ids, no isSeed). Only drop old local mock seeds.
+  if (account.isSeed === true) return true;
+  if (account.id === "USR-DEMO-STAFF") return true;
+  if (account.id.startsWith("USR-")) {
+    return LEGACY_DEMO_EMAILS.has(emailKey(account.email));
+  }
+  return false;
 }
 
 function settleStoredRoles(roles: UserRole[]): UserRole[] {
@@ -407,6 +391,7 @@ function readLegacyAuthRaw(): string | null {
   if (typeof window === "undefined") return null;
   return (
     window.localStorage.getItem(STORAGE_KEY) ??
+    window.localStorage.getItem("accisure_auth_store_v8") ??
     window.localStorage.getItem("accisure_auth_store_v7") ??
     window.localStorage.getItem("accisure_auth_store_v6")
   );
@@ -442,7 +427,7 @@ function readStore(): AuthStoreState {
       loginAttempts: {},
     };
     cached = { raw, state };
-    // Persist healed seed passwords into the current store key.
+    // Persist healed session (demo accounts stripped) into the current store key.
     if (typeof window !== "undefined") {
       const healed = JSON.stringify(state);
       if (window.localStorage.getItem(STORAGE_KEY) !== healed) {
@@ -1004,35 +989,96 @@ const actions = {
     return { id: account.id, email: account.email };
   },
 
-  login(identifier, password, rememberMe = false) {
+  login(_identifier, _password, _rememberMe = false) {
+    return {
+      ok: false,
+      error: "Sign in requires the AcciSure API. Use platform or company login against the backend.",
+    };
+  },
+
+  establishBackendSession(tokens, email, rememberMe = false) {
+    const claims = decodeAccessToken(tokens.accessToken);
+    if (!claims) {
+      return { ok: false, error: "Invalid access token from server." };
+    }
+
+    const frontendRoles = mapNestRolesToFrontend(claims.roles ?? []);
+    const primaryRole = frontendRoles[0] ?? ("Insurance Officer" as UserRole);
+    const emailNormalized = emailKey(email);
     const state = readStore();
-    const now = Date.now();
-    const account = findAccount(state, identifier);
-    const aKey = attemptKeyFor(account, identifier);
+    const existing = state.accounts.find(
+      (account) => account.id === claims.sub || emailKey(account.email) === emailNormalized
+    );
 
-    const lock = readLockout(state, aKey, now);
-    if (lock.locked && lock.lockedUntil) {
-      return lockedResult(lock.lockedUntil, lock.remainingSeconds);
-    }
+    const account: UserAccount = {
+      id: claims.sub,
+      firstName: existing?.firstName ?? (claims.portal === "PLATFORM" ? "Platform" : "Company"),
+      lastName: existing?.lastName ?? "Admin",
+      email: emailNormalized,
+      phone: existing?.phone ?? "",
+      password: "",
+      role: primaryRole,
+      roles: frontendRoles,
+      customPermissions: existing?.customPermissions,
+      insurerId: claims.insurerId ?? undefined,
+      status: "Active",
+      emailVerified: true,
+      phoneVerified: true,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      isSeed: false,
+    };
 
-    if (!account || account.password !== password) {
-      const { nextAttempts, result } = recordFailedAuthAttempt(
-        state,
-        aKey,
-        now,
-        "Invalid phone number, email, or password."
-      );
-      writeStore({
-        ...state,
-        currentUserId: null,
-        pendingTotpUserId: null,
-        pendingTotpIdentifier: null,
-        loginAttempts: nextAttempts,
-      });
-      return result;
-    }
+    saveBackendTokens(tokens, claims.portal, rememberMe);
+    clearBackendMfaChallenge();
 
-    return finalizeAuthenticatedSession(state, account, rememberMe, aKey);
+    writeStore({
+      ...state,
+      accounts: [
+        ...state.accounts.filter(
+          (row) => row.id !== account.id && emailKey(row.email) !== emailNormalized
+        ),
+        account,
+      ],
+      currentUserId: account.id,
+      pendingEmail: null,
+      pendingIdentifier: null,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: null,
+      rememberedEmail: rememberMe ? emailNormalized : null,
+    });
+
+    return {
+      ok: true,
+      redirectTo: redirectForBackendPortal(claims.portal, frontendRoles),
+    };
+  },
+
+  beginBackendTotpChallenge({ mfaToken, portal, email, rememberMe = false }) {
+    const emailNormalized = emailKey(email);
+    const state = readStore();
+    saveBackendMfaChallenge({
+      mfaToken,
+      portal,
+      email: emailNormalized,
+      rememberMe,
+    });
+    writeStore({
+      ...state,
+      currentUserId: null,
+      pendingEmail: emailNormalized,
+      pendingIdentifier: emailNormalized,
+      pendingAuthPurpose: null,
+      pendingTotpUserId: null,
+      pendingTotpIdentifier: emailNormalized,
+      rememberedEmail: rememberMe ? emailNormalized : state.rememberedEmail,
+    });
+    return {
+      ok: false,
+      requiresTotp: true,
+      redirectTo: `/verify-otp?identifier=${encodeURIComponent(emailNormalized)}&purpose=login`,
+      info: "Enter the 6-digit code from your authenticator app.",
+    };
   },
 
   requestOtp(identifier, purpose = "login") {
@@ -1113,6 +1159,7 @@ const actions = {
   },
 
   cancelTotpLogin() {
+    clearBackendMfaChallenge();
     const state = readStore();
     writeStore({
       ...state,
@@ -1471,6 +1518,8 @@ const actions = {
   },
 
   logout() {
+    clearBackendTokens();
+    clearBackendMfaChallenge();
     writeStore({
       ...readStore(),
       currentUserId: null,

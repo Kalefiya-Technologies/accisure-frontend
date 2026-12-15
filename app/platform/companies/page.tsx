@@ -19,6 +19,7 @@ import {
   useToast,
 } from "@/app/components/ui";
 import {
+  replacePlatformWorkspaces,
   searchPlatformWorkspaces,
   setPlatformWorkspaceStatus,
   type PlatformCompanyWorkspace,
@@ -26,6 +27,8 @@ import {
   type WorkspaceStatus,
 } from "@/app/lib/platform-workspace";
 import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestListCompanies, nestSetCompanyStatus, tenantErrorMessage } from "@/app/lib/tenants-api";
 
 const HEALTH_OPTIONS = [
   { value: "all", label: "All workspace health" },
@@ -112,15 +115,33 @@ function CompaniesContent() {
                 intent={nextStatus === "Suspended" ? "reject" : "approve"}
                 size="xs"
                 onClick={() => {
-                  setPlatformWorkspaceStatus(row.id, nextStatus);
-                  showToast({
-                    type: nextStatus === "Suspended" ? "warning" : "success",
-                    title: `${row.name} ${nextStatus.toLowerCase()}`,
-                    message:
-                      nextStatus === "Suspended"
-                        ? "Company workspace suspended. Insurer staff cannot operate until reactivated."
-                        : "Company workspace reactivated.",
-                  });
+                  void (async () => {
+                    try {
+                      if (isBackendAuthConfigured()) {
+                        await nestSetCompanyStatus(
+                          row.id,
+                          nextStatus === "Suspended" ? "SUSPENDED" : "ACTIVE"
+                        );
+                        replacePlatformWorkspaces(await nestListCompanies());
+                      } else {
+                        setPlatformWorkspaceStatus(row.id, nextStatus);
+                      }
+                      showToast({
+                        type: nextStatus === "Suspended" ? "warning" : "success",
+                        title: `${row.name} ${nextStatus.toLowerCase()}`,
+                        message:
+                          nextStatus === "Suspended"
+                            ? "Company workspace suspended. Insurer staff cannot operate until reactivated."
+                            : "Company workspace reactivated.",
+                      });
+                    } catch (error) {
+                      showToast({
+                        type: "error",
+                        title: "Unable to update company",
+                        message: tenantErrorMessage(error, "Company status was not changed."),
+                      });
+                    }
+                  })();
                 }}
               >
                 {nextStatus === "Suspended" ? "Suspend" : "Reactivate"}
@@ -130,7 +151,7 @@ function CompaniesContent() {
         },
       },
     ],
-    [showToast]
+    [showToast],
   );
 
   return (

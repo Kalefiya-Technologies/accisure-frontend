@@ -1,10 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { KeyRound, LogOut, Mail, Phone, Shield, ShieldCheck, User } from "lucide-react";
+import {
+  Fingerprint,
+  KeyRound,
+  LogOut,
+  Mail,
+  Phone,
+  Plus,
+  QrCode,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  User,
+} from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { isStaffAccount } from "@/app/lib/auth-core";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import {
+  extractTotpSecretFromUri,
+  hasBackendSession,
+  isNestAuthError,
+  nestDeletePasskey,
+  nestListPasskeys,
+  nestPasskeyRegisterOptions,
+  nestPasskeyRegisterVerify,
+  nestTotpDisable,
+  nestTotpEnable,
+  nestTotpSetup,
+  nestTotpStatus,
+  type PasskeyCredentialSummary,
+} from "@/app/lib/backend-mfa";
+import {
+  formatPasskeyError,
+  isPasskeySupported,
+  startPasskeyRegistration,
+} from "@/app/lib/webauthn-browser";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -18,6 +51,8 @@ import {
   TextInput,
   useToast,
 } from "@/app/components/ui";
+
+const subscribeNoop = () => () => {};
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -41,18 +76,70 @@ export default function ProfilePage() {
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const backendMode = useSyncExternalStore(
+    subscribeNoop,
+    () => isBackendAuthConfigured() && hasBackendSession(),
+    () => false
+  );
+  const passkeySupported = useSyncExternalStore(
+    subscribeNoop,
+    isPasskeySupported,
+    () => false
+  );
+  const [backendTotpEnabled, setBackendTotpEnabled] = useState<boolean | null>(null);
+  const [totpBusy, setTotpBusy] = useState(false);
   const [totpDraft, setTotpDraft] = useState<{
     secret: string;
     otpAuthUri: string;
+    qrCodeDataUrl?: string;
   } | null>(null);
   const [totpCode, setTotpCode] = useState("");
+  const [disableTotpCode, setDisableTotpCode] = useState("");
   const [disableTotpPassword, setDisableTotpPassword] = useState("");
   const [totpFeedback, setTotpFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
 
+  const [passkeys, setPasskeys] = useState<PasskeyCredentialSummary[] | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [removingPasskeyId, setRemovingPasskeyId] = useState<string | null>(null);
+  const [passkeyFeedback, setPasskeyFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
   const staffEligible = currentUser ? isStaffAccount(currentUser) : false;
+  const effectiveTotpEnabled = backendMode
+    ? Boolean(backendTotpEnabled)
+    : Boolean(currentUser?.totpEnabled);
+
+  useEffect(() => {
+    if (!backendMode || !currentUser) return;
+    let cancelled = false;
+    Promise.all([
+      nestListPasskeys(),
+      staffEligible ? nestTotpStatus() : Promise.resolve(null),
+    ])
+      .then(([creds, totpStatus]) => {
+        if (cancelled) return;
+        setPasskeys(creds);
+        if (totpStatus) {
+          setBackendTotpEnabled(totpStatus.enabled);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPasskeys([]);
+        const message = isNestAuthError(err)
+          ? err.message
+          : "Unable to load security settings from server.";
+        setPasskeyFeedback({ type: "error", message });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendMode, currentUser, staffEligible]);
 
   function finishLogout() {
     setConfirmLogout(false);
@@ -102,8 +189,33 @@ export default function ProfilePage() {
     setConfirmPassword("");
   }
 
-  function handleStartTotpSetup() {
+  async function handleStartTotpSetup() {
     setTotpFeedback(null);
+
+    if (backendMode) {
+      setTotpBusy(true);
+      try {
+        const setup = await nestTotpSetup();
+        const secret = extractTotpSecretFromUri(setup.otpauthUrl) ?? "";
+        setTotpDraft({
+          secret,
+          otpAuthUri: setup.otpauthUrl,
+          qrCodeDataUrl: setup.qrCodeDataUrl,
+        });
+        setTotpCode("");
+      } catch (err) {
+        setTotpFeedback({
+          type: "error",
+          message: isNestAuthError(err)
+            ? err.message
+            : "Unable to start authenticator setup.",
+        });
+      } finally {
+        setTotpBusy(false);
+      }
+      return;
+    }
+
     const setup = beginTotpSetup();
     if (!setup.ok || !setup.secret || !setup.otpAuthUri) {
       setTotpFeedback({
@@ -116,11 +228,50 @@ export default function ProfilePage() {
     setTotpCode("");
   }
 
-  function handleEnableTotp(e: React.FormEvent) {
+  async function handleEnableTotp(e: React.FormEvent) {
     e.preventDefault();
     setTotpFeedback(null);
     if (!totpDraft) return;
-    const res = enableTotp(totpDraft.secret, totpCode);
+
+    const cleanedCode = totpCode.trim();
+    if (!/^\d{6}$/.test(cleanedCode)) {
+      setTotpFeedback({
+        type: "error",
+        message: "Enter the 6-digit verification code from your authenticator app.",
+      });
+      return;
+    }
+
+    if (backendMode) {
+      setTotpBusy(true);
+      try {
+        await nestTotpEnable(cleanedCode);
+        setBackendTotpEnabled(true);
+        setTotpDraft(null);
+        setTotpCode("");
+        setTotpFeedback({
+          type: "success",
+          message: "Authenticator app (TOTP) two-factor authentication is enabled.",
+        });
+        showToast({
+          type: "success",
+          title: "TOTP enabled",
+          message: "Your staff account now requires an authenticator code on sign-in.",
+        });
+      } catch (err) {
+        setTotpFeedback({
+          type: "error",
+          message: isNestAuthError(err)
+            ? err.message
+            : "Unable to verify authenticator code.",
+        });
+      } finally {
+        setTotpBusy(false);
+      }
+      return;
+    }
+
+    const res = enableTotp(totpDraft.secret, cleanedCode);
     if (!res.ok) {
       setTotpFeedback({
         type: "error",
@@ -141,9 +292,46 @@ export default function ProfilePage() {
     });
   }
 
-  function handleDisableTotp(e: React.FormEvent) {
+  async function handleDisableTotp(e: React.FormEvent) {
     e.preventDefault();
     setTotpFeedback(null);
+
+    if (backendMode) {
+      const cleanedCode = disableTotpCode.trim();
+      if (!/^\d{6}$/.test(cleanedCode)) {
+        setTotpFeedback({
+          type: "error",
+          message: "Enter a valid 6-digit authenticator code to disable TOTP.",
+        });
+        return;
+      }
+      setTotpBusy(true);
+      try {
+        await nestTotpDisable(cleanedCode);
+        setBackendTotpEnabled(false);
+        setDisableTotpCode("");
+        setTotpFeedback({
+          type: "success",
+          message: "Staff TOTP two-factor authentication disabled.",
+        });
+        showToast({
+          type: "info",
+          title: "TOTP disabled",
+          message: "Two-factor authentication has been turned off.",
+        });
+      } catch (err) {
+        setTotpFeedback({
+          type: "error",
+          message: isNestAuthError(err)
+            ? err.message
+            : "Unable to disable authenticator.",
+        });
+      } finally {
+        setTotpBusy(false);
+      }
+      return;
+    }
+
     const res = disableTotp(disableTotpPassword);
     if (!res.ok) {
       setTotpFeedback({
@@ -164,13 +352,82 @@ export default function ProfilePage() {
     });
   }
 
+  async function handleRegisterPasskey() {
+    setPasskeyFeedback(null);
+    if (!backendMode) {
+      setPasskeyFeedback({
+        type: "error",
+        message: "Sign in against the backend API to register a passkey.",
+      });
+      return;
+    }
+    if (!passkeySupported) {
+      setPasskeyFeedback({
+        type: "error",
+        message: "Passkeys are not supported in this browser or context.",
+      });
+      return;
+    }
+
+    setPasskeyBusy(true);
+    try {
+      const options = await nestPasskeyRegisterOptions();
+      const responsePayload = await startPasskeyRegistration(options);
+      await nestPasskeyRegisterVerify(responsePayload);
+      const updated = await nestListPasskeys();
+      setPasskeys(updated);
+      setPasskeyFeedback({
+        type: "success",
+        message: "Passkey registered. You can now use it to sign in.",
+      });
+      showToast({
+        type: "success",
+        title: "Passkey registered",
+        message: "Your device passkey is active for sign-in.",
+      });
+    } catch (err) {
+      const message = isNestAuthError(err)
+        ? err.message
+        : formatPasskeyError(err, "Unable to register passkey.");
+      setPasskeyFeedback({ type: "error", message });
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
+
+  async function handleRemovePasskey(id: string) {
+    setPasskeyFeedback(null);
+    setRemovingPasskeyId(id);
+    try {
+      await nestDeletePasskey(id);
+      setPasskeys((prev) => (prev ? prev.filter((item) => item.id !== id) : prev));
+      setPasskeyFeedback({
+        type: "success",
+        message: "Passkey removed from your account.",
+      });
+      showToast({
+        type: "info",
+        title: "Passkey removed",
+      });
+    } catch (err) {
+      setPasskeyFeedback({
+        type: "error",
+        message: isNestAuthError(err)
+          ? err.message
+          : "Unable to remove passkey.",
+      });
+    } finally {
+      setRemovingPasskeyId(null);
+    }
+  }
+
   return (
     <RoleGuard requiredPermission="change:password">
       <AppShell breadcrumbs={[{ label: "Profile & Security" }]}>
         <div className="space-y-6">
           <PageHeader
             title="Account Profile & Security"
-            description="Review your verified role assignment and update your account password."
+            description="Review your verified role assignment and manage your password, authenticator QR code, and passkeys."
             badge={
               currentUser ? (
                 <StatusBadge status={currentUser.status} showDot />
@@ -236,7 +493,7 @@ export default function ProfilePage() {
                     Phone
                   </dt>
                   <dd className="font-semibold text-navy">
-                    {currentUser?.phone}
+                    {currentUser?.phone || "—"}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-page p-3">
@@ -338,15 +595,15 @@ export default function ProfilePage() {
                     </span>
                     <div>
                       <h2 className="text-base font-bold text-midnight">
-                        Staff Two-Factor Authentication (TOTP)
+                        Authenticator App (TOTP QR Code)
                       </h2>
                       <p className="text-xs text-navy/65">
-                        Optional authenticator app protection for staff accounts.
+                        Scan the QR code with Google Authenticator, Authy, or 1Password to protect staff sign-in.
                       </p>
                     </div>
                   </div>
                   <StatusBadge
-                    status={currentUser?.totpEnabled ? "Active" : "Inactive"}
+                    status={effectiveTotpEnabled ? "Active" : "Inactive"}
                     showDot
                   />
                 </div>
@@ -361,36 +618,74 @@ export default function ProfilePage() {
                   </div>
                 )}
 
-                {currentUser?.totpEnabled ? (
+                {effectiveTotpEnabled ? (
                   <form
                     onSubmit={handleDisableTotp}
                     noValidate
                     className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end"
                   >
-                    <PasswordInput
-                      label="Current password to disable TOTP"
-                      required
-                      className="sm:flex-1"
-                      value={disableTotpPassword}
-                      onChange={(e) => setDisableTotpPassword(e.target.value)}
-                      placeholder="Enter current password"
-                    />
-                    <Button type="submit" variant="outline" size="md">
-                      Disable TOTP
+                    {backendMode ? (
+                      <TextInput
+                        label="6-digit authenticator code to disable TOTP"
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        className="sm:flex-1"
+                        value={disableTotpCode}
+                        onChange={(e) => setDisableTotpCode(e.target.value)}
+                        placeholder="000000"
+                      />
+                    ) : (
+                      <PasswordInput
+                        label="Current password to disable TOTP"
+                        required
+                        className="sm:flex-1"
+                        value={disableTotpPassword}
+                        onChange={(e) => setDisableTotpPassword(e.target.value)}
+                        placeholder="Enter current password"
+                      />
+                    )}
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      size="md"
+                      disabled={totpBusy}
+                    >
+                      {totpBusy ? "Disabling…" : "Disable TOTP"}
                     </Button>
                   </form>
                 ) : totpDraft ? (
                   <form onSubmit={handleEnableTotp} noValidate className="mt-5 space-y-4">
-                    <div className="rounded-lg border border-navy/10 bg-page p-4 text-xs text-navy/80">
-                      <p className="font-semibold text-navy">
-                        Add this secret to your authenticator app
-                      </p>
-                      <p className="mt-1 font-mono font-semibold text-midnight">
-                        {totpDraft.secret}
-                      </p>
-                      <p className="mt-1 break-all font-mono text-xs text-navy/65">
-                        {totpDraft.otpAuthUri}
-                      </p>
+                    <div className="flex flex-col gap-5 rounded-lg border border-navy/10 bg-page p-4 text-xs text-navy/80 sm:flex-row sm:items-center">
+                      {totpDraft.qrCodeDataUrl && (
+                        <div className="shrink-0">
+                          <Image
+                            src={totpDraft.qrCodeDataUrl}
+                            alt="Authenticator QR code"
+                            width={176}
+                            height={176}
+                            unoptimized
+                            className="h-44 w-44 rounded-lg border border-border bg-white p-2"
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <p className="inline-flex items-center gap-1.5 font-semibold text-navy">
+                          <QrCode className="h-4 w-4 text-primary" />
+                          Scan this QR code with your authenticator app
+                        </p>
+                        <p className="text-navy/65">
+                          If you cannot scan the QR image, enter the setup key manually:
+                        </p>
+                        {totpDraft.secret && (
+                          <p className="rounded border border-border bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-midnight">
+                            {totpDraft.secret}
+                          </p>
+                        )}
+                        <p className="break-all font-mono text-[11px] text-navy/60">
+                          {totpDraft.otpAuthUri}
+                        </p>
+                      </div>
                     </div>
 
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
@@ -409,12 +704,18 @@ export default function ProfilePage() {
                           type="button"
                           variant="outline"
                           size="md"
+                          disabled={totpBusy}
                           onClick={() => setTotpDraft(null)}
                         >
                           Cancel
                         </Button>
-                        <Button type="submit" variant="primary" size="md">
-                          Verify &amp; Enable TOTP
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="md"
+                          disabled={totpBusy}
+                        >
+                          {totpBusy ? "Verifying…" : "Verify & Enable TOTP"}
                         </Button>
                       </div>
                     </div>
@@ -422,21 +723,131 @@ export default function ProfilePage() {
                 ) : (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs text-navy/70">
-                      Protect your staff sign-in with a 6-digit time-based one-time
-                      passcode (RFC 6238 TOTP).
+                      Protect your staff sign-in with a scannable QR code and 6-digit authenticator code (RFC 6238 TOTP).
                     </p>
                     <Button
                       type="button"
                       variant="primary"
                       size="md"
-                      onClick={handleStartTotpSetup}
+                      disabled={totpBusy}
+                      leftIcon={<QrCode className="h-4 w-4" />}
+                      onClick={() => void handleStartTotpSetup()}
                     >
-                      Configure TOTP
+                      {totpBusy ? "Generating QR…" : "Configure TOTP QR"}
                     </Button>
                   </div>
                 )}
               </section>
             )}
+
+            {/* Passkeys (WebAuthn) Card */}
+            <section
+              id="passkeys"
+              className="rounded-lg border border-border bg-card p-6 lg:col-span-12"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-primary/12 text-primary">
+                    <Fingerprint className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-midnight">
+                      Passkeys (WebAuthn)
+                    </h2>
+                    <p className="text-xs text-navy/65">
+                      Sign in passwordlessly using Windows Hello, Touch ID, Face ID, or a hardware security key.
+                    </p>
+                  </div>
+                </div>
+                <StatusBadge
+                  status={
+                    passkeys && passkeys.length > 0
+                      ? `${passkeys.length} Active`
+                      : "None"
+                  }
+                  tone={passkeys && passkeys.length > 0 ? "success" : "neutral"}
+                  showDot
+                />
+              </div>
+
+              {passkeyFeedback && (
+                <div className="mt-4">
+                  <AlertBanner
+                    type={passkeyFeedback.type}
+                    message={passkeyFeedback.message}
+                    onDismiss={() => setPasskeyFeedback(null)}
+                  />
+                </div>
+              )}
+
+              {!passkeySupported && (
+                <div className="mt-4">
+                  <AlertBanner
+                    type="info"
+                    message="Passkeys require a WebAuthn-compatible browser on a trusted HTTPS localhost origin."
+                  />
+                </div>
+              )}
+
+              <div className="mt-5 space-y-4">
+                {backendMode && passkeys === null ? (
+                  <p className="text-xs text-navy/65">Loading registered passkeys…</p>
+                ) : !passkeys || passkeys.length === 0 ? (
+                  <p className="text-xs text-navy/70">
+                    No passkeys are registered on this account yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-lg border border-border bg-page">
+                    {passkeys.map((cred) => (
+                      <li
+                        key={cred.id}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-midnight">
+                              {cred.deviceType === "multiDevice"
+                                ? "Synced Passkey"
+                                : "Device Passkey"}
+                            </span>
+                            {cred.backedUp && (
+                              <StatusBadge status="Backed up" tone="info" />
+                            )}
+                          </div>
+                          <p className="font-mono text-[11px] text-navy/60">
+                            ID: {cred.credentialId.slice(0, 18)}… · Added{" "}
+                            {new Date(cred.createdAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={removingPasskeyId === cred.id}
+                          leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          onClick={() => void handleRemovePasskey(cred.id)}
+                        >
+                          {removingPasskeyId === cred.id ? "Removing…" : "Remove"}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    disabled={!backendMode || !passkeySupported || passkeyBusy}
+                    leftIcon={<Plus className="h-4 w-4" />}
+                    onClick={() => void handleRegisterPasskey()}
+                  >
+                    {passkeyBusy ? "Waiting for device…" : "Register a Passkey"}
+                  </Button>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
 

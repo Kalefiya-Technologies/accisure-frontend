@@ -15,6 +15,21 @@ import {
 import { useAuth, type OtpChallengeSummary, type OtpPurpose } from "@/app/context/AuthContext";
 import { normalizeAuthIdentifier, normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import {
+  isBackendAuthConfigured,
+  isNestAuthError,
+  nestCompleteTotp,
+} from "@/app/lib/backend-auth";
+import {
+  nestConfirmApplicationOtp,
+  nestResendApplicationOtp,
+  PENDING_APPLICATION_REFERENCE_KEY,
+  tenantErrorMessage,
+} from "@/app/lib/tenants-api";
+import {
+  clearBackendMfaChallenge,
+  loadBackendMfaChallenge,
+} from "@/app/lib/backend-session";
+import {
   AlertBanner,
   Button,
   CheckboxField,
@@ -47,8 +62,8 @@ export function VerifyOtpForm() {
     pendingTotpIdentifier,
     verifyOtp,
     resendOtp,
-    verifyTotpLogin,
     cancelTotpLogin,
+    establishBackendSession,
     getOtpChallenge,
     getLockoutStatus,
   } = useAuth();
@@ -68,11 +83,31 @@ export function VerifyOtpForm() {
 
   const [identifier, setIdentifier] = useState(paramIdentifier);
   const [purpose] = useState<OtpPurpose>(initialPurpose);
-  const [code, setCode] = useState(searchParams.get("code") ?? "");
+  const backendVerification =
+    isBackendAuthConfigured() && initialPurpose === "verification";
+  const [code, setCode] = useState(
+    backendVerification ? "" : (searchParams.get("code") ?? "")
+  );
+  const [applicationReference, setApplicationReference] = useState("");
+
+  useEffect(() => {
+    const stored = window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY);
+    if (stored) setApplicationReference(stored);
+  }, []);
   const [rememberMe, setRememberMe] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [awaitingTotp, setAwaitingTotp] = useState(Boolean(pendingTotpIdentifier));
+  const [backendMfaActive, setBackendMfaActive] = useState(false);
   const [verified, setVerified] = useState(false);
+
+  useEffect(() => {
+    const challenge = loadBackendMfaChallenge();
+    if (!challenge) return;
+    setBackendMfaActive(true);
+    setAwaitingTotp(true);
+    setIdentifier(challenge.email);
+    setRememberMe(challenge.rememberMe);
+  }, []);
 
   const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(() =>
     paramIdentifier ? getOtpChallenge(paramIdentifier, initialPurpose) : null
@@ -106,12 +141,20 @@ export function VerifyOtpForm() {
     challenge ??
     (identifier.trim() ? getOtpChallenge(identifier, purpose) : null);
 
-  const expiresRemaining = secondsUntil(activeChallenge?.expiresAt, nowMs);
-  const resendRemaining = secondsUntil(activeChallenge?.resendAvailableAt, nowMs);
+  const expiresRemaining = backendVerification
+    ? 0
+    : secondsUntil(activeChallenge?.expiresAt, nowMs);
+  const resendRemaining = backendVerification
+    ? 0
+    : secondsUntil(activeChallenge?.resendAvailableAt, nowMs);
   const lockRemaining = secondsUntil(lockedUntil ?? undefined, nowMs);
-  const isLocked = lockRemaining > 0;
+  const isLocked = lockRemaining > 0 && !backendVerification;
   const isExpired =
-    nowMs > 0 && Boolean(activeChallenge) && expiresRemaining === 0 && !verified;
+    !backendVerification &&
+    nowMs > 0 &&
+    Boolean(activeChallenge) &&
+    expiresRemaining === 0 &&
+    !verified;
 
   const badgeProps: { status: string; tone?: "success" | "warning" | "error" | "info" | "neutral" } =
     verified
@@ -134,7 +177,7 @@ export function VerifyOtpForm() {
     }
   }
 
-  function handleVerify(e: React.FormEvent) {
+  async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
 
@@ -153,6 +196,49 @@ export function VerifyOtpForm() {
         type: "error",
         message: "Please enter the 6-digit OTP code.",
       });
+      return;
+    }
+
+    if (isBackendAuthConfigured() && purpose === "verification") {
+      try {
+        const result = await nestConfirmApplicationOtp(parsed.value, code.trim());
+        const reference =
+          result.reference ??
+          (typeof window !== "undefined"
+            ? window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY)
+            : null) ??
+          applicationReference;
+        if (reference) {
+          setApplicationReference(reference);
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(
+              PENDING_APPLICATION_REFERENCE_KEY,
+              reference
+            );
+          }
+        }
+        setVerified(true);
+        setAccountState("Verified");
+        setFeedback({
+          type: "success",
+          message: reference
+            ? `Email verified. Your application reference is ${reference}.`
+            : "Official company email verified.",
+        });
+        showToast({
+          type: "success",
+          title: "Email verified",
+          message: reference
+            ? `Save application ${reference}. Use it with this email to track status.`
+            : "Official company email verified.",
+        });
+      } catch (error) {
+        setFeedback({
+          type: "error",
+          title: "Invalid OTP",
+          message: tenantErrorMessage(error, "Verification failed."),
+        });
+      }
       return;
     }
 
@@ -231,48 +317,93 @@ export function VerifyOtpForm() {
     });
   }
 
-  function handleVerifyTotp(e: React.FormEvent) {
+  async function handleVerifyTotp(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
 
     if (!/^\d{6}$/.test(totpCode.trim())) {
       setFeedback({
         type: "error",
-        message: "Enter the 6-digit TOTP code from your authenticator app.",
+        message: "Enter the 6-digit code from your authenticator app.",
       });
       return;
     }
 
-    const result = verifyTotpLogin(identifier, totpCode.trim(), rememberMe);
-    if (!result.ok) {
-      if (result.accountState === "Locked") {
-        setAwaitingTotp(false);
-        setLockedUntil(result.lockedUntil ?? null);
-        setAccountState("Locked");
+    const backendChallenge = loadBackendMfaChallenge();
+    if (backendChallenge || backendMfaActive) {
+      if (!backendChallenge) {
         setFeedback({
           type: "error",
-          title: `Account locked (${result.lockDurationMinutes ?? 15} minutes)`,
-          message: result.error ?? "Too many failed verification attempts.",
+          title: "MFA session expired",
+          message: "Sign in again to receive a new authenticator challenge.",
         });
+        setAwaitingTotp(false);
+        setBackendMfaActive(false);
         return;
       }
-      setFeedback({
-        type: "error",
-        title: "Invalid TOTP code",
-        message: result.error ?? "Unable to verify TOTP code.",
-      });
+
+      try {
+        const tokens = await nestCompleteTotp(
+          backendChallenge.portal,
+          backendChallenge.mfaToken,
+          totpCode.trim()
+        );
+        const result = establishBackendSession(
+          tokens,
+          backendChallenge.email,
+          backendChallenge.rememberMe || rememberMe
+        );
+        if (!result.ok) {
+          setFeedback({
+            type: "error",
+            message: result.error ?? "Unable to establish session.",
+          });
+          return;
+        }
+        setBackendMfaActive(false);
+        showToast({
+          type: "success",
+          title: "Signed in to AcciSure",
+          message: "Two-factor authentication verified.",
+        });
+        router.push(result.redirectTo ?? "/dashboard");
+      } catch (error) {
+        if (isNestAuthError(error)) {
+          if (error.code === "AUTH_ACCOUNT_LOCKED" || error.status === 423) {
+            clearBackendMfaChallenge();
+            setAwaitingTotp(false);
+            setBackendMfaActive(false);
+            setAccountState("Locked");
+            setLockedUntil(
+              typeof error.details?.lockedUntil === "string"
+                ? error.details.lockedUntil
+                : null
+            );
+          }
+          setFeedback({
+            type: "error",
+            title: "Invalid TOTP code",
+            message: error.message,
+          });
+          return;
+        }
+        setFeedback({
+          type: "error",
+          message: "Unable to reach the authentication service.",
+        });
+      }
       return;
     }
 
-    showToast({
-      type: "success",
-      title: "Signed in to AcciSure",
-      message: "Two-factor authentication verified.",
+    setFeedback({
+      type: "error",
+      title: "Sign in required",
+      message: "Start again from the login page to verify with the AcciSure API.",
     });
-    router.push(result.redirectTo ?? "/dashboard");
+    setAwaitingTotp(false);
   }
 
-  function handleResend() {
+  async function handleResend() {
     setFeedback(null);
     const parsed = normalizeAuthIdentifier(identifier);
     if (!parsed) {
@@ -283,6 +414,25 @@ export function VerifyOtpForm() {
       return;
     }
     setIdentifier(parsed.value);
+
+    if (isBackendAuthConfigured() && purpose === "verification") {
+      try {
+        await nestResendApplicationOtp(parsed.value);
+        setCode("");
+        setFeedback({
+          type: "info",
+          title: "OTP sent",
+          message: "A new 6-digit code was emailed. Check Gmail, including spam.",
+        });
+      } catch (error) {
+        setFeedback({
+          type: "error",
+          title: "Unable to resend OTP",
+          message: tenantErrorMessage(error, "Unable to resend OTP."),
+        });
+      }
+      return;
+    }
 
     const result = resendOtp(parsed.value, purpose);
     if (result.otpChallenge) {
@@ -342,7 +492,9 @@ export function VerifyOtpForm() {
               {purpose === "login" ? "Sign in with OTP" : "Verify OTP"}
             </h1>
             <p className="text-sm text-navy/65">
-              Enter the 6-digit one-time passcode sent to your +251 phone or email.
+              {purpose === "verification"
+                ? "Enter the 6-digit code emailed to the official company address. The application reference is assigned by the system — do not type one yourself."
+                : "Enter the 6-digit one-time passcode sent to your +251 phone or email."}
             </p>
           </div>
         </div>
@@ -508,19 +660,42 @@ export function VerifyOtpForm() {
           <CheckCircle2 className="mx-auto h-10 w-10 text-success" />
           <div>
             <h2 className="text-lg font-semibold tracking-tight text-navy">
-              Your account is verified
+              {applicationReference
+                ? "Application email verified"
+                : "Your account is verified"}
             </h2>
             <p className="mt-1 text-sm text-navy/70">
-              You can now sign in with <strong>{identifier}</strong>.
+              {applicationReference ? (
+                <>
+                  System application reference{" "}
+                  <strong>{applicationReference}</strong> for{" "}
+                  <strong>{identifier}</strong>. Save this code. Platform review
+                  comes next; you cannot invent or type a reference.
+                </>
+              ) : (
+                <>
+                  You can now sign in with <strong>{identifier}</strong>.
+                </>
+              )}
             </p>
           </div>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
-          >
-            Continue to sign in
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          {applicationReference ? (
+            <Link
+              href={`/insurer-apply?tab=status&reference=${encodeURIComponent(applicationReference)}&email=${encodeURIComponent(identifier)}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
+            >
+              Track application status
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
+            >
+              Continue to sign in
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       )}
 

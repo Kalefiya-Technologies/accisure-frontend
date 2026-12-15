@@ -16,6 +16,8 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestActivateAccount, tenantErrorMessage } from "@/app/lib/tenants-api";
 
 function AcceptInvitationContent() {
   const router = useRouter();
@@ -41,7 +43,9 @@ function AcceptInvitationContent() {
   const [phone, setPhone] = useState(() => invitation?.phone ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const backendConfigured = isBackendAuthConfigured();
   const [acceptedDone, setAcceptedDone] = useState(false);
   const [nowMs, setNowMs] = useState(0);
 
@@ -54,9 +58,44 @@ function AcceptInvitationContent() {
     invitation != null &&
     (invitation.status === "Expired" || (nowMs > 0 && nowMs >= Date.parse(invitation.expiresAt)));
 
-  function handleAccept(e: React.FormEvent) {
+  async function handleAccept(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (backendConfigured) {
+      if (tokenInput.trim().length < 20) {
+        setError("Paste the invitation token from your email.");
+        return;
+      }
+      if (otpCode.trim().length < 6) {
+        setError("Enter the 6-digit email OTP sent with your invitation.");
+        return;
+      }
+      if (password.length < 8) {
+        setError("Password must be at least 8 characters.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+      try {
+        await nestActivateAccount({
+          inviteToken: tokenInput.trim(),
+          otpCode: otpCode.trim(),
+          password,
+        });
+        setAcceptedDone(true);
+        showToast({
+          type: "success",
+          title: "Invitation accepted",
+          message: "Your company administrator account is active. Sign in on the company login page.",
+        });
+      } catch (activateError) {
+        setError(tenantErrorMessage(activateError, "Unable to activate invitation."));
+      }
+      return;
+    }
 
     if (!invitation) {
       setError("Invalid or superseded invitation token.");
@@ -137,18 +176,27 @@ function AcceptInvitationContent() {
     <AuthPageShell maxWidth="md">
       <div className="space-y-1">
         <h1 className="font-display text-3xl tracking-tight text-navy">
-          Demo account activation
+          {backendConfigured ? "Activate your account" : "Demo account activation"}
         </h1>
         <p className="text-sm text-navy/65">
-          Simulated invitation activation for AcciSure demos. No real email was
-          sent — use the demo invitation link or paste the token below.
+          {backendConfigured
+            ? "Use the invitation token and email OTP sent after your company was approved."
+            : "Simulated invitation activation for AcciSure demos. No real email was sent — use the demo invitation link or paste the token below."}
         </p>
       </div>
+      {backendConfigured ? (
+        <AlertBanner
+          type="info"
+          title="Email invitation"
+          message="The approval email includes an invite token and a one-time code. Both are required to set your password."
+        />
+      ) : (
       <AlertBanner
         type="info"
         title="Demo mode"
         message="Completing this form activates a fictional local account only."
       />
+      )}
 
       <div className="mt-5 space-y-4">
         <TextInput
@@ -162,7 +210,7 @@ function AcceptInvitationContent() {
           leftIcon={<KeyRound className="h-4 w-4" />}
         />
 
-        {!tokenInput.trim() ? (
+        {backendConfigured ? null : !tokenInput.trim() ? (
           <AlertBanner
             type="info"
             message="Open the invitation link shared by your System Administrator or paste the token above."
@@ -203,7 +251,11 @@ function AcceptInvitationContent() {
             <AlertBanner
               type="success"
               title="Account Activated"
-              message={`Invitation acceptance recorded. You can now sign in with ${invitation?.email}.`}
+              message={
+                backendConfigured
+                  ? "Invitation acceptance recorded. You can now sign in on the company login page."
+                  : `Invitation acceptance recorded. You can now sign in with ${invitation?.email}.`
+              }
             />
             <Button
               variant="primary"
@@ -214,24 +266,35 @@ function AcceptInvitationContent() {
               Continue to Sign In
             </Button>
           </div>
-        ) : invitation && !isExpired && (invitation.status === "Pending" || invitation.status === "Resent") ? (
+        ) : backendConfigured ||
+          (invitation && !isExpired && (invitation.status === "Pending" || invitation.status === "Resent")) ? (
           <form onSubmit={handleAccept} className="space-y-4">
             {error && <AlertBanner type="error" message={error} />}
 
+            {backendConfigured ? (
+              <TextInput
+                label="Email OTP"
+                required
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                placeholder="6-digit code"
+              />
+            ) : (
+              <>
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput
                 label="First Name"
                 required
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
-                placeholder={invitation.recipientName.split(" ")[0]}
+                placeholder={invitation?.recipientName.split(" ")[0]}
               />
               <TextInput
                 label="Last Name"
                 required
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder={invitation.recipientName.split(" ").slice(1).join(" ")}
+                placeholder={invitation?.recipientName.split(" ").slice(1).join(" ")}
               />
             </div>
 
@@ -239,10 +302,12 @@ function AcceptInvitationContent() {
               label="Phone (+251)"
               type="tel"
               required
-              value={phone || invitation.phone}
+              value={phone || invitation?.phone || ""}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+251911000000"
             />
+              </>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <PasswordInput

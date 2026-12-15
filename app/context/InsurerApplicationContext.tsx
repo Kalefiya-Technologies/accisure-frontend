@@ -199,7 +199,7 @@ export function InsurerApplicationProvider({ children }: { children: ReactNode }
             } as const;
             const today = new Date().toISOString().slice(0, 10);
             const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
-            submitOnboardingApplication({
+            void submitOnboardingApplication({
               companyName: details.legalName,
               registrationNumber: details.registrationNumber,
               tinNumber: details.taxIdentificationNumber,

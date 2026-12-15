@@ -4,8 +4,13 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, ClipboardList, Mail, User } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
-import { normalizePhoneNumber } from "@/app/lib/auth-core";
+import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import {
+  nestRegisterCompany,
+  PENDING_APPLICATION_REFERENCE_KEY,
+  tenantErrorMessage,
+} from "@/app/lib/tenants-api";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { RegisterInsurerHero } from "@/app/components/auth/RegisterInsurerHero";
 import {
@@ -22,7 +27,6 @@ const PENDING_COMPANY_KEY = "accisure_pending_company_registration_v1";
 
 export default function RegisterInsurerApplicantPage() {
   const router = useRouter();
-  const { registerInsurerApplicant } = useAuth();
   const { showToast } = useToast();
 
   const [companyLegalName, setCompanyLegalName] = useState("");
@@ -35,8 +39,9 @@ export default function RegisterInsurerApplicantPage() {
   const [agreed, setAgreed] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setFormError(null);
 
@@ -50,12 +55,14 @@ export default function RegisterInsurerApplicantPage() {
       nextErrors.email = "Enter a valid official company email address.";
     }
 
-    const normalizedPhone = normalizePhoneNumber(companyPhone);
-    if (!companyPhone.trim()) {
+    const digitsOnly = companyPhone.replace(/\D/g, "");
+    const hasLocalNumber = digitsOnly.replace(/^251/, "").length >= 9;
+    const normalizedPhone = normalizeEthiopianPhone(companyPhone);
+    if (!hasLocalNumber) {
       nextErrors.companyPhone = "Company telephone is required.";
     } else if (!normalizedPhone) {
       nextErrors.companyPhone =
-        "Enter a valid phone number with country code.";
+        "Enter a valid Ethiopian mobile number, for example 911555010.";
     }
 
     const nameParts = representativeName.trim().split(/\s+/).filter(Boolean);
@@ -86,42 +93,52 @@ export default function RegisterInsurerApplicantPage() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const firstName = nameParts[0];
-    const lastName = nameParts.slice(1).join(" ");
-
-    const result = registerInsurerApplicant({
-      firstName,
-      lastName,
-      email,
-      phone: normalizedPhone ?? companyPhone,
-      password,
-      companyLegalName: companyLegalName.trim(),
-    });
-
-    if (!result.ok) {
-      setFormError(result.error ?? "Unable to register the insurance company.");
+    if (!isBackendAuthConfigured()) {
+      setFormError("The AcciSure API is not configured. Registration cannot start.");
       return;
     }
 
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(
-        PENDING_COMPANY_KEY,
-        JSON.stringify({
-          email: email.trim().toLowerCase(),
-          legalName: companyLegalName.trim(),
-          phone: normalizedPhone ?? companyPhone,
-          representativeTitle: representativeTitle.trim(),
-          representativeName: representativeName.trim(),
-        })
-      );
-    }
+    setSubmitting(true);
+    try {
+      const bundle = await nestRegisterCompany({
+        companyLegalName: companyLegalName.trim(),
+        contactEmail: email.trim().toLowerCase(),
+        contactPhone: normalizedPhone ?? companyPhone,
+        contactPersonName: representativeName.trim(),
+        contactPosition: representativeTitle.trim(),
+      });
+      const reference = bundle.application.id;
 
-    showToast({
-      type: "success",
-      title: "Insurance company registration started",
-      message: "Verify the official company email to continue the application.",
-    });
-    router.push(result.redirectTo ?? "/verify-otp");
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(PENDING_APPLICATION_REFERENCE_KEY, reference);
+        window.localStorage.setItem(
+          PENDING_COMPANY_KEY,
+          JSON.stringify({
+            email: email.trim().toLowerCase(),
+            legalName: companyLegalName.trim(),
+            phone: normalizedPhone ?? companyPhone,
+            representativeTitle: representativeTitle.trim(),
+            representativeName: representativeName.trim(),
+            reference,
+          })
+        );
+      }
+
+      showToast({
+        type: "success",
+        title: "Check Gmail for your code",
+        message: `A 6-digit OTP was sent to ${email.trim()}. The system assigned application ${reference}.`,
+      });
+      router.push(
+        `/verify-otp?identifier=${encodeURIComponent(email.trim().toLowerCase())}&purpose=verification`
+      );
+    } catch (error) {
+      setFormError(
+        tenantErrorMessage(error, "Unable to register the insurance company.")
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -140,7 +157,9 @@ export default function RegisterInsurerApplicantPage() {
           Register company
         </h1>
         <p className="text-sm text-navy/65">
-          For insurance companies. Customers use the mobile app.
+          For insurance companies. After you register, AcciSure emails a 6-digit
+          code to this address and assigns an application reference. You do not
+          type the reference yourself.
         </p>
       </div>
 
@@ -255,9 +274,10 @@ export default function RegisterInsurerApplicantPage() {
           variant="primary"
           size="lg"
           fullWidth
+          disabled={submitting}
           rightIcon={<ArrowRight className="h-4 w-4" />}
         >
-          Register insurance company
+          {submitting ? "Registering…" : "Register insurance company"}
         </Button>
       </form>
 
