@@ -637,8 +637,13 @@ export function updateCustomer(
     identificationNumber: candidate.identificationNumber,
     updatedAt: nowIso(),
   };
+  // A portal link is only valid for the email it was made with.
+  const unlinkPortal =
+    customer.linkedAccountId !== undefined &&
+    candidate.email !== customer.email;
+  if (unlinkPortal) delete updated.linkedAccountId;
   const reviewedIds = review.reviewedDuplicateIds ?? [];
-  const next = withActivity(
+  const updatedState = withActivity(
     {
       ...state,
       customers: state.customers.map((entry) =>
@@ -657,6 +662,19 @@ export function updateCustomer(
         : undefined
     )
   );
+  const next = unlinkPortal
+    ? withActivity(
+        updatedState,
+        activity(
+          actor,
+          "customer",
+          customerId,
+          "portal-unlinked",
+          "Portal account unlinked because the customer email changed",
+          customerId
+        )
+      )
+    : updatedState;
   return { state: next, result: { ok: true, id: customerId } };
 }
 
@@ -765,6 +783,15 @@ export function decideCustomerVerification(
     !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
   ) {
     return failed(state, "Customer not found");
+  }
+  if (customer.verificationStatus !== "Pending review") {
+    return failed(
+      state,
+      "Only customers pending review can receive a verification decision"
+    );
+  }
+  if (!note.trim()) {
+    return failed(state, "A verification note is required");
   }
 
   const statusByDecision: Record<

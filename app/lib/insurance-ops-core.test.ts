@@ -788,6 +788,105 @@ describe("permission-gated domain mutations", () => {
     }
   );
 
+  it("decides a verification only while the customer is Pending review", () => {
+    const pending = {
+      ...emptyState(),
+      customers: [{ ...owner, verificationStatus: "Pending review" as const }],
+    };
+    const decided = decideCustomerVerification(
+      pending,
+      actor,
+      "c1",
+      "Reject",
+      "ID unreadable"
+    );
+    expect(decided.result.ok).toBe(true);
+    expect(decided.state.customers[0].verificationStatus).toBe("Rejected");
+    expect(decided.state.verificationHistory).toHaveLength(1);
+  });
+
+  it.each([
+    "Unverified",
+    "Verified",
+    "Rejected",
+    "More info requested",
+  ] as const)("rejects a verification decision from %s", (verificationStatus) => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, verificationStatus }],
+    };
+    const decided = decideCustomerVerification(
+      state,
+      actor,
+      "c1",
+      "Approve",
+      "Documents match"
+    );
+    expect(decided.result.ok).toBe(false);
+    expect(decided.state).toBe(state);
+  });
+
+  it("requires a note for a verification decision", () => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, verificationStatus: "Pending review" as const }],
+    };
+    const decided = decideCustomerVerification(
+      state,
+      actor,
+      "c1",
+      "Approve",
+      "   "
+    );
+    expect(decided.result.ok).toBe(false);
+    expect(decided.state).toBe(state);
+  });
+
+  it("unlinks the portal account when the customer email changes", () => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, linkedAccountId: "portal-1" }],
+    };
+    const changed = updateCustomer(state, actor, "c1", {
+      email: "new@example.com",
+    });
+    expect(changed.result.ok).toBe(true);
+    expect(changed.state.customers[0].email).toBe("new@example.com");
+    expect(changed.state.customers[0]).not.toHaveProperty("linkedAccountId");
+    expect(changed.state.activityEvents.map((event) => event.action)).toEqual([
+      "updated",
+      "portal-unlinked",
+    ]);
+  });
+
+  it("keeps the portal link when the email is unchanged", () => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, linkedAccountId: "portal-1" }],
+    };
+    const changed = updateCustomer(state, actor, "c1", {
+      email: ` ${owner.email.toUpperCase()} `,
+      city: "Bahir Dar",
+    });
+    expect(changed.result.ok).toBe(true);
+    expect(changed.state.customers[0].linkedAccountId).toBe("portal-1");
+    expect(changed.state.activityEvents.map((event) => event.action)).toEqual([
+      "updated",
+    ]);
+  });
+
+  it("clears the date of birth when the update sets it to undefined", () => {
+    const state = {
+      ...emptyState(),
+      customers: [{ ...owner, dateOfBirth: "1990-05-01" }],
+    };
+    const changed = updateCustomer(state, actor, "c1", {
+      dateOfBirth: undefined,
+    });
+    expect(changed.result.ok).toBe(true);
+    expect(changed.state.customers[0].dateOfBirth).toBeUndefined();
+  });
+
   it("supports vehicle creation, edits, and gated statuses", () => {
     let state = { ...emptyState(), customers: [owner] };
     const created = createVehicle(state, actor, {
