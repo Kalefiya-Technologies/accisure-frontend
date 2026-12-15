@@ -26,7 +26,7 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     findVehicleOwnerByEmail,
     hasPermission,
   } = useAuth();
-  const { linkPortalAccount, unlinkPortalAccount } = useInsuranceOps();
+  const { apiMode, linkPortalAccount, unlinkPortalAccount } = useInsuranceOps();
   const [email, setEmail] = useState("");
   const [match, setMatch] = useState<PortalMatch | null>(null);
   const [error, setError] = useState("");
@@ -55,6 +55,10 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     }
     if (normalizedEmail !== normalizeEmail(customer.email)) {
       setError("Portal account email must match the customer email.");
+      return;
+    }
+    if (apiMode) {
+      setMatch({ id: "", email: normalizedEmail });
       return;
     }
 
@@ -187,7 +191,7 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
         <div className="mt-4 flex flex-col gap-3 rounded-md border border-success/30 bg-success/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-midnight">
-              Vehicle Owner account found
+              {apiMode ? "Ready to link" : "Vehicle Owner account found"}
             </p>
             <p className="mt-0.5 text-sm text-navy/75">{match.email}</p>
           </div>

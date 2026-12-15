@@ -35,6 +35,7 @@ import {
   EMPTY_WORKFLOW,
   readWorkflow,
   subscribeWorkflow,
+  syncPremiumRulesFromServer,
 } from "@/app/lib/staff-workflow-store";
 import {
   useScopedOpsState,
@@ -105,7 +106,7 @@ export function OperationsSectionClient({ section }: { section: string }) {
   const { currentUser, effectivePermissions, hasPermission, isHydrated } =
     useAuth();
   const insurerScope = useStaffInsurerScope();
-  const { state: rawOpsState, isHydrated: opsHydrated } = useInsuranceOps();
+  const { state: rawOpsState, isHydrated: opsHydrated, apiMode } = useInsuranceOps();
   const opsState = useScopedOpsState(rawOpsState);
   const { notifications } = useNotifications();
   const rawWorkflow = useSyncExternalStore(
@@ -162,6 +163,13 @@ export function OperationsSectionClient({ section }: { section: string }) {
 
     return () => controller.abort();
   }, [section, currentUser, effectivePermissions, isHydrated, refreshTick, router]);
+
+  useEffect(() => {
+    if (section !== "premium-rules" || !apiMode) return;
+    void syncPremiumRulesFromServer().then((synced) => {
+      if (!synced.ok) setError(synced.error);
+    });
+  }, [apiMode, section, refreshTick]);
 
   const liveRecords = useMemo(
     () =>

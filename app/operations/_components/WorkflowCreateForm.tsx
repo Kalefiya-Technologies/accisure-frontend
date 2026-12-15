@@ -76,6 +76,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const { showToast } = useToast();
   const meta = SECTION_META[section];
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     section === "premium-rules"
       ? ({
@@ -130,9 +131,9 @@ export function WorkflowCreateForm({ section }: { section: string }) {
     setValues((current) => ({ ...current, [key]: value }));
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser || saving) return;
     setError(null);
     let result: { ok: boolean; error?: string; id?: string } = {
       ok: false,
@@ -169,7 +170,8 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         insurerId: scopedInsurer,
       });
     } else if (section === "premium-rules") {
-      result = savePremiumRule(currentUser.id, {
+      setSaving(true);
+      result = await savePremiumRule(currentUser.id, {
         name: values.name ?? "",
         productType: values.productType ?? "Motor",
         coverageType: values.coverageType ?? "Comprehensive",
@@ -192,6 +194,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         description: values.description ?? "",
         insurerId: scopedInsurer,
       });
+      setSaving(false);
     } else if (section === "assessments") {
       result = saveAiAssessment(currentUser.id, {
         claimId: values.claimId ?? "",
@@ -621,7 +624,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
             >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" loading={saving}>
               Save
             </Button>
           </div>

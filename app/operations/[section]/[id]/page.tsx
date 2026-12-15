@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -36,6 +36,7 @@ import {
   submitInvestigationReport,
   submitPremiumRuleForApproval,
   subscribeWorkflow,
+  syncPremiumRulesFromServer,
 } from "@/app/lib/staff-workflow-store";
 import type { InvestigationStatus } from "@/app/lib/staff-workflow-core";
 import {
@@ -50,7 +51,7 @@ function WorkflowDetailPageContent() {
   const router = useRouter();
   const { accounts, currentUser, hasPermission } = useAuth();
   const insurerScope = useStaffInsurerScope();
-  const { state: opsState } = useInsuranceOps();
+  const { state: opsState, apiMode } = useInsuranceOps();
   const { showToast } = useToast();
   const rawWorkflow = useSyncExternalStore(
     subscribeWorkflow,
@@ -107,7 +108,20 @@ function WorkflowDetailPageContent() {
     (account) => account.id === fraud?.assignedInvestigatorId
   );
 
-  function done(result: { ok: boolean; error?: string }, message: string) {
+  useEffect(() => {
+    if (section !== "premium-rules" || !apiMode) return;
+    void syncPremiumRulesFromServer().then((synced) => {
+      if (!synced.ok) setError(synced.error);
+    });
+  }, [apiMode, section]);
+
+  async function done(
+    pending:
+      | { ok: boolean; error?: string }
+      | Promise<{ ok: boolean; error?: string }>,
+    message: string
+  ) {
+    const result = await pending;
     if (!result.ok) {
       setError(result.error ?? "Unable to save.");
       return;
