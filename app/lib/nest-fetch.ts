@@ -1,0 +1,148 @@
+import {
+  backendAuthBaseUrl,
+  isBackendAuthConfigured,
+  isTokenPair,
+  type NestAuthError,
+} from "@/app/lib/backend-auth";
+import {
+  backendTokensRemembered,
+  loadBackendTokens,
+  saveBackendTokens,
+} from "@/app/lib/backend-session";
+
+export class NestApiError extends Error implements NestAuthError {
+  readonly code: string;
+  readonly status: number;
+  readonly details?: Record<string, unknown>;
+
+  constructor(error: NestAuthError) {
+    super(error.message);
+    this.name = "NestApiError";
+    this.code = error.code;
+    this.status = error.status;
+    this.details = error.details;
+  }
+}
+
+export function isNestApiError(error: unknown): error is NestApiError {
+  return error instanceof NestApiError;
+}
+
+export function nestErrorMessage(error: unknown): string {
+  if (error instanceof NestApiError) return error.message;
+  if (error instanceof TypeError) {
+    return "Cannot reach the AcciSure server. Check the connection and try again.";
+  }
+  return "Something went wrong. Try again.";
+}
+
+/** A company user signed in through Nest: CRM data lives on the server. */
+export function isCompanyApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "COMPANY";
+}
+
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function toApiError(status: number, body: unknown): NestApiError {
+  const record =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return new NestApiError({
+    code: typeof record.code === "string" ? record.code : "HTTP_ERROR",
+    message:
+      typeof record.message === "string"
+        ? record.message
+        : Array.isArray(record.message)
+          ? record.message.join(", ")
+          : `Request failed (${status})`,
+    status,
+    details:
+      record.details && typeof record.details === "object"
+        ? (record.details as Record<string, unknown>)
+        : undefined,
+  });
+}
+
+let refreshing: Promise<string | null> | null = null;
+
+async function refreshAccessToken(): Promise<string | null> {
+  const session = loadBackendTokens();
+  if (!session) return null;
+  const portal = session.portal === "PLATFORM" ? "platform" : "company";
+  const response = await fetch(
+    `${backendAuthBaseUrl()}/api/v1/auth/${portal}/refresh`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
+    }
+  );
+  const body = await readBody(response);
+  if (!response.ok || !isTokenPair(body)) return null;
+  saveBackendTokens(body, session.portal, backendTokensRemembered());
+  return body.accessToken;
+}
+
+/** Refresh tokens rotate, so parallel 401s must share one refresh call. */
+function refreshOnce(): Promise<string | null> {
+  refreshing ??= refreshAccessToken()
+    .catch(() => null)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+function send(path: string, init: RequestInit, accessToken: string) {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+  if (typeof init.body === "string" && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return fetch(`${backendAuthBaseUrl()}${path}`, { ...init, headers });
+}
+
+async function authorizedFetch(path: string, init: RequestInit): Promise<Response> {
+  const session = isBackendAuthConfigured() ? loadBackendTokens() : null;
+  if (!session) {
+    throw new NestApiError({
+      code: "AUTH_NO_SESSION",
+      message: "Sign in to continue.",
+      status: 401,
+    });
+  }
+  const response = await send(path, init, session.accessToken);
+  if (response.status !== 401) return response;
+
+  const stored = loadBackendTokens()?.accessToken;
+  const fresh =
+    stored && stored !== session.accessToken ? stored : await refreshOnce();
+  if (!fresh) {
+    throw new NestApiError({
+      code: "AUTH_SESSION_EXPIRED",
+      message: "Your session has expired. Sign in again.",
+      status: 401,
+    });
+  }
+  return send(path, init, fresh);
+}
+
+export async function nestFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await authorizedFetch(path, init);
+  const body = await readBody(response);
+  if (!response.ok) throw toApiError(response.status, body);
+  return body as T;
+}
+
+export async function nestFetchBlob(path: string): Promise<Blob> {
+  const response = await authorizedFetch(path, {});
+  if (!response.ok) throw toApiError(response.status, await readBody(response));
+  return response.blob();
+}

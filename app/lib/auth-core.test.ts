@@ -273,6 +273,29 @@ describe("resolveEffectivePermissions", () => {
       resolveEffectivePermissions({ role: "Management", roles: ["Management"] })
     ).toEqual(expect.arrayContaining(["analytics:view", "report:view"]));
   });
+
+  it("lets officers and management approve premium rules that underwriters draft", () => {
+    const underwriter = resolveEffectivePermissions({
+      role: "Underwriter",
+      roles: ["Underwriter"],
+    });
+    expect(underwriter).toEqual(
+      expect.arrayContaining(["premium-rule:manage", "premium-rule:view"])
+    );
+    expect(underwriter).not.toContain("premium-rule:approve");
+    expect(
+      resolveEffectivePermissions({
+        role: "Insurance Officer",
+        roles: ["Insurance Officer"],
+      })
+    ).toEqual(expect.arrayContaining(["premium-rule:view", "premium-rule:approve"]));
+    expect(
+      resolveEffectivePermissions({ role: "Management", roles: ["Management"] })
+    ).toEqual(expect.arrayContaining(["premium-rule:view", "premium-rule:approve"]));
+    expect(
+      resolveEffectivePermissions({ role: "Auditor", roles: ["Auditor"] })
+    ).not.toContain("premium-rule:view");
+  });
 });
 
 describe("isValidEmail", () => {

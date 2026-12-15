@@ -69,6 +69,8 @@ export type Permission =
   | "premium:waive"
   | "premium:cancel"
   | "premium-rule:manage"
+  | "premium-rule:view"
+  | "premium-rule:approve"
   | "accident:view"
   | "accident:create"
   | "accident:edit"

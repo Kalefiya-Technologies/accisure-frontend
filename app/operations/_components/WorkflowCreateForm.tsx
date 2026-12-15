@@ -52,7 +52,7 @@ const SECTION_META: Record<
   "premium-rules": {
     title: "Add premium rule",
     permission: "premium-rule:manage",
-    notify: "premium-rule:manage",
+    notify: "premium-rule:approve",
   },
   assessments: {
     title: "Record AI assessment",

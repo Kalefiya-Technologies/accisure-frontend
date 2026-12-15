@@ -53,7 +53,7 @@ const SECTION_PERMISSION: Record<string, Permission> = {
   finance: "payment:view",
   communication: "notification:view",
   reports: "report:view",
-  "premium-rules": "premium-rule:manage",
+  "premium-rules": "premium-rule:view",
   settlements: "settlement:approve",
   recovery: "recovery:view",
   audit: "audit:view",

@@ -1,8 +1,12 @@
-import type { UserRole } from "@/app/lib/auth-types";
+import { ALL_GRANULAR_PERMISSIONS } from "@/app/lib/auth-core";
+import type { Permission, UserRole } from "@/app/lib/auth-types";
 import type { AuthPortal, TokenPair } from "@/app/lib/backend-auth";
 
 const TOKEN_KEY = "accisure_backend_tokens_v1";
 const MFA_KEY = "accisure_backend_mfa_v1";
+
+/** Fired on `window` when the signed-in backend user or portal changes. */
+export const BACKEND_SESSION_EVENT = "accisure:backend-session";
 
 export type BackendTokenSession = TokenPair & {
   portal: AuthPortal;
@@ -39,6 +43,20 @@ function bothStorages(): Storage[] {
   );
 }
 
+function sessionIdentity(
+  session: Pick<BackendTokenSession, "accessToken" | "portal"> | null
+): string | null {
+  if (!session) return null;
+  return `${session.portal}:${decodeAccessToken(session.accessToken)?.sub ?? ""}`;
+}
+
+function announceSessionChange(): void {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") {
+    return;
+  }
+  window.dispatchEvent(new Event(BACKEND_SESSION_EVENT));
+}
+
 export function saveBackendTokens(
   tokens: TokenPair,
   portal: AuthPortal,
@@ -51,6 +69,7 @@ export function saveBackendTokens(
   };
   const primary = storage(rememberMe);
   if (!primary) return;
+  const before = sessionIdentity(loadBackendTokens());
   primary.setItem(TOKEN_KEY, JSON.stringify(payload));
   const other =
     rememberMe && typeof window !== "undefined"
@@ -59,6 +78,7 @@ export function saveBackendTokens(
         ? window.localStorage
         : null;
   other?.removeItem(TOKEN_KEY);
+  if (sessionIdentity(payload) !== before) announceSessionChange();
 }
 
 export function loadBackendTokens(): BackendTokenSession | null {
@@ -75,10 +95,18 @@ export function loadBackendTokens(): BackendTokenSession | null {
   return null;
 }
 
+/** True when the tokens live in localStorage ("remember me"). */
+export function backendTokensRemembered(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage?.getItem(TOKEN_KEY) != null;
+}
+
 export function clearBackendTokens(): void {
+  const hadSession = loadBackendTokens() !== null;
   for (const store of bothStorages()) {
     store.removeItem(TOKEN_KEY);
   }
+  if (hadSession) announceSessionChange();
 }
 
 export function saveBackendMfaChallenge(challenge: BackendMfaChallenge): void {
@@ -116,25 +144,49 @@ export function decodeAccessToken(accessToken: string): NestAccessClaims | null 
   }
 }
 
+const NEST_ROLE_TO_FRONTEND: Record<string, UserRole> = {
+  PLATFORM_ADMIN: "Platform Administrator",
+  COMPANY_ADMIN: "Management",
+  COMPANY_STAFF: "Insurance Officer",
+  INSURANCE_OFFICER: "Insurance Officer",
+  UNDERWRITER: "Underwriter",
+  SURVEYOR: "Surveyor",
+  CLAIMS_FRAUD_INVESTIGATOR: "Claims Fraud Investigator",
+  PAYMENT_ADMINISTRATOR: "Payment Administrator",
+  SETTLEMENT_APPROVER: "Settlement Approver",
+  CUSTOMER_SERVICE: "Customer Service",
+  AUDITOR: "Auditor",
+  MANAGEMENT: "Management",
+  VEHICLE_OWNER: "Vehicle Owner",
+};
+
 /** Map Nest Prisma roles → frontend display roles used by navigation. */
 export function mapNestRolesToFrontend(roles: string[]): UserRole[] {
-  const mapped: UserRole[] = [];
-  for (const role of roles) {
-    switch (role) {
-      case "PLATFORM_ADMIN":
-        mapped.push("Platform Administrator");
-        break;
-      case "COMPANY_ADMIN":
-        mapped.push("Management");
-        break;
-      case "COMPANY_STAFF":
-        mapped.push("Insurance Officer");
-        break;
-      default:
-        break;
-    }
-  }
+  const mapped = [
+    ...new Set(roles.flatMap((role) => NEST_ROLE_TO_FRONTEND[role] ?? [])),
+  ];
   return mapped.length > 0 ? mapped : ["Insurance Officer"];
+}
+
+/** Server permissions the UI understands, plus the screens they unlock. */
+export function frontendPermissionsFromClaims(
+  claims: NestAccessClaims
+): Permission[] {
+  const known = new Set<string>(ALL_GRANULAR_PERMISSIONS);
+  const permissions = (claims.permissions ?? []).filter(
+    (permission): permission is Permission => known.has(permission)
+  );
+  const add = (permission: Permission) => {
+    if (!permissions.includes(permission)) permissions.push(permission);
+  };
+  if (claims.permissions?.includes("company.users.write")) add("user:manage");
+  if (
+    permissions.includes("premium-rule:manage") ||
+    permissions.includes("premium-rule:approve")
+  ) {
+    add("premium-rule:view");
+  }
+  return permissions;
 }
 
 export function redirectForBackendPortal(
