@@ -186,6 +186,15 @@ export function frontendPermissionsFromClaims(
   ) {
     add("premium-rule:view");
   }
+  if (
+    permissions.includes("settlement:view") ||
+    permissions.includes("settlement:create") ||
+    permissions.includes("settlement:approve") ||
+    permissions.includes("payment:process")
+  ) {
+    add("payment:view");
+    add("settlement:view");
+  }
   return permissions;
 }
 

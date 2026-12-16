@@ -37,6 +37,7 @@ import {
   submitPremiumRuleForApproval,
   subscribeWorkflow,
   syncPremiumRulesFromServer,
+  syncSettlementsFromServer,
 } from "@/app/lib/staff-workflow-store";
 import type { InvestigationStatus } from "@/app/lib/staff-workflow-core";
 import {
@@ -109,10 +110,17 @@ function WorkflowDetailPageContent() {
   );
 
   useEffect(() => {
-    if (section !== "premium-rules" || !apiMode) return;
-    void syncPremiumRulesFromServer().then((synced) => {
-      if (!synced.ok) setError(synced.error);
-    });
+    if (!apiMode) return;
+    if (section === "premium-rules") {
+      void syncPremiumRulesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "settlements" || section === "finance") {
+      void syncSettlementsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
   }, [apiMode, section]);
 
   async function done(
@@ -215,12 +223,26 @@ function WorkflowDetailPageContent() {
                 </p>
               </div>
 
+              {apiMode ? (
+                <TextArea
+                  label="Note / reason"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder="Required to return or reverse. Optional on submit and approve."
+                />
+              ) : null}
+
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   onClick={() =>
                     done(
-                      changeSettlementStatus(id, "Submitted", currentUser?.id ?? ""),
+                      changeSettlementStatus(
+                        id,
+                        "Submitted",
+                        currentUser?.id ?? "",
+                        note
+                      ),
                       "Submitted for settlement approval."
                     )
                   }
@@ -236,7 +258,8 @@ function WorkflowDetailPageContent() {
                           changeSettlementStatus(
                             id,
                             "Approved",
-                            currentUser?.id ?? ""
+                            currentUser?.id ?? "",
+                            note
                           ),
                           "Settlement approved."
                         )
@@ -252,7 +275,8 @@ function WorkflowDetailPageContent() {
                           changeSettlementStatus(
                             id,
                             "Returned",
-                            currentUser?.id ?? ""
+                            currentUser?.id ?? "",
+                            note
                           ),
                           "Returned to maker."
                         )
@@ -260,18 +284,20 @@ function WorkflowDetailPageContent() {
                     >
                       Return
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        done(
-                          authorizePayment(id, currentUser?.id ?? ""),
-                          "Payment authorized."
-                        )
-                      }
-                    >
-                      Authorize payment
-                    </Button>
+                    {!apiMode ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          done(
+                            authorizePayment(id, currentUser?.id ?? ""),
+                            "Payment authorized."
+                          )
+                        }
+                      >
+                        Authorize payment
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
@@ -281,28 +307,32 @@ function WorkflowDetailPageContent() {
                   <h2 className="text-sm font-semibold text-navy">
                     Payment processing
                   </h2>
-                  <TextInput
-                    label="Payment method"
-                    value={paymentMethod || settlement.paymentMethod}
-                    onChange={(event) => setPaymentMethod(event.target.value)}
-                    placeholder="Chapa, bank transfer, cheque"
-                    helperText="Does not change the approved settlement amount."
-                  />
+                  {!apiMode ? (
+                    <TextInput
+                      label="Payment method"
+                      value={paymentMethod || settlement.paymentMethod}
+                      onChange={(event) => setPaymentMethod(event.target.value)}
+                      placeholder="Chapa, bank transfer, cheque"
+                      helperText="Does not change the approved settlement amount."
+                    />
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        done(
-                          preparePayment(
-                            id,
-                            paymentMethod || settlement.paymentMethod
-                          ),
-                          "Payment prepared."
-                        )
-                      }
-                    >
-                      Prepare payment
-                    </Button>
+                    {!apiMode ? (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          done(
+                            preparePayment(
+                              id,
+                              paymentMethod || settlement.paymentMethod
+                            ),
+                            "Payment prepared."
+                          )
+                        }
+                      >
+                        Prepare payment
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
                       onClick={() =>
@@ -312,20 +342,22 @@ function WorkflowDetailPageContent() {
                         )
                       }
                     >
-                      Confirm paid
+                      {apiMode ? "Process payment" : "Confirm paid"}
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        done(
-                          processPayment(id, currentUser?.id ?? "", "Failed"),
-                          "Payment recorded as failed."
-                        )
-                      }
-                    >
-                      Mark failed
-                    </Button>
+                    {!apiMode ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          done(
+                            processPayment(id, currentUser?.id ?? "", "Failed"),
+                            "Payment recorded as failed."
+                          )
+                        }
+                      >
+                        Mark failed
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="outline"
@@ -347,7 +379,8 @@ function WorkflowDetailPageContent() {
                             changeSettlementStatus(
                               id,
                               "Reversed",
-                              currentUser?.id ?? ""
+                              currentUser?.id ?? "",
+                              note
                             ),
                             "Reversal recorded."
                           )

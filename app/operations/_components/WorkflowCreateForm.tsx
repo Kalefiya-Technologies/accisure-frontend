@@ -46,7 +46,7 @@ const SECTION_META: Record<
   },
   settlements: {
     title: "Prepare settlement",
-    permission: "payment:process",
+    permission: "settlement:create",
     notify: "settlement:approve",
   },
   "premium-rules": {
@@ -161,7 +161,8 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         insurerId: scopedInsurer,
       });
     } else if (section === "settlements") {
-      result = saveSettlement(currentUser.id, {
+      setSaving(true);
+      result = await saveSettlement(currentUser.id, {
         claimId: values.claimId ?? "",
         kind: values.kind === "Repair-based" ? "Repair-based" : "Cash in lieu",
         amount: values.amount ?? "",
@@ -169,6 +170,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         payee: values.payee ?? "",
         insurerId: scopedInsurer,
       });
+      setSaving(false);
     } else if (section === "premium-rules") {
       setSaving(true);
       result = await savePremiumRule(currentUser.id, {

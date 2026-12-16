@@ -194,7 +194,7 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     description:
       "Maker-checker review queue for approving or returning proposed claim settlements prior to payout.",
     breadcrumb: "Settlement Approvals",
-    requiredPermission: "settlement:approve",
+    requiredPermission: "settlement:view",
     columns: {
       idLabel: "Settlement ID",
       primaryLabel: "Claim & Policyholder",

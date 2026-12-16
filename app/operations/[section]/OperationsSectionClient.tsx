@@ -36,6 +36,7 @@ import {
   readWorkflow,
   subscribeWorkflow,
   syncPremiumRulesFromServer,
+  syncSettlementsFromServer,
 } from "@/app/lib/staff-workflow-store";
 import {
   useScopedOpsState,
@@ -55,7 +56,7 @@ const SECTION_PERMISSION: Record<string, Permission> = {
   communication: "notification:view",
   reports: "report:view",
   "premium-rules": "premium-rule:view",
-  settlements: "settlement:approve",
+  settlements: "settlement:view",
   recovery: "recovery:view",
   audit: "audit:view",
   analytics: "analytics:view",
@@ -76,12 +77,12 @@ const CREATE_ACTIONS: Partial<
   },
   settlements: {
     label: "Prepare settlement",
-    permission: "payment:process",
+    permission: "settlement:create",
     href: "/operations/settlements/new",
   },
   finance: {
     label: "Prepare settlement",
-    permission: "payment:process",
+    permission: "settlement:create",
     href: "/operations/settlements/new",
   },
   "premium-rules": {
@@ -165,10 +166,17 @@ export function OperationsSectionClient({ section }: { section: string }) {
   }, [section, currentUser, effectivePermissions, isHydrated, refreshTick, router]);
 
   useEffect(() => {
-    if (section !== "premium-rules" || !apiMode) return;
-    void syncPremiumRulesFromServer().then((synced) => {
-      if (!synced.ok) setError(synced.error);
-    });
+    if (!apiMode) return;
+    if (section === "premium-rules") {
+      void syncPremiumRulesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "settlements" || section === "finance") {
+      void syncSettlementsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
   }, [apiMode, section, refreshTick]);
 
   const liveRecords = useMemo(
