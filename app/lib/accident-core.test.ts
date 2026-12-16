@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addAccidentAttachment,
   createAccident,
+  listReviewedAccidents,
   updateAccident,
   type AccidentCreateInput,
 } from "./insurance-ops-core";
@@ -90,5 +91,17 @@ describe("browser accident records", () => {
 
     expect(added.result.ok).toBe(true);
     expect(added.state.accidents[0].attachments[0]).not.toHaveProperty("file");
+  });
+
+  it("offers only the company's own reviewed reports for claims", () => {
+    const created = createAccident(withReporter(), actor, input);
+    const own = { ...created.state.accidents[0], status: "Reviewed" as const };
+    const shared = { ...own, id: "accident-shared", access: "Involved" as const };
+
+    expect(
+      listReviewedAccidents({ ...created.state, accidents: [own, shared] }).map(
+        (accident) => accident.id
+      )
+    ).toEqual([own.id]);
   });
 });

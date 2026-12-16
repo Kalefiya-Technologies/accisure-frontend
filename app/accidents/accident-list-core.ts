@@ -45,9 +45,11 @@ export function buildAccidentListRows(
       accident: view,
       customerName: customer
         ? customerDisplayName(customer)
-        : view.reportingCustomerVisible
-          ? accident.reportingCustomerId
-          : "Insured elsewhere",
+        : isLinkedAccident(accident)
+          ? "Reported by another insurer"
+          : view.reportingCustomerVisible
+            ? accident.reportingCustomerId
+            : "Insured elsewhere",
       primaryPlate:
         view.involvedVehicles[0]?.registrationNumber ?? "—",
       vehicleCount: view.involvedVehicles.length,

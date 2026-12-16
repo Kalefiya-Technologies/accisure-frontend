@@ -2350,7 +2350,9 @@ export function findOpenClaimsForTriplet(
 }
 
 export function listReviewedAccidents(state: InsuranceOpsState) {
-  return state.accidents.filter((accident) => accident.status === "Reviewed");
+  return state.accidents.filter(
+    (accident) => accident.status === "Reviewed" && accident.access !== "Involved"
+  );
 }
 
 export function listEligiblePoliciesForClaim(
