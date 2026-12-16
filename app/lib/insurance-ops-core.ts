@@ -37,6 +37,7 @@ import type {
   Premium,
   PremiumScheduleInput,
   PremiumStatus,
+  ReportingChannel,
   Vehicle,
   VehicleStatus,
   VehicleVerificationStatus,
@@ -1860,6 +1861,7 @@ export type AccidentCreateInput = {
   weatherConditions?: string;
   roadConditions?: string;
   reportingCustomerId: string;
+  reportingChannel?: ReportingChannel;
   driver: AccidentPerson;
   otherParties?: AccidentPerson[];
   witnesses?: AccidentPerson[];

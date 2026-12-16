@@ -152,6 +152,7 @@ describe("fetchCrmSnapshot", () => {
           createdAt: STAMP,
         },
       ],
+      accidents: [],
     });
 
     const crm = await fetchCrmSnapshot();
@@ -175,6 +176,7 @@ describe("fetchCrmSnapshot", () => {
       insuranceCompanyId: "co-1",
     });
     expect(crm.premiums[0].status).toBe("Overdue");
+    expect(crm.accidents).toEqual([]);
     expect(crm.paymentTransactions.map((payment) => payment.id)).toEqual(["pay-1"]);
     expect(crm.documents[0].storageRef).toBe(nestDocument.downloadPath);
     expect(crm.verificationHistory[0].decision).toBe("Request more info");

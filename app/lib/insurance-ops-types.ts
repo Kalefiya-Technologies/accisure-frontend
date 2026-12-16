@@ -25,14 +25,18 @@ export type AccidentStatus =
   | "Reviewed"
   | "Closed";
 
-export type AccidentType =
-  | "Rear-End Collision"
-  | "Side-Impact Collision"
-  | "Head-On Collision"
-  | "Single Vehicle"
-  | "Parking / Stationary Impact"
-  | "Weather / Hail Damage"
+/** A company accident category name: the `DEFAULT_ACCIDENT_CATEGORIES` plus any the company adds. */
+export type AccidentType = string;
+
+export type ReportingChannel =
+  | "Walk-in"
+  | "Phone"
+  | "Email"
+  | "Police notification"
   | "Other";
+
+/** Only set on reports from the API: the reporting company owns them, linked insurers get a masked copy. */
+export type AccidentAccess = "Owner" | "Involved";
 
 export interface AccidentPerson {
   name: string;
@@ -48,6 +52,8 @@ export interface AccidentInvolvedVehicle {
   notes?: string;
   /** Set when insurer-scope masking hides another party's vehicle details. */
   detailsWithheld?: boolean;
+  policyId?: string;
+  policyNumber?: string;
 }
 
 export interface AccidentAttachment {
@@ -59,6 +65,7 @@ export interface AccidentAttachment {
   storageRef: string;
   uploadedBy: string;
   uploadedAt: string;
+  possibleReuse?: { accidentId: string; referenceNumber: string }[];
 }
 
 export interface Accident {
@@ -75,6 +82,7 @@ export interface Accident {
   weatherConditions?: string;
   roadConditions?: string;
   reportingCustomerId: string;
+  reportingChannel?: ReportingChannel;
   driver: AccidentPerson;
   otherParties: AccidentPerson[];
   witnesses: AccidentPerson[];
@@ -91,6 +99,7 @@ export interface Accident {
   updatedBy: string;
   createdAt: string;
   updatedAt: string;
+  access?: AccidentAccess;
 }
 
 export interface CustomerDocument {

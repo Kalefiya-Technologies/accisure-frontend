@@ -1,3 +1,5 @@
+import { mapAccident, type NestAccident } from "@/app/lib/accidents-api";
+import { labels, type CodeOf } from "@/app/lib/api-labels";
 import type * as core from "@/app/lib/insurance-ops-core";
 import type {
   ActivityEvent,
@@ -30,22 +32,6 @@ import type {
 } from "@/app/lib/staff-workflow-core";
 
 const CRM = "/api/v1/company";
-
-function labels<Code extends string, Label extends string>(
-  pairs: Record<Code, Label>
-) {
-  const codes = Object.fromEntries(
-    Object.entries(pairs).map(([code, label]) => [label, code])
-  ) as Record<Label, Code>;
-  return {
-    label: (code: Code): Label => pairs[code],
-    code: (label: Label): Code => codes[label],
-  };
-}
-
-type CodeOf<Map> = Map extends { label: (code: infer Code) => unknown }
-  ? Code
-  : never;
 
 const ID_TYPE = labels({
   NATIONAL_ID: "National ID",
@@ -176,6 +162,7 @@ type NestSnapshot = {
   documents: NestDocument[];
   verifications: NestVerification[];
   activityEvents: ActivityEvent[];
+  accidents: NestAccident[];
 };
 
 export type CrmSlice = Pick<
@@ -188,6 +175,7 @@ export type CrmSlice = Pick<
   | "documents"
   | "verificationHistory"
   | "activityEvents"
+  | "accidents"
 >;
 
 export type CrmSnapshot = CrmSlice & { company: InsuranceCompany };
@@ -201,6 +189,7 @@ export const EMPTY_CRM: CrmSlice = {
   documents: [],
   verificationHistory: [],
   activityEvents: [],
+  accidents: [],
 };
 
 export function pickCrmSlice(source: CrmSlice): CrmSlice {
@@ -213,6 +202,7 @@ export function pickCrmSlice(source: CrmSlice): CrmSlice {
     documents: source.documents,
     verificationHistory: source.verificationHistory,
     activityEvents: source.activityEvents,
+    accidents: source.accidents,
   };
 }
 
@@ -290,6 +280,7 @@ export async function fetchCrmSnapshot(): Promise<CrmSnapshot> {
       ...event,
       meta: { ...event.meta, insurerId: body.company.id },
     })),
+    accidents: body.accidents.map(mapAccident),
   };
 }
 

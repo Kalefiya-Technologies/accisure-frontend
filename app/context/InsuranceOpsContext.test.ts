@@ -370,7 +370,7 @@ describe("company API mode", () => {
       "server-customer",
     ]);
     expect(merged.vehicles).toEqual([]);
-    expect(merged.accidents).toBe(browser.accidents);
+    expect(merged.accidents).toEqual([]);
     expect(merged.insuranceCompanies).toEqual([
       { id: "company-b", name: "Other insurer" },
       { id: "company-a", name: "Abay Insurance" },
@@ -383,6 +383,7 @@ describe("company API mode", () => {
 
     expect(persisted.customers).toBe(browser.customers);
     expect(persisted.vehicles).toBe(browser.vehicles);
+    expect(persisted.accidents).toBe(browser.accidents);
     expect(persisted.claims).toEqual([]);
     expect(persisted.insuranceCompanies).toBe(shown.insuranceCompanies);
   });
