@@ -11,6 +11,8 @@ export interface UploadedFileItem {
   type: string;
   /** Demo preview payload (data URL). Omitted when the file is too large for localStorage. */
   dataUrl?: string;
+  /** The picked file, kept in memory so a company session can upload it; never persisted. */
+  file?: File;
 }
 
 export interface FileUploadProps {
@@ -88,6 +90,7 @@ export function FileUpload({
         size: file.size,
         type: file.type,
         dataUrl,
+        file,
       });
     }
 

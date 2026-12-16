@@ -1,4 +1,5 @@
 import * as crm from "@/app/lib/crm-api";
+import * as accidents from "@/app/lib/accidents-api";
 import type * as core from "@/app/lib/insurance-ops-core";
 import type { OpsActionResult } from "@/app/lib/insurance-ops-types";
 import { isNestApiError, nestErrorMessage } from "@/app/lib/nest-fetch";
@@ -27,6 +28,10 @@ export const CRM_ACTION_NAMES = [
   "recordPremiumPayment",
   "waivePremium",
   "cancelPremium",
+  "createAccident",
+  "updateAccident",
+  "setAccidentStatus",
+  "addAccidentAttachment",
 ] as const;
 
 export type CrmActionName = (typeof CRM_ACTION_NAMES)[number];
@@ -151,4 +156,27 @@ export const crmApiActions: CrmApiActions = {
   waivePremium: (premiumId) => done(premiumId, () => crm.waivePremium(premiumId)),
   cancelPremium: (premiumId) =>
     done(premiumId, () => crm.cancelPremium(premiumId)),
+  createAccident: (input) =>
+    run(async () => ({ id: (await accidents.createAccident(input)).id })),
+  updateAccident: (accidentId, updates) =>
+    done(accidentId, () => accidents.updateAccident(accidentId, updates)),
+  setAccidentStatus: (accidentId, status, note) =>
+    done(accidentId, () => accidents.setAccidentStatus(accidentId, status, note)),
+  addAccidentAttachment: async (accidentId, input) => {
+    const { file, category } = input;
+    if (!file) {
+      return { ok: false, error: "Choose the file again so it can be uploaded." };
+    }
+    if (!accidents.isAccidentAttachmentCategory(category)) {
+      return { ok: false, error: "Choose a document category." };
+    }
+    return run(async () => {
+      const attachment = await accidents.uploadAccidentAttachment(accidentId, {
+        file,
+        fileName: input.fileName,
+        category,
+      });
+      return { id: attachment.id };
+    });
+  },
 };

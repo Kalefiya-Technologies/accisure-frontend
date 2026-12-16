@@ -12,6 +12,16 @@ const api = vi.hoisted(() => ({
 
 vi.mock("@/app/lib/crm-api", () => api);
 
+const accidentsApi = vi.hoisted(() => ({
+  createAccident: vi.fn(),
+  uploadAccidentAttachment: vi.fn(),
+}));
+
+vi.mock("@/app/lib/accidents-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/accidents-api")>()),
+  ...accidentsApi,
+}));
+
 import { NestApiError } from "@/app/lib/nest-fetch";
 import { crmApiActions, isCrmAction } from "./crm-api-actions";
 
@@ -127,6 +137,55 @@ test("turns refusals and network failures into messages", async () => {
 
 test("knows which context actions are CRM actions", () => {
   expect(isCrmAction("activatePolicy")).toBe(true);
-  expect(isCrmAction("createAccident")).toBe(false);
+  expect(isCrmAction("createAccident")).toBe(true);
+  expect(isCrmAction("addAccidentAttachment")).toBe(true);
+  expect(isCrmAction("createClaim")).toBe(false);
   expect(isCrmAction("syncInsuranceCompanies")).toBe(false);
+});
+
+test("registers accidents and uploads evidence only with a file and a known category", async () => {
+  accidentsApi.createAccident.mockResolvedValue({ id: "accident-1" });
+  await expect(
+    crmApiActions.createAccident({
+      reportingCustomerId: "customer-1",
+      accidentDate: "2026-12-10",
+      accidentTime: "08:30",
+      location: "Bole Road",
+      region: "Addis Ababa",
+      city: "Addis Ababa",
+      roadDescription: "",
+      accidentType: "Rear-End Collision",
+      description: "Rear bumper damage at the junction.",
+      driver: { name: "Abebe Kebede" },
+      involvedVehicles: [{ registrationNumber: "AA-3-12345" }],
+      anotherPartyInvolved: false,
+    })
+  ).resolves.toEqual({ ok: true, id: "accident-1" });
+
+  const evidence = {
+    fileName: "scene.jpg",
+    fileType: "image/jpeg",
+    sizeBytes: 4,
+    category: "Damage photographs",
+    storageRef: "file-1",
+  };
+  const file = new Blob(["jpeg"]);
+  await expect(crmApiActions.addAccidentAttachment("accident-1", evidence)).resolves.toEqual({
+    ok: false,
+    error: "Choose the file again so it can be uploaded.",
+  });
+  await expect(
+    crmApiActions.addAccidentAttachment("accident-1", { ...evidence, file, category: "Receipts" })
+  ).resolves.toEqual({ ok: false, error: "Choose a document category." });
+  expect(accidentsApi.uploadAccidentAttachment).not.toHaveBeenCalled();
+
+  accidentsApi.uploadAccidentAttachment.mockResolvedValue({ id: "attachment-1" });
+  await expect(
+    crmApiActions.addAccidentAttachment("accident-1", { ...evidence, file })
+  ).resolves.toEqual({ ok: true, id: "attachment-1" });
+  expect(accidentsApi.uploadAccidentAttachment).toHaveBeenCalledWith("accident-1", {
+    file,
+    fileName: "scene.jpg",
+    category: "Damage photographs",
+  });
 });

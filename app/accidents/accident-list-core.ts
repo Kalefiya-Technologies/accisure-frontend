@@ -1,4 +1,5 @@
 import type {
+  Accident,
   AccidentStatus,
   InsuranceOpsState,
 } from "@/app/lib/insurance-ops-types";
@@ -117,6 +118,30 @@ export function canEditAccidentStatus(status: AccidentStatus): boolean {
 
 export function isAccidentEligibleForClaim(status: AccidentStatus): boolean {
   return status === "Reviewed";
+}
+
+export function isLinkedAccident(accident: Pick<Accident, "access">): boolean {
+  return accident.access === "Involved";
+}
+
+export function accidentStatusNeedsNote(
+  from: AccidentStatus,
+  to: AccidentStatus
+): boolean {
+  return (
+    to === "Additional Information Required" ||
+    to === "Closed" ||
+    (from === "Reviewed" && to === "Under Review")
+  );
+}
+
+/** Mirrors the server: reviewed and closed reports are locked so claims never see their facts change. */
+export function canEditAccidentFacts(status: AccidentStatus): boolean {
+  return (
+    status === "Submitted" ||
+    status === "Under Review" ||
+    status === "Additional Information Required"
+  );
 }
 
 export function clampAccidentListPage(

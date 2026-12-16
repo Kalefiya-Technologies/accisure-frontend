@@ -1965,6 +1965,7 @@ export function createAccident(
     weatherConditions: input.weatherConditions?.trim() || undefined,
     roadConditions: input.roadConditions?.trim() || undefined,
     reportingCustomerId: input.reportingCustomerId,
+    reportingChannel: input.reportingChannel,
     driver: {
       name: input.driver.name.trim(),
       phone: input.driver.phone?.trim() || undefined,
@@ -2057,6 +2058,7 @@ export function updateAccident(
         : existing.roadConditions,
     reportingCustomerId:
       updates.reportingCustomerId ?? existing.reportingCustomerId,
+    reportingChannel: updates.reportingChannel ?? existing.reportingChannel,
     driver: updates.driver ?? existing.driver,
     otherParties: updates.otherParties ?? existing.otherParties,
     witnesses: updates.witnesses ?? existing.witnesses,
@@ -2200,7 +2202,9 @@ export function addAccidentAttachment(
   state: InsuranceOpsState,
   actor: OpsActor,
   accidentId: string,
-  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt">
+  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt"> & {
+    file?: Blob;
+  }
 ): OpsMutation {
   const permissionError = denied(state, actor, "accident:edit");
   if (permissionError) return permissionError;

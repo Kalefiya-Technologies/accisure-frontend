@@ -37,7 +37,9 @@ export function AccidentForm({
   state: InsuranceOpsState;
   initialAccident?: Accident;
   cancelHref: string;
-  submit: (payload: AccidentCreateInput) => OpsActionResult;
+  submit: (
+    payload: AccidentCreateInput
+  ) => OpsActionResult | Promise<OpsActionResult>;
   onSuccess: (accidentId: string) => void;
 }) {
   const [values, setValues] = useState<AccidentFormValues>(() =>
@@ -46,6 +48,7 @@ export function AccidentForm({
       : emptyAccidentFormValues()
   );
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const vehicleOptions = useMemo(
     () => vehicleSelectOptions(state, values.reportingCustomerId),
@@ -69,7 +72,7 @@ export function AccidentForm({
     });
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     const payload = toAccidentCreatePayload(values);
@@ -77,7 +80,9 @@ export function AccidentForm({
       setError(payload);
       return;
     }
-    const result = submit(payload);
+    setSubmitting(true);
+    const result = await submit(payload);
+    setSubmitting(false);
     if (!result.ok) {
       setError(result.error ?? "Unable to save the accident.");
       return;
@@ -229,7 +234,7 @@ export function AccidentForm({
             Cancel
           </Button>
         </Link>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={submitting}>
           {initialAccident ? "Save accident" : "Register accident"}
         </Button>
       </div>
