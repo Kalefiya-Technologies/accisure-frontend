@@ -2,6 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 import {
+  createAccidentCategory,
+  listAccidentCategories,
+  setAccidentCategoryActive as saveCategoryActiveOnServer,
+} from "@/app/lib/accidents-api";
+import { BACKEND_SESSION_EVENT } from "@/app/lib/backend-session";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
   EMPTY_ACCIDENT_CATEGORIES,
   addAccidentCategory,
   setAccidentCategoryActive,
@@ -9,9 +16,24 @@ import {
 } from "./accident-categories";
 
 const KEY = "accisure_accident_categories_v1";
+const NO_CATEGORIES: AccidentCategoryState = { categories: [] };
 const listeners = new Set<() => void>();
 let cached = "";
 let state = EMPTY_ACCIDENT_CATEGORIES;
+let company: AccidentCategoryState | null = null;
+let companyRound = 0;
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(BACKEND_SESSION_EVENT, () => {
+    companyRound += 1;
+    company = null;
+    notify();
+  });
+}
 
 function normalize(raw: unknown): AccidentCategoryState {
   const value = raw as Partial<AccidentCategoryState> | null;
@@ -31,7 +53,7 @@ function normalize(raw: unknown): AccidentCategoryState {
   return { categories };
 }
 
-function read(): AccidentCategoryState {
+function readBrowser(): AccidentCategoryState {
   if (typeof window === "undefined") return EMPTY_ACCIDENT_CATEGORIES;
   const raw = window.localStorage.getItem(KEY);
   if (!raw) return EMPTY_ACCIDENT_CATEGORIES;
@@ -45,12 +67,17 @@ function read(): AccidentCategoryState {
   }
 }
 
+function read(): AccidentCategoryState {
+  if (isCompanyApiSession()) return company ?? NO_CATEGORIES;
+  return readBrowser();
+}
+
 function write(next: AccidentCategoryState) {
   if (typeof window === "undefined") return;
   cached = JSON.stringify(next);
   state = next;
   window.localStorage.setItem(KEY, cached);
-  listeners.forEach((listener) => listener());
+  notify();
 }
 
 export function subscribeAccidentCategories(listener: () => void) {
@@ -70,14 +97,56 @@ export function useAccidentCategories() {
   );
 }
 
-export function saveAccidentCategory(name: string) {
-  const result = addAccidentCategory(read(), name);
-  if (!result.error) write(result.state);
-  return result.error;
+/** In a company session the list lives on the server; screens that show it call this on mount. */
+export async function syncAccidentCategoriesFromServer(): Promise<string | undefined> {
+  const round = companyRound;
+  try {
+    const rows = await listAccidentCategories();
+    if (round === companyRound) {
+      company = {
+        categories: rows.map(({ id, name, active }) => ({ id, name, active })),
+      };
+      notify();
+    }
+    return undefined;
+  } catch (error) {
+    return nestErrorMessage(error);
+  }
 }
 
-export function saveAccidentCategoryActive(name: string, active: boolean) {
-  const result = setAccidentCategoryActive(read(), name, active);
-  if (!result.error) write(result.state);
-  return result.error;
+export async function saveAccidentCategory(name: string): Promise<string | undefined> {
+  const checked = addAccidentCategory(read(), name);
+  if (checked.error) return checked.error;
+  if (!isCompanyApiSession()) {
+    write(checked.state);
+    return undefined;
+  }
+  const added = checked.state.categories[checked.state.categories.length - 1];
+  try {
+    await createAccidentCategory(added.name);
+  } catch (error) {
+    return nestErrorMessage(error);
+  }
+  return syncAccidentCategoriesFromServer();
+}
+
+export async function saveAccidentCategoryActive(
+  name: string,
+  active: boolean
+): Promise<string | undefined> {
+  const current = read();
+  const checked = setAccidentCategoryActive(current, name, active);
+  if (checked.error) return checked.error;
+  if (!isCompanyApiSession()) {
+    write(checked.state);
+    return undefined;
+  }
+  const categoryId = current.categories.find((category) => category.name === name)?.id;
+  if (!categoryId) return "Category not found.";
+  try {
+    await saveCategoryActiveOnServer(categoryId, active);
+  } catch (error) {
+    return nestErrorMessage(error);
+  }
+  return syncAccidentCategoriesFromServer();
 }

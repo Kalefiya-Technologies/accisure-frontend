@@ -95,6 +95,18 @@ describe("frontendPermissionsFromClaims", () => {
       "premium-rule:view",
     ]);
   });
+
+  it("passes the accident category permission through", () => {
+    expect(
+      frontendPermissionsFromClaims({
+        sub: "user-1",
+        portal: "COMPANY",
+        roles: ["COMPANY_ADMIN"],
+        insurerId: "company-1",
+        permissions: ["accident:view", "accident-category:manage"],
+      })
+    ).toEqual(["accident:view", "accident-category:manage"]);
+  });
 });
 
 describe("backend session change event", () => {

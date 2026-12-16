@@ -3,11 +3,16 @@ import type {
   Accident,
   AccidentType,
   InsuranceOpsState,
+  ReportingChannel,
 } from "@/app/lib/insurance-ops-types";
-import { ACCIDENT_TYPE_OPTIONS } from "@/app/accidents/accident-list-core";
+import {
+  accidentCategoryOptions,
+  type AccidentCategory,
+} from "@/app/accidents/accident-categories";
 
 export type AccidentFormValues = {
   reportingCustomerId: string;
+  reportingChannel: ReportingChannel;
   accidentDate: string;
   accidentTime: string;
   location: string;
@@ -29,11 +34,20 @@ export type AccidentFormValues = {
   longitude: string;
 };
 
+export const REPORTING_CHANNEL_OPTIONS: { value: ReportingChannel; label: string }[] = [
+  { value: "Walk-in", label: "Walk-in" },
+  { value: "Phone", label: "Phone" },
+  { value: "Email", label: "Email" },
+  { value: "Police notification", label: "Police notification" },
+  { value: "Other", label: "Other" },
+];
+
 export function emptyAccidentFormValues(
   defaults?: Partial<AccidentFormValues>
 ): AccidentFormValues {
   return {
     reportingCustomerId: "",
+    reportingChannel: "Walk-in",
     accidentDate: "",
     accidentTime: "",
     location: "",
@@ -60,6 +74,7 @@ export function emptyAccidentFormValues(
 export function accidentToFormValues(accident: Accident): AccidentFormValues {
   return emptyAccidentFormValues({
     reportingCustomerId: accident.reportingCustomerId,
+    reportingChannel: accident.reportingChannel ?? "Walk-in",
     accidentDate: accident.accidentDate,
     accidentTime: accident.accidentTime,
     location: accident.location,
@@ -90,8 +105,10 @@ export function parseOptionalCoord(raw: string): number | undefined | "invalid" 
   return value;
 }
 
+/** The form edits the first vehicle and the driver; anything else on `initialAccident` is kept. */
 export function toAccidentCreatePayload(
-  values: AccidentFormValues
+  values: AccidentFormValues,
+  initialAccident?: Accident
 ): AccidentCreateInput | string {
   if (!values.reportingCustomerId) return "Select the reporting customer.";
   if (!values.accidentDate.trim()) return "Accident date is required.";
@@ -114,6 +131,7 @@ export function toAccidentCreatePayload(
 
   return {
     reportingCustomerId: values.reportingCustomerId,
+    reportingChannel: values.reportingChannel,
     accidentDate: values.accidentDate.trim(),
     accidentTime: values.accidentTime.trim(),
     location: values.location.trim(),
@@ -128,12 +146,15 @@ export function toAccidentCreatePayload(
       name: values.driverName.trim(),
       phone: values.driverPhone.trim() || undefined,
       licenseNumber: values.driverLicense.trim() || undefined,
+      notes: initialAccident?.driver.notes,
     },
     involvedVehicles: [
       {
         registrationNumber: registration,
         vehicleId: values.vehicleId || undefined,
+        notes: initialAccident?.involvedVehicles[0]?.notes,
       },
+      ...(initialAccident?.involvedVehicles.slice(1) ?? []),
     ],
     policeReportRef: values.policeReportRef.trim() || undefined,
     anotherPartyInvolved: values.anotherPartyInvolved,
@@ -142,11 +163,16 @@ export function toAccidentCreatePayload(
   };
 }
 
-export function accidentTypeSelectOptions() {
-  return [
-    { value: "", label: "Select accident type" },
-    ...ACCIDENT_TYPE_OPTIONS,
-  ];
+export function accidentTypeSelectOptions(
+  categories: AccidentCategory[],
+  current = ""
+) {
+  const options = accidentCategoryOptions(categories);
+  const kept =
+    current && !options.some((option) => option.value === current)
+      ? [{ value: current, label: current }]
+      : [];
+  return [{ value: "", label: "Select accident type" }, ...options, ...kept];
 }
 
 export function customerSelectOptions(state: InsuranceOpsState) {

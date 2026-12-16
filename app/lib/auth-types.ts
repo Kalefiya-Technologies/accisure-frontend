@@ -75,6 +75,7 @@ export type Permission =
   | "accident:create"
   | "accident:edit"
   | "accident:review"
+  | "accident-category:manage"
   | "claim:view"
   | "claim:create"
   | "claim:edit"

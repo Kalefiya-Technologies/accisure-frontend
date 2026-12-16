@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertBanner,
@@ -15,8 +15,10 @@ import type {
   Accident,
   InsuranceOpsState,
   OpsActionResult,
+  ReportingChannel,
 } from "@/app/lib/insurance-ops-types";
 import {
+  REPORTING_CHANNEL_OPTIONS,
   accidentToFormValues,
   accidentTypeSelectOptions,
   customerSelectOptions,
@@ -25,7 +27,12 @@ import {
   vehicleSelectOptions,
   type AccidentFormValues,
 } from "../accident-form-core";
+import {
+  syncAccidentCategoriesFromServer,
+  useAccidentCategories,
+} from "../accident-category-store";
 import type { AccidentCreateInput } from "@/app/lib/insurance-ops-core";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 
 export function AccidentForm({
   state,
@@ -49,6 +56,16 @@ export function AccidentForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const categories = useAccidentCategories();
+  const apiMode = useCompanyApiSession();
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!apiMode) return;
+    void syncAccidentCategoriesFromServer().then((failure) =>
+      setCategoryError(failure ?? null)
+    );
+  }, [apiMode]);
 
   const vehicleOptions = useMemo(
     () => vehicleSelectOptions(state, values.reportingCustomerId),
@@ -75,7 +92,7 @@ export function AccidentForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    const payload = toAccidentCreatePayload(values);
+    const payload = toAccidentCreatePayload(values, initialAccident);
     if (typeof payload === "string") {
       setError(payload);
       return;
@@ -93,6 +110,9 @@ export function AccidentForm({
   return (
     <form className="space-y-6" onSubmit={handleSubmit}>
       {error ? <AlertBanner type="error" message={error} /> : null}
+      {categoryError ? (
+        <AlertBanner type="error" message={categoryError} />
+      ) : null}
 
       <section className="space-y-4 rounded-lg border border-border bg-card p-5">
         <h2 className="text-base font-semibold text-midnight">Incident</h2>
@@ -104,6 +124,15 @@ export function AccidentForm({
             options={customerSelectOptions(state)}
             onChange={(event) =>
               setField("reportingCustomerId", event.target.value)
+            }
+          />
+          <SelectDropdown
+            label="Reporting channel"
+            required
+            value={values.reportingChannel}
+            options={REPORTING_CHANNEL_OPTIONS}
+            onChange={(event) =>
+              setField("reportingChannel", event.target.value as ReportingChannel)
             }
           />
           <DatePicker
@@ -123,13 +152,11 @@ export function AccidentForm({
             label="Accident type"
             required
             value={values.accidentType}
-            options={accidentTypeSelectOptions()}
-            onChange={(event) =>
-              setField(
-                "accidentType",
-                event.target.value as AccidentFormValues["accidentType"]
-              )
-            }
+            options={accidentTypeSelectOptions(
+              categories.categories,
+              initialAccident?.accidentType
+            )}
+            onChange={(event) => setField("accidentType", event.target.value)}
           />
           <TextInput
             className="md:col-span-2"

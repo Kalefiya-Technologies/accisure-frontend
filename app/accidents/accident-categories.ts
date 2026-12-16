@@ -9,6 +9,7 @@ export const DEFAULT_ACCIDENT_CATEGORIES = [
 ] as const;
 
 export interface AccidentCategory {
+  id?: string;
   name: string;
   active: boolean;
 }
