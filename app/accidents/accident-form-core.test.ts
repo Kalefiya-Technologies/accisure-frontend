@@ -70,6 +70,27 @@ describe("accident form payload", () => {
       longitude: 38.74,
     });
   });
+
+  it("rejects out-of-range GPS", () => {
+    expect(
+      toAccidentCreatePayload(
+        emptyAccidentFormValues({
+          reportingCustomerId: "c1",
+          accidentDate: "2026-12-01",
+          accidentTime: "09:30",
+          location: "Bole Road",
+          region: "Addis Ababa",
+          city: "Addis Ababa",
+          accidentType: "Rear-End Collision",
+          description: "Rear bumper damage after a stop at the junction.",
+          driverName: "Ada Lemma",
+          vehicleRegistration: "AA-1234",
+          latitude: "95",
+          longitude: "38.74",
+        })
+      )
+    ).toBe("Latitude must be between -90 and 90.");
+  });
 });
 
 describe("accident form edits and categories", () => {

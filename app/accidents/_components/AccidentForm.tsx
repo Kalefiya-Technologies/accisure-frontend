@@ -27,12 +27,14 @@ import {
   vehicleSelectOptions,
   type AccidentFormValues,
 } from "../accident-form-core";
+import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import {
   syncAccidentCategoriesFromServer,
   useAccidentCategories,
 } from "../accident-category-store";
 import type { AccidentCreateInput } from "@/app/lib/insurance-ops-core";
 import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
+import { formatCoord, pointFromStrings } from "@/app/lib/openstreet-map";
 
 export function AccidentForm({
   state,
@@ -187,13 +189,33 @@ export function AccidentForm({
             label="Latitude"
             value={values.latitude}
             onChange={(event) => setField("latitude", event.target.value)}
-            helperText="Optional GPS for accident location maps."
+            helperText="Optional. Pin on OpenStreetMap, or type GPS."
           />
           <TextInput
             label="Longitude"
             value={values.longitude}
             onChange={(event) => setField("longitude", event.target.value)}
           />
+          <div className="md:col-span-2 space-y-2">
+            <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+              OpenStreetMap
+            </p>
+            <AccidentLocationMap
+              point={pointFromStrings(values.latitude, values.longitude)}
+              interactive
+              onPick={(point) => {
+                setValues((current) => ({
+                  ...current,
+                  latitude: formatCoord(point.latitude),
+                  longitude: formatCoord(point.longitude),
+                }));
+              }}
+            />
+            <p className="text-xs text-navy/60">
+              Click the map to drop a pin. Tiles are OpenStreetMap, not Google
+              Maps or Mapbox.
+            </p>
+          </div>
           <TextArea
             className="md:col-span-2"
             label="Description"

@@ -126,8 +126,14 @@ export function toAccidentCreatePayload(
 
   const latitude = parseOptionalCoord(values.latitude);
   if (latitude === "invalid") return "Latitude must be a number.";
+  if (typeof latitude === "number" && (latitude < -90 || latitude > 90)) {
+    return "Latitude must be between -90 and 90.";
+  }
   const longitude = parseOptionalCoord(values.longitude);
   if (longitude === "invalid") return "Longitude must be a number.";
+  if (typeof longitude === "number" && (longitude < -180 || longitude > 180)) {
+    return "Longitude must be between -180 and 180.";
+  }
 
   return {
     reportingCustomerId: values.reportingCustomerId,

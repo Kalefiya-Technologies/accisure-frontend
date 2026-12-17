@@ -4,6 +4,7 @@ import { Suspense, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
+import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import {
   accidentEditHref,
   accidentReviewHref,
@@ -214,6 +215,19 @@ function AccidentDetailContent() {
                 value={accident.anotherPartyInvolved ? "Yes" : "No"}
               />
             </dl>
+            {accident.latitude != null && accident.longitude != null ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+                  OpenStreetMap
+                </p>
+                <AccidentLocationMap
+                  point={{
+                    latitude: accident.latitude,
+                    longitude: accident.longitude,
+                  }}
+                />
+              </div>
+            ) : null}
             <Field label="Description" value={accident.description} />
             <p className="text-xs text-navy/60">
               This accident record is not a claim. An eligible insurer opens a

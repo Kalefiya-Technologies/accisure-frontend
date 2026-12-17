@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Phone, ShieldAlert } from "lucide-react";
+import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
+import { formatCoord, pointFromStrings } from "@/app/lib/openstreet-map";
 import {
   AlertBanner,
   Button,
@@ -22,6 +24,8 @@ export default function GuestReportPage() {
   const [otpVerified, setOtpVerified] = useState(false);
 
   const [location, setLocation] = useState("");
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
   const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +94,14 @@ export default function GuestReportPage() {
           Verify your mobile phone with a one-time code to submit an initial
           roadside accident report.
         </p>
+      </div>
+
+      <div className="mt-4">
+        <AlertBanner
+          type="warning"
+          title="Demo only — not saved to Nest"
+          message="Guest accident reports are not persisted on the server yet. This flow is hidden from public navigation until a guest accident API ships. Use company sign-in for real accident intake."
+        />
       </div>
 
       {error && (
@@ -174,6 +186,22 @@ export default function GuestReportPage() {
             value={location}
             onChange={(e) => setLocation(e.target.value)}
           />
+          <div className="space-y-2">
+            <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+              OpenStreetMap (optional)
+            </p>
+            <AccidentLocationMap
+              point={pointFromStrings(latitude, longitude)}
+              interactive
+              onPick={(point) => {
+                setLatitude(formatCoord(point.latitude));
+                setLongitude(formatCoord(point.longitude));
+              }}
+            />
+            <p className="text-xs text-navy/60">
+              Click to pin the place. Map tiles are OpenStreetMap.
+            </p>
+          </div>
           <TextInput
             label="Vehicle Plate Number (Optional)"
             placeholder="AA-2-B12345"
