@@ -1,4 +1,5 @@
 import { mapAccident, type NestAccident } from "@/app/lib/accidents-api";
+import { mapClaim, type NestClaim } from "@/app/lib/claims-api";
 import { labels, type CodeOf } from "@/app/lib/api-labels";
 import type * as core from "@/app/lib/insurance-ops-core";
 import type {
@@ -163,6 +164,7 @@ type NestSnapshot = {
   verifications: NestVerification[];
   activityEvents: ActivityEvent[];
   accidents: NestAccident[];
+  claims: NestClaim[];
 };
 
 export type CrmSlice = Pick<
@@ -176,6 +178,7 @@ export type CrmSlice = Pick<
   | "verificationHistory"
   | "activityEvents"
   | "accidents"
+  | "claims"
 >;
 
 export type CrmSnapshot = CrmSlice & { company: InsuranceCompany };
@@ -190,6 +193,7 @@ export const EMPTY_CRM: CrmSlice = {
   verificationHistory: [],
   activityEvents: [],
   accidents: [],
+  claims: [],
 };
 
 export function pickCrmSlice(source: CrmSlice): CrmSlice {
@@ -203,6 +207,7 @@ export function pickCrmSlice(source: CrmSlice): CrmSlice {
     verificationHistory: source.verificationHistory,
     activityEvents: source.activityEvents,
     accidents: source.accidents,
+    claims: source.claims,
   };
 }
 
@@ -281,6 +286,7 @@ export async function fetchCrmSnapshot(): Promise<CrmSnapshot> {
       meta: { ...event.meta, insurerId: body.company.id },
     })),
     accidents: body.accidents.map(mapAccident),
+    claims: body.claims.map(mapClaim),
   };
 }
 

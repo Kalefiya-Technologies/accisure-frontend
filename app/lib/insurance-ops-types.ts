@@ -152,6 +152,13 @@ export interface ClaimCoverageSnapshot {
   deductible: number;
   coverageDetails: string;
   insurerName?: string;
+  currency?: ClaimCurrency;
+  policyStatus?: PolicyStatus;
+  vehicleRegistration?: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehicleYear?: number;
+  capturedAt?: string;
 }
 
 export interface ClaimDecision {
@@ -197,6 +204,9 @@ export interface Claim {
   coverageSnapshot: ClaimCoverageSnapshot;
   attachments: ClaimAttachment[];
   assignedOfficerAccountId?: string;
+  assignedOfficerName?: string;
+  accidentReference?: string;
+  customerName?: string;
   status: ClaimStatus;
   decisions: ClaimDecision[];
   /** Customers may appeal a rejected claim once. */
