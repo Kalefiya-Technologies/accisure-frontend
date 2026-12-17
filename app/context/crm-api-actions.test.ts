@@ -22,6 +22,21 @@ vi.mock("@/app/lib/accidents-api", async (importOriginal) => ({
   ...accidentsApi,
 }));
 
+const claimsApi = vi.hoisted(() => ({
+  createClaim: vi.fn(),
+  uploadClaimAttachment: vi.fn(),
+  recordClaimEvaluation: vi.fn(),
+  recordClaimReview: vi.fn(),
+  assignClaimOfficer: vi.fn(),
+  recordClaimDecision: vi.fn(),
+  appealRejectedClaim: vi.fn(),
+}));
+
+vi.mock("@/app/lib/claims-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/claims-api")>()),
+  ...claimsApi,
+}));
+
 import { NestApiError } from "@/app/lib/nest-fetch";
 import { crmApiActions, isCrmAction } from "./crm-api-actions";
 
@@ -139,7 +154,13 @@ test("knows which context actions are CRM actions", () => {
   expect(isCrmAction("activatePolicy")).toBe(true);
   expect(isCrmAction("createAccident")).toBe(true);
   expect(isCrmAction("addAccidentAttachment")).toBe(true);
-  expect(isCrmAction("createClaim")).toBe(false);
+  expect(isCrmAction("createClaim")).toBe(true);
+  expect(isCrmAction("addClaimAttachment")).toBe(true);
+  expect(isCrmAction("recordClaimEvaluation")).toBe(true);
+  expect(isCrmAction("recordClaimReview")).toBe(true);
+  expect(isCrmAction("assignClaimOfficer")).toBe(true);
+  expect(isCrmAction("recordClaimDecision")).toBe(true);
+  expect(isCrmAction("appealRejectedClaim")).toBe(true);
   expect(isCrmAction("syncInsuranceCompanies")).toBe(false);
 });
 
@@ -188,4 +209,41 @@ test("registers accidents and uploads evidence only with a file and a known cate
     fileName: "scene.jpg",
     category: "Damage photographs",
   });
+});
+
+test("registers a claim and uploads a document only with a file and a known category", async () => {
+  claimsApi.createClaim.mockResolvedValue({ id: "clm-1" });
+  await expect(
+    crmApiActions.createClaim({
+      accidentId: "acc-1",
+      policyId: "pol-1",
+      vehicleId: "veh-1",
+      submittedAt: "2026-06-02",
+      description: "Rear bumper damage after a reviewed accident.",
+      damageType: "Rear-End Collision",
+    })
+  ).resolves.toEqual({ ok: true, id: "clm-1" });
+
+  await expect(
+    crmApiActions.addClaimAttachment("clm-1", {
+      fileName: "bumper.jpg",
+      fileType: "image/jpeg",
+      sizeBytes: 3,
+      category: "Damage photographs",
+      storageRef: "local://x",
+    })
+  ).resolves.toEqual({ ok: false, error: "Choose the file again so it can be uploaded." });
+
+  const file = new Blob(["jpeg"]);
+  claimsApi.uploadClaimAttachment.mockResolvedValue({ id: "att-1" });
+  await expect(
+    crmApiActions.addClaimAttachment("clm-1", {
+      fileName: "bumper.jpg",
+      fileType: "image/jpeg",
+      sizeBytes: 3,
+      category: "Damage photographs",
+      storageRef: "local://x",
+      file,
+    })
+  ).resolves.toEqual({ ok: true, id: "att-1" });
 });

@@ -1,5 +1,6 @@
 import * as crm from "@/app/lib/crm-api";
 import * as accidents from "@/app/lib/accidents-api";
+import * as claims from "@/app/lib/claims-api";
 import type * as core from "@/app/lib/insurance-ops-core";
 import type { OpsActionResult } from "@/app/lib/insurance-ops-types";
 import { isNestApiError, nestErrorMessage } from "@/app/lib/nest-fetch";
@@ -32,6 +33,13 @@ export const CRM_ACTION_NAMES = [
   "updateAccident",
   "setAccidentStatus",
   "addAccidentAttachment",
+  "createClaim",
+  "addClaimAttachment",
+  "recordClaimEvaluation",
+  "recordClaimReview",
+  "assignClaimOfficer",
+  "recordClaimDecision",
+  "appealRejectedClaim",
 ] as const;
 
 export type CrmActionName = (typeof CRM_ACTION_NAMES)[number];
@@ -179,4 +187,54 @@ export const crmApiActions: CrmApiActions = {
       return { id: attachment.id };
     });
   },
+  createClaim: (input) =>
+    run(async () => ({ id: (await claims.createClaim(input)).id })),
+  addClaimAttachment: async (claimId, input) => {
+    const { file, category } = input;
+    if (!file) {
+      return { ok: false, error: "Choose the file again so it can be uploaded." };
+    }
+    if (!claims.isClaimAttachmentCategory(category)) {
+      return { ok: false, error: "Choose a document category." };
+    }
+    return run(async () => {
+      const attachment = await claims.uploadClaimAttachment(claimId, {
+        file,
+        fileName: input.fileName,
+        category,
+      });
+      return { id: attachment.id };
+    });
+  },
+  recordClaimEvaluation: (claimId, action, note, expectedUpdatedAt) =>
+    done(claimId, () =>
+      claims.recordClaimEvaluation(claimId, action, note, expectedUpdatedAt ?? "")
+    ),
+  recordClaimReview: (claimId, action, note, expectedUpdatedAt) =>
+    done(claimId, () =>
+      claims.recordClaimReview(claimId, action, note, expectedUpdatedAt ?? "")
+    ),
+  assignClaimOfficer: (claimId, nextOfficerAccountId, note, expectedUpdatedAt) =>
+    done(claimId, () =>
+      claims.assignClaimOfficer(
+        claimId,
+        nextOfficerAccountId ?? null,
+        note,
+        expectedUpdatedAt ?? ""
+      )
+    ),
+  recordClaimDecision: (claimId, input) =>
+    done(claimId, () =>
+      claims.recordClaimDecision(claimId, {
+        action: input.action,
+        note: input.note,
+        expectedUpdatedAt: input.expectedUpdatedAt ?? "",
+        approvedAmount: input.approvedAmount,
+        reasonCode: input.reasonCode,
+      })
+    ),
+  appealRejectedClaim: (claimId, note, expectedUpdatedAt) =>
+    done(claimId, () =>
+      claims.appealRejectedClaim(claimId, note, expectedUpdatedAt ?? "")
+    ),
 };

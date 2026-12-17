@@ -11,6 +11,7 @@ import {
   assignClaimOfficer,
   createClaim,
   createCustomer,
+  listEligiblePoliciesForClaim,
   createPolicy,
   createPremium,
   createVehicle,
@@ -51,7 +52,6 @@ import {
   updateVehicle,
   waivePremium,
 } from "./insurance-ops-core";
-import { createInsuranceOpsSeed } from "./insurance-ops-seed";
 import type {
   Customer,
   InsuranceOpsState,
@@ -1402,6 +1402,132 @@ describe("permission-gated domain mutations", () => {
   });
 });
 
+/** Historical demo rows the claim tests were written against. The shared seed is an empty baseline. */
+function createInsuranceOpsSeed(): InsuranceOpsState {
+  const stamp = "2026-10-12T09:00:00.000Z";
+  return {
+    version: 4,
+    customers: [
+      {
+        id: "customer-demo-001",
+        firstName: "Maya",
+        lastName: "Lin",
+        email: "owner@accisure.com",
+        phone: "15552014401",
+        address: "18 Cedar Avenue",
+        region: "Central",
+        city: "Fairview",
+        identificationType: "Driver License",
+        identificationNumber: "DL-ACC-1001",
+        verificationStatus: "Verified",
+        accountStatus: "Active",
+        linkedAccountId: "USR-1001",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    ],
+    vehicles: [
+      {
+        id: "vehicle-demo-001",
+        customerId: "customer-demo-001",
+        registrationNumber: "ACC-1042",
+        make: "Toyota",
+        model: "RAV4",
+        year: 2023,
+        color: "Silver",
+        vehicleType: "Private",
+        ownershipStartDate: "2025-08-01",
+        verificationStatus: "Verified",
+        status: "Active",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    ],
+    policies: [
+      {
+        id: "policy-demo-001",
+        policyNumber: "POL-ACC-1001",
+        customerId: "customer-demo-001",
+        vehicleId: "vehicle-demo-001",
+        insuranceCompanyId: "insurer-demo-001",
+        productType: "Comprehensive",
+        coverageDetails: "Comprehensive motor cover",
+        sumInsured: 32000,
+        deductible: 500,
+        currency: "ETB",
+        startDate: "2026-08-01",
+        endDate: "2027-07-31",
+        status: "Active",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    ],
+    premiums: [],
+    paymentTransactions: [],
+    documents: [],
+    verificationHistory: [],
+    activityEvents: [],
+    insuranceCompanies: [{ id: "insurer-demo-001", name: "Harbor Mutual" }],
+    accidents: [
+      {
+        id: "accident-demo-001",
+        referenceNumber: "ACC-2026-001",
+        accidentDate: "2026-11-20",
+        accidentTime: "14:35",
+        location: "Cedar Avenue & 4th Street",
+        region: "Central",
+        city: "Fairview",
+        roadDescription: "Signalized intersection",
+        accidentType: "Rear-End Collision",
+        description: "Stopped at a red light and struck from behind.",
+        reportingCustomerId: "customer-demo-001",
+        driver: { name: "Maya Lin" },
+        otherParties: [],
+        witnesses: [],
+        involvedVehicles: [
+          {
+            vehicleId: "vehicle-demo-001",
+            registrationNumber: "ACC-1042",
+            ownerCustomerId: "customer-demo-001",
+          },
+        ],
+        anotherPartyInvolved: true,
+        status: "Reviewed",
+        attachments: [],
+        createdBy: "USR-2001",
+        updatedBy: "USR-2001",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+      {
+        id: "accident-demo-002",
+        referenceNumber: "ACC-2026-002",
+        accidentDate: "2026-12-01",
+        accidentTime: "08:10",
+        location: "Riverton Industrial Park",
+        region: "North",
+        city: "Riverton",
+        roadDescription: "Private parking aisle",
+        accidentType: "Parking / Stationary Impact",
+        description: "Door struck while parked.",
+        reportingCustomerId: "customer-demo-001",
+        driver: { name: "Maya Lin" },
+        otherParties: [],
+        witnesses: [],
+        involvedVehicles: [],
+        anotherPartyInvolved: false,
+        status: "Submitted",
+        attachments: [],
+        createdBy: "USR-2001",
+        updatedBy: "USR-2001",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    ],
+    claims: [],
+  };
+}
+
 describe("createClaim and claim visibility", () => {
   const staff: OpsActor = {
     accountId: "USR-2001",
@@ -1478,7 +1604,7 @@ describe("createClaim and claim visibility", () => {
     expect(result.state.claims).toEqual([]);
   });
 
-  it("rejects submission before accident date and compensation without currency", () => {
+  it("rejects submission before the accident date and uses the policy currency", () => {
     const state = createInsuranceOpsSeed();
     expect(
       createClaim(state, staff, {
@@ -1489,19 +1615,19 @@ describe("createClaim and claim visibility", () => {
       ok: false,
       error: "Submission date cannot precede the accident date.",
     });
-    expect(
-      createClaim(state, staff, {
-        ...validInput(),
-        requestedCompensation: 100,
-      }).result.ok
-    ).toBe(false);
-    expect(
-      createClaim(state, staff, {
-        ...validInput(),
-        requestedCompensation: 0,
-        currency: "USD",
-      }).result.ok
-    ).toBe(true);
+    const compensated = createClaim(state, staff, {
+      ...validInput(),
+      requestedCompensation: 100,
+    });
+    expect(compensated.result.ok).toBe(true);
+    expect(compensated.state.claims[0].currency).toBe("ETB");
+    const ignoredClientCurrency = createClaim(state, staff, {
+      ...validInput(),
+      requestedCompensation: 0,
+      currency: "USD",
+    });
+    expect(ignoredClientCurrency.result.ok).toBe(true);
+    expect(ignoredClientCurrency.state.claims[0].currency).toBe("ETB");
   });
 
   it("accepts Expired policies when the term covers the accident date", () => {
@@ -1648,5 +1774,41 @@ describe("createClaim and claim visibility", () => {
         ?.reportingCustomerId
     );
     expect(claim.accidentDate).toBe("2026-11-20");
+  });
+
+  it("refuses an Involved accident, a vehicle not owned on the accident date, and an open duplicate", () => {
+    const seeded = createInsuranceOpsSeed();
+    const involved = {
+      ...seeded,
+      accidents: seeded.accidents.map((accident) =>
+        accident.id === "accident-demo-001"
+          ? { ...accident, access: "Involved" as const }
+          : accident
+      ),
+    };
+    expect(createClaim(involved, staff, validInput()).result).toMatchObject({
+      ok: false,
+      error: "This accident was reported by another insurer and cannot be used to register a claim.",
+    });
+    expect(listEligiblePoliciesForClaim(involved, "accident-demo-001")).toEqual([]);
+
+    const ended = {
+      ...seeded,
+      vehicles: seeded.vehicles.map((vehicle) =>
+        vehicle.id === "vehicle-demo-001"
+          ? { ...vehicle, ownershipEndDate: "2026-11-01" }
+          : vehicle
+      ),
+    };
+    expect(createClaim(ended, staff, validInput()).result.ok).toBe(false);
+    expect(listEligiblePoliciesForClaim(ended, "accident-demo-001")).toEqual([]);
+
+    const first = createClaim(seeded, staff, validInput());
+    expect(first.result.ok).toBe(true);
+    const second = createClaim(first.state, staff, validInput());
+    expect(second.result).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/^Claim .+ for this accident, policy and vehicle is not closed yet\.$/),
+    });
   });
 });

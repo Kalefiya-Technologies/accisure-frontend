@@ -2355,19 +2355,32 @@ export function listReviewedAccidents(state: InsuranceOpsState) {
   );
 }
 
+function ownedOnDate(
+  vehicle: { ownershipStartDate: string; ownershipEndDate?: string },
+  date: string
+): boolean {
+  return (
+    vehicle.ownershipStartDate <= date &&
+    (!vehicle.ownershipEndDate || date < vehicle.ownershipEndDate)
+  );
+}
+
 export function listEligiblePoliciesForClaim(
   state: InsuranceOpsState,
   accidentId: string
 ) {
   const accident = state.accidents.find((entry) => entry.id === accidentId);
-  if (!accident || accident.status !== "Reviewed") return [];
+  if (!accident || accident.status !== "Reviewed" || accident.access === "Involved") {
+    return [];
+  }
   return state.policies.filter((policy) => {
     if (policy.customerId !== accident.reportingCustomerId) return false;
-    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
-      return false;
-    }
+    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) return false;
+    const vehicle = state.vehicles.find((entry) => entry.id === policy.vehicleId);
+    if (!vehicle || vehicle.customerId !== accident.reportingCustomerId) return false;
+    if (!ownedOnDate(vehicle, accident.accidentDate)) return false;
     return accident.involvedVehicles.some(
-      (vehicle) => vehicle.vehicleId === policy.vehicleId
+      (involved) => involved.vehicleId === policy.vehicleId
     );
   });
 }
@@ -2453,6 +2466,12 @@ export function createClaim(
 
   const accident = state.accidents.find((entry) => entry.id === input.accidentId);
   if (!accident) return failed(state, "Accident not found.");
+  if (accident.access === "Involved") {
+    return failed(
+      state,
+      "This accident was reported by another insurer and cannot be used to register a claim."
+    );
+  }
   if (accident.status !== "Reviewed") {
     return failed(state, "Only Reviewed accidents can be used to register a claim.");
   }
@@ -2480,6 +2499,16 @@ export function createClaim(
   if (!linkedOnAccident) {
     return failed(state, "Selected vehicle must be linked on the accident.");
   }
+  if (!ownedOnDate(vehicle, accident.accidentDate)) {
+    return failed(state, "The customer did not own this vehicle on the accident date.");
+  }
+  const open = findOpenClaimsForTriplet(state, input.accidentId, input.policyId, input.vehicleId);
+  if (open[0]) {
+    return failed(
+      state,
+      `Claim ${open[0].referenceNumber} for this accident, policy and vehicle is not closed yet.`
+    );
+  }
   if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
     return failed(
       state,
@@ -2504,11 +2533,6 @@ export function createClaim(
     if (!Number.isFinite(input.requestedCompensation) || input.requestedCompensation < 0) {
       return failed(state, "Requested compensation must be zero or greater.");
     }
-    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
-      return failed(state, "Currency is required when compensation is provided.");
-    }
-  } else if (input.currency) {
-    return failed(state, "Currency is only allowed when compensation is provided.");
   }
 
   const timestamp = nowIso();
@@ -2546,7 +2570,10 @@ export function createClaim(
     description,
     damageType,
     requestedCompensation: input.requestedCompensation,
-    currency: input.requestedCompensation !== undefined ? input.currency : undefined,
+    currency:
+      input.requestedCompensation !== undefined
+        ? (policy.currency as ClaimCurrency | undefined)
+        : undefined,
     coverageSnapshot: buildCoverageSnapshot(state, policy),
     attachments,
     status: "Submitted",
@@ -2578,7 +2605,7 @@ export function addClaimAttachment(
   state: InsuranceOpsState,
   actor: OpsActor,
   claimId: string,
-  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">
+  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt"> & { file?: Blob }
 ): OpsMutation {
   const permissionError = denied(state, actor, "claim:edit");
   if (permissionError) return permissionError;
@@ -2593,8 +2620,10 @@ export function addClaimAttachment(
   if (!input.fileName.trim()) return failed(state, "File name is required.");
 
   const timestamp = nowIso();
+  const { file: _pickedFile, ...attachmentMeta } = input;
+  void _pickedFile;
   const attachment: ClaimAttachment = {
-    ...input,
+    ...attachmentMeta,
     id: createId("claim-file"),
     fileName: input.fileName.trim(),
     category: input.category.trim() || "Other supporting documents",
@@ -3075,7 +3104,8 @@ export function appealRejectedClaim(
   state: InsuranceOpsState,
   actor: OpsActor,
   claimId: string,
-  note: string
+  note: string,
+  expectedUpdatedAt?: string
 ): OpsMutation {
   const existing = state.claims.find((claim) => claim.id === claimId);
   if (!existing) return failed(state, "Claim not found");
@@ -3104,7 +3134,8 @@ export function appealRejectedClaim(
       note: note.trim(),
     },
     "appealed",
-    `Claim ${existing.referenceNumber} appealed`
+    `Claim ${existing.referenceNumber} appealed`,
+    expectedUpdatedAt
   );
   if (!mutation.result.ok) return mutation;
   return {

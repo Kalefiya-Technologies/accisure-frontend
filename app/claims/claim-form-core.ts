@@ -45,6 +45,9 @@ export function accidentPrefillMessage(
   if (!accident) {
     return "That accident was not found. Select a Reviewed accident to continue.";
   }
+  if (accident.access === "Involved") {
+    return "This accident was reported by another insurer and cannot be used to register a claim.";
+  }
   if (accident.status !== "Reviewed") {
     return `Accident ${accident.referenceNumber} cannot be used because it is ${accident.status}. Only Reviewed accidents are eligible.`;
   }
@@ -57,7 +60,9 @@ export function resolvePrefillAccidentId(
 ): string {
   if (!accidentId) return "";
   const accident = state.accidents.find((entry) => entry.id === accidentId);
-  return accident?.status === "Reviewed" ? accident.id : "";
+  return accident?.status === "Reviewed" && accident.access !== "Involved"
+    ? accident.id
+    : "";
 }
 
 export function toClaimCreatePayload(
