@@ -2286,7 +2286,7 @@ function hasStaffClaimScope(permissions: readonly string[]): boolean {
   ].some((permission) => permissions.includes(permission));
 }
 
-/** Fraud investigators work the claims referred to investigation, not the full claims book. */
+/** Claims Fraud Investigators without staff claim-write perms. Dashboard/reports still use this. */
 export function seesOnlyReferredClaims(permissions: readonly string[]): boolean {
   return (
     permissions.includes("claim:view") &&
@@ -2310,17 +2310,11 @@ export function canCallerViewClaim(
 ): boolean {
   if (!actorHasPermission(actor, "claim:view")) return false;
   const scope = staffInsurerId(actor);
-  if (hasStaffClaimScope(actor.permissions)) {
-    return claimVisibleToInsurer(state, claim, scope);
-  }
-  if (seesOnlyReferredClaims(actor.permissions)) {
-    return (
-      claimVisibleToInsurer(state, claim, scope) &&
-      (claim.status === "Investigation Pending" ||
-        claim.assignedOfficerAccountId === actor.accountId)
-    );
-  }
-  if (isRealInsurerScope(scope)) {
+  if (
+    hasStaffClaimScope(actor.permissions) ||
+    seesOnlyReferredClaims(actor.permissions) ||
+    isRealInsurerScope(scope)
+  ) {
     return claimVisibleToInsurer(state, claim, scope);
   }
   const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
@@ -2342,7 +2336,7 @@ export function findOpenClaimsForTriplet(
 ): Claim[] {
   return state.claims.filter(
     (claim) =>
-      isOpenClaimStatus(claim.status) &&
+      claim.status !== "Closed" &&
       claim.accidentId === accidentId &&
       claim.policyId === policyId &&
       claim.vehicleId === vehicleId

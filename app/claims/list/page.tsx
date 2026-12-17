@@ -20,7 +20,7 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
-import { listVisibleClaims, seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
+import { listVisibleClaims } from "@/app/lib/insurance-ops-core";
 import {
   CLAIM_STATUS_OPTIONS,
   buildClaimListRows,
@@ -51,7 +51,6 @@ function ClaimsListContent() {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission, accounts } =
     useAuth();
-  const assignedOnly = seesOnlyReferredClaims(effectivePermissions);
   const { state, isHydrated } = useInsuranceOps();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
@@ -243,12 +242,8 @@ function ClaimsListContent() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title={assignedOnly ? "Assigned Claims" : "Claims"}
-        description={
-          assignedOnly
-            ? "Claims referred to you for fraud investigation. Other claims stay with the insurance officer."
-            : "Register and review insurance claims. Claim approval is separate from settlement and payment."
-        }
+        title="Claims"
+        description="Register and review insurance claims. Claim approval is separate from settlement and payment."
         badge={
           <StatusBadge
             status={`${filteredRows.length} records`}
@@ -338,14 +333,12 @@ function ClaimsListContent() {
 }
 
 export default function ClaimsListPage() {
-  const { effectivePermissions } = useAuth();
-  const assignedOnly = seesOnlyReferredClaims(effectivePermissions);
   return (
     <RoleGuard requiredPermission="claim:view">
       <AppShell
         breadcrumbs={[
           {
-            label: assignedOnly ? "Assigned Claims" : "Claims",
+            label: "Claims",
             href: "/claims/list",
           },
         ]}

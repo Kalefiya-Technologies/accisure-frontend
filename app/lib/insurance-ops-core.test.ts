@@ -1664,7 +1664,7 @@ describe("createClaim and claim visibility", () => {
       permissions: ["claim:view", "investigation:view", "investigation:manage"],
     };
     expect(seesOnlyReferredClaims(investigator.permissions)).toBe(true);
-    expect(canCallerViewClaim(created.state, claim, investigator)).toBe(false);
+    expect(canCallerViewClaim(created.state, claim, investigator)).toBe(true);
     const referred = {
       ...created.state,
       claims: [{ ...claim, status: "Investigation Pending" as const }],
@@ -1877,6 +1877,39 @@ describe("createClaim and claim visibility", () => {
     expect(second.result).toMatchObject({
       ok: false,
       error: expect.stringMatching(/^Claim .+ for this accident, policy and vehicle is not closed yet\.$/),
+    });
+  });
+
+  it("treats a Rejected claim as an open duplicate until it is Closed", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    expect(created.result.ok).toBe(true);
+    const rejected = recordClaimDecision(
+      created.state,
+      staff,
+      created.state.claims[0].id,
+      {
+        action: "decision_rejected",
+        note: "Coverage does not apply.",
+        reasonCode: "Coverage exclusion",
+        expectedUpdatedAt: created.state.claims[0].updatedAt,
+      }
+    );
+    expect(rejected.result.ok).toBe(true);
+    expect(rejected.state.claims[0].status).toBe("Rejected");
+    expect(
+      findOpenClaimsForTriplet(
+        rejected.state,
+        "accident-demo-001",
+        "policy-demo-001",
+        "vehicle-demo-001"
+      )
+    ).toHaveLength(1);
+    expect(createClaim(rejected.state, staff, validInput()).result).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(
+        /^Claim .+ for this accident, policy and vehicle is not closed yet\.$/
+      ),
     });
   });
 });
