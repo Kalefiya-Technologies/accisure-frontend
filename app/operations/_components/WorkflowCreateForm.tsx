@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -16,6 +16,8 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import type { Permission } from "@/app/lib/auth-types";
+import { fetchAiProviderStatus, suggestDamage, suggestFraud } from "@/app/lib/ai-api";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
 import { isRealInsurerScope } from "@/app/lib/insurer-scope";
 import {
   saveAiAssessment,
@@ -77,6 +79,18 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const meta = SECTION_META[section];
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!isCompanyApiSession()) {
+      setAiConfigured(false);
+      return;
+    }
+    void fetchAiProviderStatus()
+      .then((status) => setAiConfigured(status.configured))
+      .catch(() => setAiConfigured(false));
+  }, []);
   const [values, setValues] = useState<Record<string, string>>(() =>
     section === "premium-rules"
       ? ({
@@ -129,6 +143,92 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
   function setField(key: string, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
+  }
+
+  async function fillDamageFromNvidia() {
+    setError(null);
+    if (!isCompanyApiSession()) {
+      setError(
+        "NVIDIA suggestions need a company sign-in. You can still type the fields."
+      );
+      return;
+    }
+    const claim = state.claims.find((entry) => entry.id === values.claimId);
+    const accident = state.accidents.find(
+      (entry) =>
+        entry.id === (values.accidentId || claim?.accidentId)
+    );
+    const description = (
+      accident?.description ||
+      claim?.description ||
+      values.explanation ||
+      ""
+    ).trim();
+    if (description.length < 15) {
+      setError(
+        "Select a claim (or accident) with a description of at least 15 characters, or type an explanation first."
+      );
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const suggestion = await suggestDamage({
+        description,
+        notes: values.explanation?.trim() || undefined,
+      });
+      setValues((current) => ({
+        ...current,
+        damageTypes: suggestion.damageTypes.join(", "),
+        severity: suggestion.severity,
+        confidence: suggestion.confidence,
+        suggestedParts: suggestion.suggestedParts.join(", "),
+        explanation: suggestion.explanation,
+      }));
+      showToast({
+        type: "info",
+        title: "NVIDIA suggestion filled",
+        message: "Review and Accept, Edit or Reject. This does not settle the claim.",
+      });
+    } catch (caught) {
+      setError(nestErrorMessage(caught));
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  async function fillFraudFromNvidia() {
+    setError(null);
+    if (!isCompanyApiSession()) {
+      setError(
+        "NVIDIA risk signals need a company sign-in. You can still type the fields."
+      );
+      return;
+    }
+    const reasons = (values.reasons ?? "").trim();
+    if (reasons.length < 10) {
+      setError("Write why this claim was flagged (at least 10 characters) before asking NVIDIA.");
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const suggestion = await suggestFraud({
+        reasons,
+        notes: values.notes?.trim() || undefined,
+      });
+      setValues((current) => ({
+        ...current,
+        riskIndicators: suggestion.riskIndicators,
+      }));
+      showToast({
+        type: "info",
+        title: "NVIDIA risk signals filled",
+        message: "Advisory only. They do not declare fraud or decide the claim.",
+      });
+    } catch (caught) {
+      setError(nestErrorMessage(caught));
+    } finally {
+      setSuggesting(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -548,6 +648,27 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
           {section === "assessments" ? (
             <>
+              <AlertBanner
+                type="info"
+                title="NVIDIA is assistive only"
+                message="Ask NVIDIA to fill suggestion fields. You still Accept, Edit or Reject. This never approves or settles the claim."
+              />
+              {isCompanyApiSession() && aiConfigured === false ? (
+                <p className="text-xs text-navy/70">
+                  NVIDIA API is not configured on the server. Enter assessment fields
+                  manually.
+                </p>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={suggesting}
+                  disabled={isCompanyApiSession() && aiConfigured === null}
+                  onClick={() => void fillDamageFromNvidia()}
+                >
+                  Fill with NVIDIA suggestion
+                </Button>
+              )}
               <TextInput
                 label="Accident ID"
                 value={values.accidentId ?? ""}
@@ -596,9 +717,24 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                 value={values.reasons ?? ""}
                 onChange={(event) => setField("reasons", event.target.value)}
               />
+              {isCompanyApiSession() && aiConfigured === false ? (
+                <p className="text-xs text-navy/70">
+                  NVIDIA API is not configured. Type risk indicators yourself.
+                </p>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={suggesting}
+                  disabled={isCompanyApiSession() && aiConfigured === null}
+                  onClick={() => void fillFraudFromNvidia()}
+                >
+                  Fill NVIDIA risk indicators
+                </Button>
+              )}
               <TextArea
                 label="AI risk indicators"
-                helperText="Optional supportive signals only. Do not treat these as a fraud finding."
+                helperText="Optional NVIDIA signals only. Do not treat these as a fraud finding."
                 value={values.riskIndicators ?? ""}
                 onChange={(event) => setField("riskIndicators", event.target.value)}
               />
