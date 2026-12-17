@@ -14,7 +14,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { CLAIM_REJECT_REASONS } from "@/app/lib/insurance-ops-core";
 
-function ClaimDecisionPageContent() {
+export function ClaimDecisionPageContent() {
   const { id } = useParams<{ id: string }>();
   const { currentUser, effectivePermissions } = useAuth();
   const { state, recordClaimDecision } = useInsuranceOps();
@@ -42,7 +42,8 @@ function ClaimDecisionPageContent() {
   }
 
   const amountValue = amount.trim() ? Number(amount) : undefined;
-  const snapshotCurrency = claim?.coverageSnapshot.currency ?? claim?.currency ?? "ETB";
+  const decisionCurrency = claim?.coverageSnapshot.currency ?? claim?.currency;
+  const snapshotCurrency = decisionCurrency ?? "ETB";
   const maxApproved = Math.max(
     0,
     (claim?.coverageSnapshot.sumInsured ?? 0) - (claim?.coverageSnapshot.deductible ?? 0)
@@ -66,6 +67,7 @@ function ClaimDecisionPageContent() {
             note,
             expectedUpdatedAt: claim.updatedAt,
             approvedAmount: amountValue,
+            currency: decisionCurrency,
           }),
       },
       {
@@ -76,6 +78,7 @@ function ClaimDecisionPageContent() {
             note,
             expectedUpdatedAt: claim.updatedAt,
             approvedAmount: amountValue,
+            currency: decisionCurrency,
           }),
       },
       {

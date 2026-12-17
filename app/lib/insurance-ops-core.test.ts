@@ -1751,6 +1751,74 @@ describe("createClaim and claim visibility", () => {
     expect(pending.state.claims[0].decisions[1].approvedAmount).toBeUndefined();
   });
 
+  it("stores a supplied currency on amount decisions and leaves a missing currency missing", () => {
+    const seeded = createInsuranceOpsSeed();
+    const compensated = createClaim(seeded, staff, {
+      ...validInput(),
+      requestedCompensation: 100,
+    });
+    const claim = compensated.state.claims[0];
+    expect(claim.coverageSnapshot.currency).toBeUndefined();
+    expect(claim.currency).toBe("ETB");
+
+    const approvedWithoutCurrency = recordClaimDecision(
+      compensated.state,
+      staff,
+      claim.id,
+      {
+        action: "decision_approved",
+        note: "Coverage applies.",
+        approvedAmount: 1000,
+        expectedUpdatedAt: claim.updatedAt,
+      }
+    );
+    expect(approvedWithoutCurrency.result).toEqual({
+      ok: false,
+      error: "Currency is required when an amount is provided.",
+    });
+
+    const approved = recordClaimDecision(compensated.state, staff, claim.id, {
+      action: "decision_approved",
+      note: "Coverage applies.",
+      approvedAmount: 1000,
+      currency: claim.currency,
+      expectedUpdatedAt: claim.updatedAt,
+    });
+    expect(approved.result.ok).toBe(true);
+    expect(approved.state.claims[0].decisions.at(-1)?.currency).toBe("ETB");
+    expect(approved.state.claims[0].currency).toBe("ETB");
+
+    const partialWithoutCurrency = recordClaimDecision(
+      compensated.state,
+      staff,
+      claim.id,
+      {
+        action: "decision_partially_approved",
+        note: "Partial cover.",
+        approvedAmount: 500,
+        expectedUpdatedAt: claim.updatedAt,
+      }
+    );
+    expect(partialWithoutCurrency.result).toEqual({
+      ok: false,
+      error: "Currency is required for partial approval.",
+    });
+
+    const partial = recordClaimDecision(compensated.state, staff, claim.id, {
+      action: "decision_partially_approved",
+      note: "Partial cover.",
+      approvedAmount: 500,
+      currency: claim.currency,
+      expectedUpdatedAt: claim.updatedAt,
+    });
+    expect(partial.result.ok).toBe(true);
+    expect(partial.state.claims[0].decisions.at(-1)?.currency).toBe("ETB");
+
+    const uncompensated = createClaim(seeded, staff, validInput());
+    expect(uncompensated.state.claims[0].currency).toBeUndefined();
+    expect(uncompensated.state.claims[0].coverageSnapshot.currency).toBeUndefined();
+  });
+
   it("rejects fraud concern without a completed investigation for this claim", () => {
     const seeded = createInsuranceOpsSeed();
     const created = createClaim(seeded, staff, validInput());
