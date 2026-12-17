@@ -13,11 +13,9 @@ import {
 } from "@/app/components/ui";
 
 const TOPIC_OPTIONS = [
-  { value: "Policy & Coverage Inquiry", label: "Policy & Coverage Inquiry" },
-  { value: "Active Claim Assistance", label: "Active Claim Assistance" },
-  { value: "Partner Garage Onboarding", label: "Partner Garage Onboarding" },
-  { value: "Fleet & Commercial Plans", label: "Fleet & Commercial Plans" },
-  { value: "Technical Account Support", label: "Technical Account Support" },
+  { value: "Register an insurance company", label: "Register an insurance company" },
+  { value: "Company workspace", label: "Company workspace" },
+  { value: "Platform support", label: "Platform support" },
 ];
 
 export default function ContactPage() {
@@ -26,7 +24,7 @@ export default function ContactPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [topic, setTopic] = useState("Policy & Coverage Inquiry");
+  const [topic, setTopic] = useState("Register an insurance company");
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -68,12 +66,11 @@ export default function ContactPage() {
             Contact AcciSure
           </p>
           <h1 className="mt-4 font-display text-4xl tracking-tight text-navy sm:text-5xl lg:text-6xl">
-            Direct support from claims specialists.
+            Contact the AcciSure platform.
           </h1>
           <p className="mt-6 max-w-2xl text-base leading-relaxed text-navy/75">
-            Need help with an active claim, coverage options, or partner garage
-            onboarding? Reach our support center 24/7 or send a direct inquiry
-            below.
+            Ask about registering an insurance company or about your company's
+            workspace. Claim decisions stay with the insurance company.
           </p>
         </div>
       </section>
@@ -85,51 +82,41 @@ export default function ContactPage() {
             <dl className="divide-y divide-navy/10 border-y border-navy/10">
               <div className="py-6">
                 <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  24/7 Claims &amp; Roadside Hotline
+                  Platform email
                 </dt>
                 <dd className="mt-2">
-                  <p className="font-mono text-lg font-semibold text-navy">
-                    +1 (800) 555-0194
-                  </p>
+                  <a
+                    href="mailto:platform@accisure.com"
+                    className="font-mono text-lg font-semibold text-navy transition hover:underline"
+                  >
+                    platform@accisure.com
+                  </a>
                   <p className="mt-1 text-sm text-navy/65">
-                    Immediate incident triage and emergency tow dispatch.
+                    Company registration, workspace access, and platform
+                    questions. Claim decisions stay with the insurance company.
                   </p>
                 </dd>
               </div>
 
               <div className="py-6">
                 <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  General &amp; Partner Inquiries
-                </dt>
-                <dd className="mt-2">
-                  <p className="font-mono text-lg font-semibold text-navy">
-                    claims@accisure.com
-                  </p>
-                  <p className="mt-1 text-sm text-navy/65">
-                    Dedicated garage &amp; fleet onboarding desk.
-                  </p>
-                </dd>
-              </div>
-
-              <div className="py-6">
-                <dt className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                  Corporate Headquarters
+                  Contact form
                 </dt>
                 <dd className="mt-2">
                   <p className="text-base font-medium text-navy">
-                    400 Harbor View Plaza, Suite 900
+                    Use the form on this page
                   </p>
                   <p className="mt-1 text-sm text-navy/65">
-                    Office hours: Mon – Fri, 8:00 AM – 7:00 PM
+                    Send an onboarding or support message to the platform team.
                   </p>
                 </dd>
               </div>
             </dl>
 
             <p className="mt-6 border-l-2 border-accent pl-4 text-sm leading-relaxed text-navy/75">
-              Every inquiry logged through this form receives a tracked
-              reference ticket and a specialist response within two business
-              hours.
+              Messages go to the AcciSure platform team. Responses are handled
+              as capacity allows for registered and prospective insurance
+              companies.
             </p>
           </div>
 
@@ -199,7 +186,7 @@ export default function ContactPage() {
                 rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tell us how we can assist with your policy, claim, or garage inquiry..."
+                placeholder="Tell us about your insurance company or your workspace..."
                 error={errors.message}
               />
 

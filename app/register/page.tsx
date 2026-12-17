@@ -3,14 +3,15 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Mail, Phone, User } from "lucide-react";
+import { ArrowRight, Mail, User } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import { normalizePhoneNumber } from "@/app/lib/auth-core";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
   CheckboxField,
+  CountryPhoneInput,
   PasswordInput,
   TextInput,
   useToast,
@@ -48,12 +49,11 @@ export default function RegisterPage() {
       nextErrors.email = "Enter a valid email address.";
     }
 
-    const normalizedPhone = normalizeEthiopianPhone(phone);
+    const normalizedPhone = normalizePhoneNumber(phone);
     if (!phone.trim()) {
       nextErrors.phone = "Phone number is required.";
     } else if (!normalizedPhone) {
-      nextErrors.phone =
-        "Enter a valid Ethiopian phone number in +251 format (e.g. +251911000000 or 0911000000).";
+      nextErrors.phone = "Enter a valid phone number with country code.";
     }
 
     if (!password) {
@@ -160,24 +160,11 @@ export default function RegisterPage() {
             leftIcon={<Mail className="h-4 w-4" />}
             error={errors.email}
           />
-          <TextInput
-            label="Phone Number (+251)"
-            type="tel"
+          <CountryPhoneInput
+            label="Phone number"
             required
-            autoComplete="tel"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            onBlur={() => {
-              const normalized = normalizeEthiopianPhone(phone);
-              if (normalized) setPhone(normalized);
-            }}
-            placeholder="+251911000000"
-            helperText={
-              normalizeEthiopianPhone(phone)
-                ? `Normalized: ${normalizeEthiopianPhone(phone)}`
-                : "Ethiopian numbers (09XXXXXXXX / 07XXXXXXXX) normalize to +251."
-            }
-            leftIcon={<Phone className="h-4 w-4" />}
+            onChange={setPhone}
             error={errors.phone}
           />
         </div>
@@ -241,31 +228,29 @@ export default function RegisterPage() {
       </form>
 
       <div className="mt-6 space-y-2 border-t border-navy/10 pt-5 text-center text-xs text-navy/70">
-        <div>
+        <p>
           Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-primary hover:underline"
-          >
+          <Link href="/login" className="font-semibold text-primary hover:underline">
             Sign In
           </Link>
-        </div>
-        <div>
+        </p>
+        <p>
           Representing an insurance company?{" "}
-          <Link
-            href="/insurer-apply"
-            className="font-semibold text-navy underline hover:text-primary"
-          >
-            Apply for insurer onboarding
-          </Link>{" "}
-          or{" "}
-          <Link
-            href="/invite/accept"
-            className="font-semibold text-navy underline hover:text-primary"
-          >
+          <Link href="/register/insurer" className="font-semibold text-primary hover:underline">
+            Register an insurance company
+          </Link>
+          {" "}or{" "}
+          <Link href="/insurer-apply" className="font-semibold text-primary hover:underline">
+            apply for onboarding
+          </Link>
+          .
+        </p>
+        <p>
+          Have a staff invitation?{" "}
+          <Link href="/invite/accept" className="font-semibold text-primary hover:underline">
             Accept an invitation
           </Link>
-        </div>
+        </p>
       </div>
     </AuthPageShell>
   );

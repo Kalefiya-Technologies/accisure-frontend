@@ -1,9 +1,33 @@
+import {
+  PLATFORM_DENY_SCOPE,
+  accidentVisibleToInsurer,
+  claimVisibleToInsurer,
+  customerVisibleToInsurer,
+  isRealInsurerScope,
+  policyVisibleToInsurer,
+  premiumVisibleToInsurer,
+  staffInsurerId,
+  vehicleVisibleToInsurer,
+} from "./insurer-scope";
 import type {
+  Accident,
+  AccidentAttachment,
+  AccidentInvolvedVehicle,
+  AccidentPerson,
+  AccidentStatus,
+  AccidentType,
   ActivityEvent,
+  Claim,
+  ClaimAttachment,
+  ClaimCoverageSnapshot,
+  ClaimCurrency,
+  ClaimDecision,
+  ClaimStatus,
   Customer,
   CustomerAccountStatus,
   CustomerDocument,
   CustomerVerificationStatus,
+  InsuranceCompany,
   InsuranceOpsState,
   OpsActor,
   OpsActionResult,
@@ -67,6 +91,36 @@ export function addCalendarMonths(date: string, months: number): string {
 
 export function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
+}
+
+export function syncInsuranceCompanies(
+  state: InsuranceOpsState,
+  companies: InsuranceCompany[]
+): OpsMutation {
+  if (!companies.length) return { state, result: { ok: true } };
+  const nextMap = new Map(state.insuranceCompanies.map((c) => [c.id, c]));
+  let changed = false;
+  for (const company of companies) {
+    const id = company.id.trim();
+    const name = company.name.trim();
+    if (!id || !name) continue;
+    const existing = nextMap.get(id);
+    if (!existing) {
+      nextMap.set(id, { id, name });
+      changed = true;
+    } else if (existing.name !== name) {
+      nextMap.set(id, { id, name });
+      changed = true;
+    }
+  }
+  if (!changed) return { state, result: { ok: true } };
+  return {
+    state: {
+      ...state,
+      insuranceCompanies: Array.from(nextMap.values()),
+    },
+    result: { ok: true },
+  };
 }
 
 export function findCustomerDuplicates(
@@ -270,8 +324,10 @@ export function customerHasBlockingRelations(
         event.customerId === customerId ||
         (event.entityType === "customer" && event.entityId === customerId)
     ) ||
-    state.accidentRefs.some((accident) => accident.customerId === customerId) ||
-    state.claimRefs.some((claim) => claim.customerId === customerId)
+    state.accidents.some(
+      (accident) => accident.reportingCustomerId === customerId
+    ) ||
+    state.claims.some((claim) => claim.customerId === customerId)
   );
 }
 
@@ -410,6 +466,10 @@ function activity(
   customerId?: string,
   meta?: Record<string, string>
 ): ActivityEvent {
+  const scope = staffInsurerId(actor);
+  const nextMeta = isRealInsurerScope(scope)
+    ? { insurerId: scope, ...meta }
+    : meta;
   return {
     id: createId("activity"),
     entityType,
@@ -420,7 +480,7 @@ function activity(
     actorAccountId: actor.accountId,
     actorName: actor.name,
     createdAt: nowIso(),
-    meta,
+    meta: nextMeta,
   };
 }
 
@@ -453,9 +513,18 @@ export function createCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:create");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
 
   const normalized = normalizeCustomerFields(input);
-  const duplicates = findCustomerDuplicates(state.customers, normalized);
+  const scopedCustomers = scope
+    ? state.customers.filter((entry) =>
+        customerVisibleToInsurer(state, entry, scope)
+      )
+    : state.customers;
+  const duplicates = findCustomerDuplicates(scopedCustomers, normalized);
   if (duplicates.length > 0 && !review.acknowledgeDuplicates) {
     return {
       state,
@@ -483,6 +552,7 @@ export function createCustomer(
   const timestamp = nowIso();
   const customer: Customer = {
     ...normalized,
+    ...(isRealInsurerScope(scope) ? { insurerId: scope } : {}),
     id: createId("customer"),
     verificationStatus: "Unverified",
     accountStatus: "Active",
@@ -518,12 +588,20 @@ export function updateCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
+    return failed(state, "Customer not found");
+  }
 
   const candidate = normalizeCustomerFields({ ...customer, ...updates });
+  const scopedCustomers = scope
+    ? state.customers.filter((entry) =>
+        customerVisibleToInsurer(state, entry, scope)
+      )
+    : state.customers;
   const duplicates = findCustomerDuplicates(
-    state.customers,
+    scopedCustomers,
     candidate,
     customerId
   );
@@ -591,7 +669,12 @@ export function setCustomerAccountStatus(
   const permissionError = denied(state, actor, "customer:manage-status");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const next = withActivity(
     {
@@ -626,7 +709,12 @@ export function submitCustomerForReview(
     return failed(state, "Missing permission: customer:edit or customer:verify");
   }
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
   if (
     customer.verificationStatus !== "Unverified" &&
     customer.verificationStatus !== "More info requested"
@@ -672,7 +760,12 @@ export function decideCustomerVerification(
   const permissionError = denied(state, actor, "customer:verify");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const statusByDecision: Record<
     VerificationHistoryEntry["decision"],
@@ -727,7 +820,12 @@ export function linkPortalAccount(
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
   if (portalAccount.role !== "Vehicle Owner") {
     return failed(state, "Portal account must have the Vehicle Owner role");
   }
@@ -768,7 +866,12 @@ export function unlinkPortalAccount(
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
   const customer = state.customers.find((entry) => entry.id === customerId);
-  if (!customer) return failed(state, "Customer not found");
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
+    return failed(state, "Customer not found");
+  }
 
   const next = withActivity(
     {
@@ -803,14 +906,18 @@ export function addCustomerDocument(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === customerId)) {
+  const scope = staffInsurerId(actor);
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
     return failed(state, "Customer not found");
   }
   if (
     input.vehicleId &&
     !state.vehicles.some(
       (vehicle) =>
-        vehicle.id === input.vehicleId && vehicle.customerId === customerId
+        vehicle.id === input.vehicleId &&
+        vehicle.customerId === customerId &&
+        vehicleVisibleToInsurer(state, vehicle, scope)
     )
   ) {
     return failed(state, "Vehicle does not belong to customer");
@@ -819,7 +926,9 @@ export function addCustomerDocument(
     input.policyId &&
     !state.policies.some(
       (policy) =>
-        policy.id === input.policyId && policy.customerId === customerId
+        policy.id === input.policyId &&
+        policy.customerId === customerId &&
+        policyVisibleToInsurer(policy, scope)
     )
   ) {
     return failed(state, "Policy does not belong to customer");
@@ -853,7 +962,11 @@ export function deleteCustomer(
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:manage-status");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === customerId)) {
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (
+    !customer ||
+    !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
+  ) {
     return failed(state, "Customer not found");
   }
   if (customerHasBlockingRelations(state, customerId)) {
@@ -886,7 +999,11 @@ export function createVehicle(
 ): OpsMutation {
   const permissionError = denied(state, actor, "vehicle:create");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === input.customerId)) {
+  const scope = staffInsurerId(actor);
+  const owner = state.customers.find(
+    (customer) => customer.id === input.customerId
+  );
+  if (!owner || !customerVisibleToInsurer(state, owner, scope)) {
     return failed(state, "Customer not found");
   }
   if (
@@ -903,6 +1020,7 @@ export function createVehicle(
   const timestamp = nowIso();
   const newVehicle: Vehicle = {
     ...input,
+    ...(isRealInsurerScope(scope) ? { insurerId: scope } : {}),
     registrationNumber: normalizePlate(input.registrationNumber),
     vin: normalizeVin(input.vin),
     id: createId("vehicle"),
@@ -934,7 +1052,12 @@ export function updateVehicle(
   const permissionError = denied(state, actor, "vehicle:edit");
   if (permissionError) return permissionError;
   const current = state.vehicles.find((vehicle) => vehicle.id === vehicleId);
-  if (!current) return failed(state, "Vehicle not found");
+  if (
+    !current ||
+    !vehicleVisibleToInsurer(state, current, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
   const candidate = { ...current, ...updates };
   if (
     candidate.status === "Active" &&
@@ -982,7 +1105,12 @@ export function setVehicleStatus(
   const permissionError = denied(state, actor, "vehicle:edit");
   if (permissionError) return permissionError;
   const vehicle = state.vehicles.find((entry) => entry.id === vehicleId);
-  if (!vehicle) return failed(state, "Vehicle not found");
+  if (
+    !vehicle ||
+    !vehicleVisibleToInsurer(state, vehicle, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
   if (
     status === "Active" &&
     hasActiveOwnerConflict(
@@ -1025,7 +1153,12 @@ export function setVehicleVerificationStatus(
   const permissionError = denied(state, actor, "vehicle:verify");
   if (permissionError) return permissionError;
   const vehicle = state.vehicles.find((entry) => entry.id === vehicleId);
-  if (!vehicle) return failed(state, "Vehicle not found");
+  if (
+    !vehicle ||
+    !vehicleVisibleToInsurer(state, vehicle, staffInsurerId(actor))
+  ) {
+    return failed(state, "Vehicle not found");
+  }
 
   const next = withActivity(
     {
@@ -1060,9 +1193,15 @@ export function transferVehicle(
   ) {
     return failed(state, "Missing permission: vehicle:edit and vehicle:create");
   }
+  const scope = staffInsurerId(actor);
   const source = state.vehicles.find((vehicle) => vehicle.id === vehicleId);
-  if (!source) return failed(state, "Vehicle not found");
-  if (!state.customers.some((customer) => customer.id === input.toCustomerId)) {
+  if (!source || !vehicleVisibleToInsurer(state, source, scope)) {
+    return failed(state, "Vehicle not found");
+  }
+  const destCustomer = state.customers.find(
+    (customer) => customer.id === input.toCustomerId
+  );
+  if (!destCustomer || !customerVisibleToInsurer(state, destCustomer, scope)) {
     return failed(state, "Destination customer not found");
   }
   if (source.customerId === input.toCustomerId) {
@@ -1164,7 +1303,17 @@ export function createPolicy(
 ): OpsMutation {
   const permissionError = denied(state, actor, "policy:create");
   if (permissionError) return permissionError;
-  if (!state.customers.some((customer) => customer.id === input.customerId)) {
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
+  if (scope && input.insuranceCompanyId !== scope) {
+    return failed(state, "Policy insurance company must match your workspace.");
+  }
+  const customer = state.customers.find(
+    (entry) => entry.id === input.customerId
+  );
+  if (!customer || !customerVisibleToInsurer(state, customer, scope)) {
     return failed(state, "Customer not found");
   }
   if (!policyOwnershipIsValid(state, input)) {
@@ -1204,12 +1353,18 @@ export function updatePolicy(
 ): OpsMutation {
   const permissionError = denied(state, actor, "policy:edit");
   if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, scope)) {
+    return failed(state, "Policy not found");
+  }
   if (current.status !== "Draft" && current.status !== "Pending") {
     return failed(state, "Only Draft or Pending policies can be edited");
   }
   const candidate: Policy = { ...current, ...updates };
+  if (scope && candidate.insuranceCompanyId !== scope) {
+    return failed(state, "Policy insurance company must match your workspace.");
+  }
   if (candidate.endDate < candidate.startDate) {
     return failed(state, "Policy end date precedes start date");
   }
@@ -1232,6 +1387,42 @@ export function updatePolicy(
       policyId,
       "updated",
       "Policy updated",
+      current.customerId
+    )
+  );
+  return { state: next, result: { ok: true, id: policyId } };
+}
+
+export function submitPolicyForReview(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  policyId: string
+): OpsMutation {
+  const permissionError = denied(state, actor, "policy:edit");
+  if (permissionError) return permissionError;
+  const current = state.policies.find((policy) => policy.id === policyId);
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
+  if (current.status !== "Draft") {
+    return failed(state, "Only Draft policies can be submitted for review");
+  }
+
+  const next = withActivity(
+    {
+      ...state,
+      policies: state.policies.map((policy) =>
+        policy.id === policyId
+          ? { ...policy, status: "Pending", updatedAt: nowIso() }
+          : policy
+      ),
+    },
+    activity(
+      actor,
+      "policy",
+      policyId,
+      "submitted-for-review",
+      "Policy application submitted for review",
       current.customerId
     )
   );
@@ -1261,7 +1452,9 @@ export function activatePolicy(
   const permissionError = denied(state, actor, "policy:activate");
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (current.status !== "Draft" && current.status !== "Pending") {
     return failed(state, "Only Draft or Pending policies can be activated");
   }
@@ -1347,7 +1540,9 @@ export function cancelPolicy(
   const permissionError = denied(state, actor, "policy:cancel");
   if (permissionError) return permissionError;
   const current = state.policies.find((policy) => policy.id === policyId);
-  if (!current) return failed(state, "Policy not found");
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (
     current.status !== "Draft" &&
     current.status !== "Pending" &&
@@ -1388,7 +1583,9 @@ export function createPremium(
   const permissionError = denied(state, actor, "premium:create");
   if (permissionError) return permissionError;
   const policy = state.policies.find((entry) => entry.id === input.policyId);
-  if (!policy) return failed(state, "Policy not found");
+  if (!policy || !policyVisibleToInsurer(policy, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
   if (policy.status !== "Active") {
     return failed(state, "Premiums can only be created for Active policies");
   }
@@ -1429,7 +1626,12 @@ export function recordPremiumPayment(
   const permissionError = denied(state, actor, "premium:record-payment");
   if (permissionError) return permissionError;
   const premium = state.premiums.find((entry) => entry.id === premiumId);
-  if (!premium) return failed(state, "Premium not found");
+  if (
+    !premium ||
+    !premiumVisibleToInsurer(state, premium, staffInsurerId(actor))
+  ) {
+    return failed(state, "Premium not found");
+  }
   if (
     premium.status === "Paid" ||
     premium.status === "Waived" ||
@@ -1502,7 +1704,12 @@ function closePremium(
   const permissionError = denied(state, actor, permission);
   if (permissionError) return permissionError;
   const premium = state.premiums.find((entry) => entry.id === premiumId);
-  if (!premium) return failed(state, "Premium not found");
+  if (
+    !premium ||
+    !premiumVisibleToInsurer(state, premium, staffInsurerId(actor))
+  ) {
+    return failed(state, "Premium not found");
+  }
   const paidMinor = Math.round(
     getPremiumAmountPaid(premiumId, state.paymentTransactions) * 100
   );
@@ -1562,4 +1769,1297 @@ export function normalizePoliciesOnRead(
     return { ...policy, status };
   });
   return changed ? { ...state, policies } : state;
+}
+
+export type AccidentCreateInput = {
+  accidentDate: string;
+  accidentTime: string;
+  location: string;
+  region: string;
+  city: string;
+  roadDescription: string;
+  accidentType: AccidentType;
+  description: string;
+  weatherConditions?: string;
+  roadConditions?: string;
+  reportingCustomerId: string;
+  driver: AccidentPerson;
+  otherParties?: AccidentPerson[];
+  witnesses?: AccidentPerson[];
+  involvedVehicles: AccidentInvolvedVehicle[];
+  policeReportRef?: string;
+  anotherPartyInvolved: boolean;
+  latitude?: number;
+  longitude?: number;
+};
+
+export type AccidentUpdateInput = Partial<AccidentCreateInput>;
+
+function nextAccidentReference(state: InsuranceOpsState): string {
+  const year = new Date().getFullYear();
+  const prefix = `ACC-${year}-`;
+  let max = 0;
+  for (const accident of state.accidents) {
+    if (!accident.referenceNumber.startsWith(prefix)) continue;
+    const n = Number(accident.referenceNumber.slice(prefix.length));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+function validateAccidentInput(
+  state: InsuranceOpsState,
+  input: AccidentCreateInput
+): string | undefined {
+  if (!input.reportingCustomerId.trim()) {
+    return "Reporting customer is required.";
+  }
+  if (
+    !state.customers.some(
+      (customer) => customer.id === input.reportingCustomerId
+    )
+  ) {
+    return "Reporting customer not found.";
+  }
+  if (!input.accidentDate.trim()) return "Accident date is required.";
+  if (!input.accidentTime.trim()) return "Accident time is required.";
+  if (!input.location.trim()) return "Accident location is required.";
+  if (!input.region.trim()) return "Region is required.";
+  if (!input.city.trim()) return "City is required.";
+  if (!input.accidentType) return "Accident type is required.";
+  if (!input.description.trim() || input.description.trim().length < 15) {
+    return "Description must be at least 15 characters.";
+  }
+  if (!input.driver?.name?.trim()) return "Driver name is required.";
+  if (!input.involvedVehicles.length) {
+    return "At least one involved vehicle is required.";
+  }
+  for (const vehicle of input.involvedVehicles) {
+    if (!vehicle.registrationNumber.trim()) {
+      return "Each involved vehicle needs a registration number.";
+    }
+    if (
+      vehicle.vehicleId &&
+      !state.vehicles.some((entry) => entry.id === vehicle.vehicleId)
+    ) {
+      return `Linked vehicle ${vehicle.vehicleId} was not found.`;
+    }
+  }
+  return undefined;
+}
+
+export function createAccident(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  input: AccidentCreateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:create");
+  if (permissionError) return permissionError;
+  const scope = staffInsurerId(actor);
+  if (scope === PLATFORM_DENY_SCOPE) {
+    return failed(state, "An assigned insurance company workspace is required.");
+  }
+
+  const validationError = validateAccidentInput(state, input);
+  if (validationError) return failed(state, validationError);
+  if (scope) {
+    const reporter = state.customers.find(
+      (customer) => customer.id === input.reportingCustomerId
+    );
+    if (!reporter || !customerVisibleToInsurer(state, reporter, scope)) {
+      return failed(state, "Reporting customer not found.");
+    }
+  }
+
+  const timestamp = nowIso();
+  const accident: Accident = {
+    id: createId("accident"),
+    referenceNumber: nextAccidentReference(state),
+    accidentDate: input.accidentDate,
+    accidentTime: input.accidentTime,
+    location: input.location.trim(),
+    region: input.region.trim(),
+    city: input.city.trim(),
+    roadDescription: input.roadDescription.trim(),
+    accidentType: input.accidentType,
+    description: input.description.trim(),
+    weatherConditions: input.weatherConditions?.trim() || undefined,
+    roadConditions: input.roadConditions?.trim() || undefined,
+    reportingCustomerId: input.reportingCustomerId,
+    driver: {
+      name: input.driver.name.trim(),
+      phone: input.driver.phone?.trim() || undefined,
+      licenseNumber: input.driver.licenseNumber?.trim() || undefined,
+      notes: input.driver.notes?.trim() || undefined,
+    },
+    otherParties: (input.otherParties ?? [])
+      .filter((person) => person.name.trim())
+      .map((person) => ({
+        name: person.name.trim(),
+        phone: person.phone?.trim() || undefined,
+        licenseNumber: person.licenseNumber?.trim() || undefined,
+        notes: person.notes?.trim() || undefined,
+      })),
+    witnesses: (input.witnesses ?? [])
+      .filter((person) => person.name.trim())
+      .map((person) => ({
+        name: person.name.trim(),
+        phone: person.phone?.trim() || undefined,
+        notes: person.notes?.trim() || undefined,
+      })),
+    involvedVehicles: input.involvedVehicles.map((vehicle) => ({
+      vehicleId: vehicle.vehicleId || undefined,
+      registrationNumber: vehicle.registrationNumber.trim().toUpperCase(),
+      ownerCustomerId: vehicle.ownerCustomerId || undefined,
+      notes: vehicle.notes?.trim() || undefined,
+    })),
+    policeReportRef: input.policeReportRef?.trim() || undefined,
+    anotherPartyInvolved: input.anotherPartyInvolved,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    status: "Submitted",
+    attachments: [],
+    createdBy: actor.accountId,
+    updatedBy: actor.accountId,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  const next = withActivity(
+    { ...state, accidents: [...state.accidents, accident] },
+    activity(
+      actor,
+      "accident",
+      accident.id,
+      "created",
+      `Accident ${accident.referenceNumber} registered`,
+      accident.reportingCustomerId
+    )
+  );
+  return { state: next, result: { ok: true, id: accident.id } };
+}
+
+export function updateAccident(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  updates: AccidentUpdateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:edit");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
+  if (existing.status === "Closed") {
+    return failed(state, "Closed accidents cannot be edited.");
+  }
+
+  const merged: AccidentCreateInput = {
+    accidentDate: updates.accidentDate ?? existing.accidentDate,
+    accidentTime: updates.accidentTime ?? existing.accidentTime,
+    location: updates.location ?? existing.location,
+    region: updates.region ?? existing.region,
+    city: updates.city ?? existing.city,
+    roadDescription: updates.roadDescription ?? existing.roadDescription,
+    accidentType: updates.accidentType ?? existing.accidentType,
+    description: updates.description ?? existing.description,
+    weatherConditions:
+      updates.weatherConditions !== undefined
+        ? updates.weatherConditions
+        : existing.weatherConditions,
+    roadConditions:
+      updates.roadConditions !== undefined
+        ? updates.roadConditions
+        : existing.roadConditions,
+    reportingCustomerId:
+      updates.reportingCustomerId ?? existing.reportingCustomerId,
+    driver: updates.driver ?? existing.driver,
+    otherParties: updates.otherParties ?? existing.otherParties,
+    witnesses: updates.witnesses ?? existing.witnesses,
+    involvedVehicles: updates.involvedVehicles ?? existing.involvedVehicles,
+    policeReportRef:
+      updates.policeReportRef !== undefined
+        ? updates.policeReportRef
+        : existing.policeReportRef,
+    anotherPartyInvolved:
+      updates.anotherPartyInvolved ?? existing.anotherPartyInvolved,
+    latitude: updates.latitude !== undefined ? updates.latitude : existing.latitude,
+    longitude:
+      updates.longitude !== undefined ? updates.longitude : existing.longitude,
+  };
+
+  const validationError = validateAccidentInput(state, merged);
+  if (validationError) return failed(state, validationError);
+
+  const timestamp = nowIso();
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? {
+          ...entry,
+          ...merged,
+          location: merged.location.trim(),
+          region: merged.region.trim(),
+          city: merged.city.trim(),
+          roadDescription: merged.roadDescription.trim(),
+          description: merged.description.trim(),
+          weatherConditions: merged.weatherConditions?.trim() || undefined,
+          roadConditions: merged.roadConditions?.trim() || undefined,
+          policeReportRef: merged.policeReportRef?.trim() || undefined,
+          driver: {
+            name: merged.driver.name.trim(),
+            phone: merged.driver.phone?.trim() || undefined,
+            licenseNumber: merged.driver.licenseNumber?.trim() || undefined,
+            notes: merged.driver.notes?.trim() || undefined,
+          },
+          otherParties: (merged.otherParties ?? [])
+            .filter((person) => person.name.trim())
+            .map((person) => ({
+              name: person.name.trim(),
+              phone: person.phone?.trim() || undefined,
+              licenseNumber: person.licenseNumber?.trim() || undefined,
+              notes: person.notes?.trim() || undefined,
+            })),
+          witnesses: (merged.witnesses ?? [])
+            .filter((person) => person.name.trim())
+            .map((person) => ({
+              name: person.name.trim(),
+              phone: person.phone?.trim() || undefined,
+              notes: person.notes?.trim() || undefined,
+            })),
+          involvedVehicles: merged.involvedVehicles.map((vehicle) => ({
+            vehicleId: vehicle.vehicleId || undefined,
+            registrationNumber: vehicle.registrationNumber.trim().toUpperCase(),
+            ownerCustomerId: vehicle.ownerCustomerId || undefined,
+            notes: vehicle.notes?.trim() || undefined,
+          })),
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+        }
+      : entry
+  );
+
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "updated",
+      `Accident ${existing.referenceNumber} updated`,
+      existing.reportingCustomerId
+    )
+  );
+  return { state: next, result: { ok: true, id: accidentId } };
+}
+
+const ACCIDENT_STATUS_TRANSITIONS: Record<AccidentStatus, AccidentStatus[]> = {
+  Submitted: ["Under Review", "Additional Information Required", "Closed"],
+  "Under Review": [
+    "Additional Information Required",
+    "Reviewed",
+    "Closed",
+  ],
+  "Additional Information Required": ["Under Review", "Closed"],
+  Reviewed: ["Closed", "Under Review"],
+  Closed: [],
+};
+
+export function setAccidentStatus(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  status: AccidentStatus,
+  note?: string
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:review");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
+  if (existing.status === status) {
+    return failed(state, "Accident already has that status.");
+  }
+  if (!ACCIDENT_STATUS_TRANSITIONS[existing.status].includes(status)) {
+    return failed(
+      state,
+      `Cannot move accident from ${existing.status} to ${status}.`
+    );
+  }
+
+  const timestamp = nowIso();
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? { ...entry, status, updatedBy: actor.accountId, updatedAt: timestamp }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "status_changed",
+      `Accident ${existing.referenceNumber} set to ${status}`,
+      existing.reportingCustomerId,
+      note?.trim() ? { note: note.trim() } : undefined
+    )
+  );
+  return { state: next, result: { ok: true, id: accidentId } };
+}
+
+export function addAccidentAttachment(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  accidentId: string,
+  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt">
+): OpsMutation {
+  const permissionError = denied(state, actor, "accident:edit");
+  if (permissionError) return permissionError;
+
+  const existing = state.accidents.find((entry) => entry.id === accidentId);
+  if (
+    !existing ||
+    !accidentVisibleToInsurer(state, existing, staffInsurerId(actor))
+  ) {
+    return failed(state, "Accident not found");
+  }
+  if (existing.status === "Closed") {
+    return failed(state, "Cannot add documents to a closed accident.");
+  }
+  if (!input.fileName.trim()) return failed(state, "File name is required.");
+
+  const attachment: AccidentAttachment = {
+    id: createId("accident-file"),
+    fileName: input.fileName.trim(),
+    fileType: input.fileType,
+    sizeBytes: input.sizeBytes,
+    category: input.category.trim() || "Other supporting documents",
+    storageRef: input.storageRef,
+    uploadedBy: actor.accountId,
+    uploadedAt: nowIso(),
+  };
+
+  const accidents = state.accidents.map((entry) =>
+    entry.id === accidentId
+      ? {
+          ...entry,
+          attachments: [...entry.attachments, attachment],
+          updatedBy: actor.accountId,
+          updatedAt: nowIso(),
+        }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, accidents },
+    activity(
+      actor,
+      "accident",
+      accidentId,
+      "attachment_added",
+      `Evidence uploaded: ${attachment.fileName}`,
+      existing.reportingCustomerId,
+      { attachmentId: attachment.id, category: attachment.category }
+    )
+  );
+  return { state: next, result: { ok: true, id: attachment.id } };
+}
+
+export const CLAIM_CURRENCIES: ClaimCurrency[] = ["USD", "ETB", "EUR"];
+
+export const OPEN_CLAIM_STATUSES: ClaimStatus[] = [
+  "Draft",
+  "Submitted",
+  "Under Review",
+  "Assigned",
+  "Assessment Pending",
+  "Investigation Pending",
+  "Additional Information Required",
+  "Approved",
+  "Partially Approved",
+  "Settlement Pending",
+];
+
+export function isOpenClaimStatus(status: ClaimStatus): boolean {
+  return OPEN_CLAIM_STATUSES.includes(status);
+}
+
+function hasStaffClaimScope(permissions: readonly string[]): boolean {
+  return [
+    "claim:create",
+    "claim:edit",
+    "claim:evaluate",
+    "claim:approve",
+    "claim:assign",
+  ].some((permission) => permissions.includes(permission));
+}
+
+/** Fraud investigators work the claims referred to investigation, not the full claims book. */
+export function seesOnlyReferredClaims(permissions: readonly string[]): boolean {
+  return (
+    permissions.includes("claim:view") &&
+    permissions.includes("investigation:manage") &&
+    !hasStaffClaimScope(permissions)
+  );
+}
+
+export function linkedCustomerIdForAccount(
+  state: InsuranceOpsState,
+  accountId: string
+): string | undefined {
+  return state.customers.find((customer) => customer.linkedAccountId === accountId)
+    ?.id;
+}
+
+export function canCallerViewClaim(
+  state: InsuranceOpsState,
+  claim: Claim,
+  actor: OpsActor
+): boolean {
+  if (!actorHasPermission(actor, "claim:view")) return false;
+  const scope = staffInsurerId(actor);
+  if (hasStaffClaimScope(actor.permissions)) {
+    return claimVisibleToInsurer(state, claim, scope);
+  }
+  if (seesOnlyReferredClaims(actor.permissions)) {
+    return (
+      claimVisibleToInsurer(state, claim, scope) &&
+      (claim.status === "Investigation Pending" ||
+        claim.assignedOfficerAccountId === actor.accountId)
+    );
+  }
+  if (isRealInsurerScope(scope)) {
+    return claimVisibleToInsurer(state, claim, scope);
+  }
+  const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
+  return linkedCustomerId !== undefined && claim.customerId === linkedCustomerId;
+}
+
+export function listVisibleClaims(
+  state: InsuranceOpsState,
+  actor: OpsActor
+): Claim[] {
+  return state.claims.filter((claim) => canCallerViewClaim(state, claim, actor));
+}
+
+export function findOpenClaimsForTriplet(
+  state: InsuranceOpsState,
+  accidentId: string,
+  policyId: string,
+  vehicleId: string
+): Claim[] {
+  return state.claims.filter(
+    (claim) =>
+      isOpenClaimStatus(claim.status) &&
+      claim.accidentId === accidentId &&
+      claim.policyId === policyId &&
+      claim.vehicleId === vehicleId
+  );
+}
+
+export function listReviewedAccidents(state: InsuranceOpsState) {
+  return state.accidents.filter((accident) => accident.status === "Reviewed");
+}
+
+export function listEligiblePoliciesForClaim(
+  state: InsuranceOpsState,
+  accidentId: string
+) {
+  const accident = state.accidents.find((entry) => entry.id === accidentId);
+  if (!accident || accident.status !== "Reviewed") return [];
+  return state.policies.filter((policy) => {
+    if (policy.customerId !== accident.reportingCustomerId) return false;
+    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
+      return false;
+    }
+    return accident.involvedVehicles.some(
+      (vehicle) => vehicle.vehicleId === policy.vehicleId
+    );
+  });
+}
+
+export function listEligibleVehiclesForClaim(
+  state: InsuranceOpsState,
+  accidentId: string,
+  policyId: string
+) {
+  const policy = listEligiblePoliciesForClaim(state, accidentId).find(
+    (entry) => entry.id === policyId
+  );
+  if (!policy) return [];
+  const vehicle = state.vehicles.find((entry) => entry.id === policy.vehicleId);
+  return vehicle ? [vehicle] : [];
+}
+
+export type ClaimCreateInput = {
+  accidentId: string;
+  policyId: string;
+  vehicleId: string;
+  submittedAt: string;
+  description: string;
+  damageType: string;
+  requestedCompensation?: number;
+  currency?: ClaimCurrency;
+  attachments?: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">[];
+};
+
+function nextClaimReference(
+  state: InsuranceOpsState,
+  submittedAt: string
+): string {
+  const year = Number(submittedAt.slice(0, 4));
+  const prefix = `CLM-${Number.isFinite(year) ? year : new Date().getFullYear()}-`;
+  let max = 0;
+  for (const claim of state.claims) {
+    if (!claim.referenceNumber.startsWith(prefix)) continue;
+    const n = Number(claim.referenceNumber.slice(prefix.length));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+function isEligiblePolicyForAccidentDate(
+  policy: Policy,
+  accidentDate: string
+): boolean {
+  if (accidentDate < policy.startDate || accidentDate > policy.endDate) {
+    return false;
+  }
+  if (policy.status === "Active") return true;
+  if (policy.status === "Expired") return true;
+  return false;
+}
+
+function buildCoverageSnapshot(
+  state: InsuranceOpsState,
+  policy: Policy
+): ClaimCoverageSnapshot {
+  const insurer = state.insuranceCompanies.find(
+    (company) => company.id === policy.insuranceCompanyId
+  );
+  return {
+    policyNumber: policy.policyNumber,
+    productType: policy.productType,
+    startDate: policy.startDate,
+    endDate: policy.endDate,
+    sumInsured: policy.sumInsured,
+    deductible: policy.deductible,
+    coverageDetails: policy.coverageDetails,
+    insurerName: insurer?.name,
+  };
+}
+
+export function createClaim(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  input: ClaimCreateInput
+): OpsMutation {
+  const permissionError = denied(state, actor, "claim:create");
+  if (permissionError) return permissionError;
+
+  const accident = state.accidents.find((entry) => entry.id === input.accidentId);
+  if (!accident) return failed(state, "Accident not found.");
+  if (accident.status !== "Reviewed") {
+    return failed(state, "Only Reviewed accidents can be used to register a claim.");
+  }
+
+  const policy = state.policies.find((entry) => entry.id === input.policyId);
+  if (!policy || !policyVisibleToInsurer(policy, staffInsurerId(actor))) {
+    return failed(state, "Policy not found.");
+  }
+
+  const vehicle = state.vehicles.find((entry) => entry.id === input.vehicleId);
+  if (!vehicle) return failed(state, "Vehicle not found.");
+
+  if (policy.customerId !== accident.reportingCustomerId) {
+    return failed(state, "Policy customer must match the accident reporting customer.");
+  }
+  if (policy.vehicleId !== input.vehicleId) {
+    return failed(state, "Selected vehicle must be the policy insured vehicle.");
+  }
+  if (vehicle.customerId !== accident.reportingCustomerId) {
+    return failed(state, "Vehicle owner must match the accident reporting customer.");
+  }
+  const linkedOnAccident = accident.involvedVehicles.some(
+    (entry) => entry.vehicleId === input.vehicleId
+  );
+  if (!linkedOnAccident) {
+    return failed(state, "Selected vehicle must be linked on the accident.");
+  }
+  if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
+    return failed(
+      state,
+      "Policy is not eligible for the accident date. Draft, Pending, and Cancelled policies are ineligible."
+    );
+  }
+
+  if (!input.submittedAt.trim()) {
+    return failed(state, "Submission date is required.");
+  }
+  if (input.submittedAt < accident.accidentDate) {
+    return failed(state, "Submission date cannot precede the accident date.");
+  }
+  const description = input.description.trim();
+  if (description.length < 10) {
+    return failed(state, "Claim description must be at least 10 characters.");
+  }
+  const damageType = input.damageType.trim();
+  if (!damageType) return failed(state, "Damage type is required.");
+
+  if (input.requestedCompensation !== undefined) {
+    if (!Number.isFinite(input.requestedCompensation) || input.requestedCompensation < 0) {
+      return failed(state, "Requested compensation must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required when compensation is provided.");
+    }
+  } else if (input.currency) {
+    return failed(state, "Currency is only allowed when compensation is provided.");
+  }
+
+  const timestamp = nowIso();
+  const claimId = createId("claim");
+  const referenceNumber = nextClaimReference(state, input.submittedAt);
+  const decision: ClaimDecision = {
+    id: createId("claim-decision"),
+    action: "registered",
+    fromStatus: null,
+    toStatus: "Submitted",
+    note: "",
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+  };
+
+  const attachments: ClaimAttachment[] = (input.attachments ?? []).map(
+    (attachment) => ({
+      ...attachment,
+      id: createId("claim-file"),
+      uploadedBy: actor.accountId,
+      uploadedAt: timestamp,
+    })
+  );
+
+  const claim: Claim = {
+    id: claimId,
+    referenceNumber,
+    accidentId: accident.id,
+    customerId: accident.reportingCustomerId,
+    vehicleId: input.vehicleId,
+    policyId: policy.id,
+    accidentDate: accident.accidentDate,
+    submittedAt: input.submittedAt,
+    description,
+    damageType,
+    requestedCompensation: input.requestedCompensation,
+    currency: input.requestedCompensation !== undefined ? input.currency : undefined,
+    coverageSnapshot: buildCoverageSnapshot(state, policy),
+    attachments,
+    status: "Submitted",
+    decisions: [decision],
+    createdBy: actor.accountId,
+    updatedBy: actor.accountId,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  const next = withActivity(
+    { ...state, claims: [...state.claims, claim] },
+    {
+      ...activity(
+        actor,
+        "claim",
+        claimId,
+        "created",
+        `Claim ${referenceNumber} registered`,
+        accident.reportingCustomerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: claimId } };
+}
+
+export function addClaimAttachment(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">
+): OpsMutation {
+  const permissionError = denied(state, actor, "claim:edit");
+  if (permissionError) return permissionError;
+  const existing = state.claims.find((entry) => entry.id === claimId);
+  if (!existing) return failed(state, "Claim not found.");
+  if (!canCallerViewClaim(state, existing, actor)) {
+    return failed(state, "Claim not found.");
+  }
+  if (existing.status === "Closed" || existing.status === "Settled") {
+    return failed(state, "Cannot add documents to a closed or settled claim.");
+  }
+  if (!input.fileName.trim()) return failed(state, "File name is required.");
+
+  const timestamp = nowIso();
+  const attachment: ClaimAttachment = {
+    ...input,
+    id: createId("claim-file"),
+    fileName: input.fileName.trim(),
+    category: input.category.trim() || "Other supporting documents",
+    uploadedBy: actor.accountId,
+    uploadedAt: timestamp,
+  };
+  const claims = state.claims.map((entry) =>
+    entry.id === claimId
+      ? {
+          ...entry,
+          attachments: [...entry.attachments, attachment],
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+        }
+      : entry
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        claimId,
+        "attachment_added",
+        `Claim evidence uploaded: ${attachment.fileName}`,
+        existing.customerId,
+        { attachmentId: attachment.id, category: attachment.category }
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: attachment.id } };
+}
+
+const EVALUATION_ACTIONS = {
+  evaluation_under_review: "Under Review",
+  evaluation_assessment_requested: "Assessment Pending",
+  evaluation_investigation_referred: "Investigation Pending",
+  evaluation_information_requested: "Additional Information Required",
+} as const;
+
+const REVIEW_ACTIONS = {
+  review_accepted: "Under Review",
+  review_information_requested: "Additional Information Required",
+  review_assessment_requested: "Assessment Pending",
+  review_investigation_referred: "Investigation Pending",
+} as const;
+
+const EVALUATION_FROM: ClaimStatus[] = [
+  "Draft",
+  "Submitted",
+  "Under Review",
+  "Assigned",
+  "Assessment Pending",
+  "Investigation Pending",
+  "Additional Information Required",
+];
+
+function requireClaimActor(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  permission: string
+) {
+  const permissionError = denied(state, actor, permission);
+  if (permissionError) return permissionError;
+  const existing = state.claims.find((entry) => entry.id === claimId);
+  if (!existing || !canCallerViewClaim(state, existing, actor)) {
+    return failed(state, "Claim not found.");
+  }
+  return existing;
+}
+
+function appendClaimDecision(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  existing: Claim,
+  nextStatus: ClaimStatus,
+  decision: Omit<ClaimDecision, "id" | "actorAccountId" | "actorName" | "createdAt">,
+  activityAction: string,
+  summary: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) {
+    return failed(
+      state,
+      "This claim was updated by someone else. Reload the record before saving."
+    );
+  }
+  const timestamp = nowIso();
+  const entry: ClaimDecision = {
+    ...decision,
+    id: createId("claim-decision"),
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+    toStatus: nextStatus,
+  };
+  const claims = state.claims.map((claim) =>
+    claim.id === existing.id
+      ? {
+          ...claim,
+          status: nextStatus,
+          assignedOfficerAccountId: existing.assignedOfficerAccountId,
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+          decisions: [...claim.decisions, entry],
+        }
+      : claim
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        existing.id,
+        activityAction,
+        summary,
+        existing.customerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: existing.id } };
+}
+
+export function recordClaimEvaluation(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  action: keyof typeof EVALUATION_ACTIONS,
+  note: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:evaluate");
+  if ("result" in existing) return existing;
+  if (
+    existing.status === "Rejected" ||
+    existing.status === "Settled" ||
+    existing.status === "Closed"
+  ) {
+    return failed(state, "This claim is closed to evaluation.");
+  }
+  if (
+    existing.status === "Approved" ||
+    existing.status === "Partially Approved" ||
+    existing.status === "Settlement Pending"
+  ) {
+    return failed(state, "Use Decision for approval outcomes on this claim.");
+  }
+  if (!EVALUATION_FROM.includes(existing.status)) {
+    return failed(state, "This claim cannot be evaluated in its current status.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const nextStatus = EVALUATION_ACTIONS[action];
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: note.trim(),
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    expectedUpdatedAt
+  );
+}
+
+export function assignClaimOfficer(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  nextOfficerAccountId: string | undefined,
+  note: string,
+  expectedUpdatedAt?: string,
+  assigneePermissions: string[] = []
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:assign");
+  if ("result" in existing) return existing;
+  if (!isOpenClaimStatus(existing.status)) {
+    return failed(state, "This claim is closed to assignment.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const clearing = !nextOfficerAccountId;
+  if (clearing && !existing.assignedOfficerAccountId) {
+    return failed(state, "This claim is already unassigned.");
+  }
+  if (!clearing && nextOfficerAccountId === existing.assignedOfficerAccountId) {
+    return failed(state, "Select a different officer.");
+  }
+  if (
+    !clearing &&
+    !assigneePermissions.includes("claim:evaluate") &&
+    !assigneePermissions.includes("claim:approve")
+  ) {
+    return failed(state, "That account is not eligible to be assigned this claim.");
+  }
+  if (expectedUpdatedAt && existing.updatedAt !== expectedUpdatedAt) {
+    return failed(
+      state,
+      "This claim was updated by someone else. Reload the record before saving."
+    );
+  }
+  const timestamp = nowIso();
+  const nextStatus =
+    !clearing && (existing.status === "Draft" || existing.status === "Submitted")
+      ? "Assigned"
+      : existing.status;
+  const action = clearing
+    ? "assignment_cleared"
+    : existing.assignedOfficerAccountId
+      ? "assignment_reassigned"
+      : "assignment_assigned";
+  const entry: ClaimDecision = {
+    id: createId("claim-decision"),
+    action,
+    fromStatus: existing.status,
+    toStatus: nextStatus,
+    note: note.trim(),
+    actorAccountId: actor.accountId,
+    actorName: actor.name,
+    createdAt: timestamp,
+    previousOfficerAccountId: existing.assignedOfficerAccountId,
+    nextOfficerAccountId,
+  };
+  const claims = state.claims.map((claim) =>
+    claim.id === existing.id
+      ? {
+          ...claim,
+          assignedOfficerAccountId: nextOfficerAccountId,
+          status: nextStatus,
+          updatedBy: actor.accountId,
+          updatedAt: timestamp,
+          decisions: [...claim.decisions, entry],
+        }
+      : claim
+  );
+  const next = withActivity(
+    { ...state, claims },
+    {
+      ...activity(
+        actor,
+        "claim",
+        existing.id,
+        "assigned",
+        `Claim ${existing.referenceNumber} assignment updated`,
+        existing.customerId
+      ),
+      createdAt: timestamp,
+    }
+  );
+  return { state: next, result: { ok: true, id: existing.id } };
+}
+
+export function recordClaimReview(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  action: keyof typeof REVIEW_ACTIONS,
+  note: string,
+  expectedUpdatedAt?: string
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:review");
+  if ("result" in existing) return existing;
+  if (
+    existing.status === "Rejected" ||
+    existing.status === "Settled" ||
+    existing.status === "Closed"
+  ) {
+    return failed(state, "This claim is closed to review.");
+  }
+  if (
+    existing.status === "Approved" ||
+    existing.status === "Partially Approved" ||
+    existing.status === "Settlement Pending"
+  ) {
+    return failed(state, "Use Decision for approval outcomes on this claim.");
+  }
+  if (!EVALUATION_FROM.includes(existing.status)) {
+    return failed(state, "This claim cannot be reviewed in its current status.");
+  }
+  if (!note.trim()) return failed(state, "A review note is required.");
+  const nextStatus = REVIEW_ACTIONS[action];
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: note.trim(),
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    expectedUpdatedAt
+  );
+}
+
+export type ClaimDecisionAction =
+  | "decision_approved"
+  | "decision_partially_approved"
+  | "decision_rejected"
+  | "decision_settlement_pending"
+  | "decision_closed";
+
+export const CLAIM_REJECT_REASONS = [
+  "Coverage exclusion",
+  "Policy not effective on accident date",
+  "Insufficient evidence",
+  "Fraud concern after investigation",
+  "Duplicate claim",
+  "Customer withdrawn",
+  "Other",
+] as const;
+
+export function recordClaimDecision(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  input: {
+    action: ClaimDecisionAction;
+    note: string;
+    expectedUpdatedAt?: string;
+    approvedAmount?: number;
+    currency?: ClaimCurrency;
+    reasonCode?: string;
+    investigationCompletedForClaim?: boolean;
+  }
+): OpsMutation {
+  const existing = requireClaimActor(state, actor, claimId, "claim:approve");
+  if ("result" in existing) return existing;
+  if (existing.status === "Closed") {
+    return failed(state, "This claim is closed.");
+  }
+  if (existing.status === "Settled") {
+    return failed(state, "Settlement completion is managed in Settlement Management.");
+  }
+  if (!input.note.trim()) return failed(state, "A decision note is required.");
+
+  const preDecision: ClaimStatus[] = [
+    "Draft",
+    "Submitted",
+    "Under Review",
+    "Assigned",
+    "Assessment Pending",
+    "Investigation Pending",
+    "Additional Information Required",
+  ];
+
+  let nextStatus: ClaimStatus;
+  if (input.action === "decision_approved") nextStatus = "Approved";
+  else if (input.action === "decision_partially_approved") nextStatus = "Partially Approved";
+  else if (input.action === "decision_rejected") nextStatus = "Rejected";
+  else if (input.action === "decision_settlement_pending") nextStatus = "Settlement Pending";
+  else nextStatus = "Closed";
+
+  const allowed =
+    (preDecision.includes(existing.status) &&
+      (input.action === "decision_approved" ||
+        input.action === "decision_partially_approved" ||
+        input.action === "decision_rejected")) ||
+    ((existing.status === "Approved" || existing.status === "Partially Approved") &&
+      (input.action === "decision_settlement_pending" ||
+        input.action === "decision_closed")) ||
+    ((existing.status === "Rejected" || existing.status === "Settlement Pending") &&
+      input.action === "decision_closed");
+  if (!allowed) {
+    return failed(
+      state,
+      `Cannot move claim from ${existing.status} with ${input.action}.`
+    );
+  }
+  if (existing.status === nextStatus) {
+    return failed(state, `Claim is already ${nextStatus}.`);
+  }
+
+  let approvedAmount: number | undefined;
+  let currency: ClaimCurrency | undefined;
+  let reasonCode: string | undefined;
+  if (input.action === "decision_approved" && input.approvedAmount !== undefined) {
+    if (!Number.isFinite(input.approvedAmount) || input.approvedAmount < 0) {
+      return failed(state, "Approved amount must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required when an amount is provided.");
+    }
+    approvedAmount = input.approvedAmount;
+    currency = input.currency;
+  }
+  if (input.action === "decision_partially_approved") {
+    if (input.approvedAmount === undefined) {
+      return failed(state, "Partial approval requires an amount.");
+    }
+    if (!Number.isFinite(input.approvedAmount) || input.approvedAmount < 0) {
+      return failed(state, "Approved amount must be zero or greater.");
+    }
+    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
+      return failed(state, "Currency is required for partial approval.");
+    }
+    approvedAmount = input.approvedAmount;
+    currency = input.currency;
+  }
+  if (input.action === "decision_rejected") {
+    if (
+      !input.reasonCode ||
+      !CLAIM_REJECT_REASONS.includes(
+        input.reasonCode as (typeof CLAIM_REJECT_REASONS)[number]
+      )
+    ) {
+      return failed(state, "A valid rejection reason is required.");
+    }
+    if (
+      input.reasonCode === "Fraud concern after investigation" &&
+      !input.investigationCompletedForClaim
+    ) {
+      return failed(
+        state,
+        "Fraud concern after investigation requires a completed investigation linked to this claim."
+      );
+    }
+    reasonCode = input.reasonCode;
+  }
+
+  return appendClaimDecision(
+    state,
+    actor,
+    existing,
+    nextStatus,
+    {
+      action: input.action,
+      fromStatus: existing.status,
+      toStatus: nextStatus,
+      note: input.note.trim(),
+      approvedAmount,
+      currency,
+      reasonCode,
+    },
+    "status_changed",
+    `Claim ${existing.referenceNumber} set to ${nextStatus}`,
+    input.expectedUpdatedAt
+  );
+}
+
+export function canAppealRejectedClaim(
+  state: InsuranceOpsState,
+  claim: Claim,
+  actor: OpsActor
+): boolean {
+  if (claim.status !== "Rejected") return false;
+  if ((claim.appealCount ?? 0) >= 1) return false;
+  const linkedCustomer = state.customers.find(
+    (customer) =>
+      customer.id === claim.customerId &&
+      customer.linkedAccountId === actor.accountId
+  );
+  if (linkedCustomer && actorHasPermission(actor, "claim:view")) return true;
+  return (
+    actorHasPermission(actor, "claim:review") ||
+    actorHasPermission(actor, "claim:approve")
+  );
+}
+
+/** Customers may appeal a rejected claim once; the claim returns to Under Review. */
+export function appealRejectedClaim(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  claimId: string,
+  note: string
+): OpsMutation {
+  const existing = state.claims.find((claim) => claim.id === claimId);
+  if (!existing) return failed(state, "Claim not found");
+  if (existing.status !== "Rejected") {
+    return failed(state, "Only a rejected claim can be appealed.");
+  }
+  if ((existing.appealCount ?? 0) >= 1) {
+    return failed(state, "This claim has already been appealed once.");
+  }
+  if (!note.trim() || note.trim().length < 10) {
+    return failed(state, "Appeal reason must be at least 10 characters.");
+  }
+  if (!canAppealRejectedClaim(state, existing, actor)) {
+    return failed(state, "You are not permitted to appeal this claim.");
+  }
+
+  const mutation = appendClaimDecision(
+    state,
+    actor,
+    existing,
+    "Under Review",
+    {
+      action: "appeal_submitted",
+      fromStatus: existing.status,
+      toStatus: "Under Review",
+      note: note.trim(),
+    },
+    "appealed",
+    `Claim ${existing.referenceNumber} appealed`
+  );
+  if (!mutation.result.ok) return mutation;
+  return {
+    ...mutation,
+    state: {
+      ...mutation.state,
+      claims: mutation.state.claims.map((claim) =>
+        claim.id === existing.id ? { ...claim, appealCount: 1 } : claim
+      ),
+    },
+  };
+}
+
+export function accidentStatusOptionsFrom(
+  status: AccidentStatus
+): AccidentStatus[] {
+  return ACCIDENT_STATUS_TRANSITIONS[status] ?? [];
+}
+
+export function findReusedAccidentAttachments(
+  state: InsuranceOpsState,
+  accidentId: string,
+  fileName: string,
+  storageRef: string
+): { accidentId: string; referenceNumber: string; fileName: string }[] {
+  const name = fileName.trim().toLowerCase();
+  const ref = storageRef.trim();
+  if (!name && !ref) return [];
+  return state.accidents.flatMap((accident) => {
+    if (accident.id === accidentId) return [];
+    return accident.attachments
+      .filter(
+        (attachment) =>
+          (name && attachment.fileName.trim().toLowerCase() === name) ||
+          (ref && attachment.storageRef === ref)
+      )
+      .map((attachment) => ({
+        accidentId: accident.id,
+        referenceNumber: accident.referenceNumber,
+        fileName: attachment.fileName,
+      }));
+  });
 }

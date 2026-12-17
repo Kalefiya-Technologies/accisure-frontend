@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -13,10 +13,19 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
   DateRangeValue,
-  computePresetDateRange,
-  getLocalTimeZone,
+  getBusinessTimeZone,
 } from "@/app/lib/date-utils";
 import { deriveStaffDashboard } from "@/app/lib/dashboard-ops-core";
+import {
+  EMPTY_WORKFLOW,
+  readWorkflow,
+  subscribeWorkflow,
+} from "@/app/lib/staff-workflow-store";
+import { scopeWorkflowForInsurer } from "@/app/lib/staff-workflow-core";
+import {
+  useScopedOpsState,
+  useStaffInsurerScope,
+} from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { ActivityPanel } from "./_components/ActivityPanel";
 import { ClaimReferenceList } from "./_components/ClaimReferenceList";
@@ -25,19 +34,38 @@ import {
   QuickActions,
   STAFF_CRM_QUICK_ACTIONS,
 } from "./_components/QuickActions";
+import { RecentAccidentList } from "./_components/RecentAccidentList";
 import { WorkQueuePanel } from "./_components/WorkQueuePanel";
 
+function useWorkflow() {
+  return useSyncExternalStore(subscribeWorkflow, readWorkflow, () => EMPTY_WORKFLOW);
+}
+
 export default function DashboardPage() {
-  const { currentUser, hasPermission } = useAuth();
-  const { state, isHydrated } = useInsuranceOps();
+  const { currentUser, effectivePermissions, hasPermission } = useAuth();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
+  const insurerScope = useStaffInsurerScope();
+  const rawWorkflow = useWorkflow();
+  const workflow = useMemo(
+    () => scopeWorkflowForInsurer(rawWorkflow, rawState, insurerScope),
+    [rawWorkflow, rawState, insurerScope]
+  );
+  const businessTimezone = getBusinessTimeZone();
   const today = useTodayDateOnly();
 
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
-    computePresetDateRange("all", getLocalTimeZone())
-  );
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() => ({
+    preset: "all",
+    from: "",
+    to: "",
+    timezone: getBusinessTimeZone(),
+  }));
 
   const handleDateRangeApply = useCallback((next: DateRangeValue) => {
-    setDateRange(next);
+    setDateRange({
+      ...next,
+      timezone: getBusinessTimeZone(),
+    });
   }, []);
 
   const dashboard = useMemo(
@@ -46,8 +74,21 @@ export default function DashboardPage() {
         today,
         activityFrom: dateRange.from || undefined,
         activityTo: dateRange.to || undefined,
+        assignedOfficerAccountId: currentUser?.id,
+        workflow,
+        permissions: effectivePermissions,
+        roles: currentUser?.roles,
       }),
-    [state, today, dateRange.from, dateRange.to]
+    [
+      state,
+      today,
+      dateRange.from,
+      dateRange.to,
+      currentUser?.id,
+      currentUser?.roles,
+      workflow,
+      effectivePermissions,
+    ]
   );
 
   const quickActions = useMemo(
@@ -58,32 +99,40 @@ export default function DashboardPage() {
     [hasPermission]
   );
 
+  const welcomeTitle = currentUser?.firstName
+    ? `Welcome back, ${currentUser.firstName}`
+    : "Dashboard";
+
   return (
     <RoleGuard requiredPermission="dashboard:view">
-      <AppShell breadcrumbs={[{ label: "Main Dashboard" }]}>
-        <div className="space-y-6">
+      <AppShell wideContent breadcrumbs={[{ label: "Main Dashboard" }]}>
+        <div className="space-y-5">
           <PageHeader
-            title={`Welcome back, ${currentUser?.firstName ?? "Member"}`}
-            description={
-              currentUser?.roles.join(" · ") ?? "AcciSure staff portal"
-            }
+            className="gap-3 border-border sm:items-start"
+            title={welcomeTitle}
             badge={
               currentUser ? (
                 <StatusBadge status={currentUser.status} showDot />
               ) : null
             }
+            actions={
+              <div className="flex w-full max-w-full flex-col items-stretch gap-1.5 sm:max-w-sm sm:items-end lg:max-w-md">
+                <DateRangeFilter
+                  value={dateRange}
+                  onApply={handleDateRangeApply}
+                  align="end"
+                />
+                <p className="text-left text-xs leading-relaxed text-navy/60 sm:text-right">
+                  Timezone{" "}
+                  <span className="font-medium text-navy/75">
+                    {businessTimezone}
+                  </span>
+                  . Date range filters activity only. Snapshot KPIs use today (
+                  <span className="font-mono">{today}</span>).
+                </p>
+              </div>
+            }
           />
-
-          <section className="rounded-lg border border-border bg-card p-4">
-            <DateRangeFilter
-              value={dateRange}
-              onApply={handleDateRangeApply}
-            />
-            <p className="mt-2 text-xs text-navy/60">
-              Date range filters activity only. Snapshot KPIs use today (
-              <span className="font-mono">{today}</span>).
-            </p>
-          </section>
 
           {!isHydrated ? (
             <PageLoader label="Loading operational dashboard..." />
@@ -95,6 +144,8 @@ export default function DashboardPage() {
                 <WorkQueuePanel items={dashboard.workQueues} />
                 <ActivityPanel items={dashboard.activity} />
               </div>
+
+              <RecentAccidentList items={dashboard.recentAccidents} />
 
               <ClaimReferenceList items={dashboard.claimReferenceItems} />
 

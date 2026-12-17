@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Building2,
   ClipboardCheck,
-  Copy,
   FileText,
   FolderPlus,
   MailCheck,
@@ -22,6 +21,7 @@ import {
   AlertBanner,
   Button,
   DatePicker,
+  DemoModeBanner,
   EmptyState,
   PageHeader,
   SelectDropdown,
@@ -41,10 +41,12 @@ import {
 import type {
   ApplicationDocument,
   ApplicationDocumentType,
+  DocumentVerificationStatus,
   LicenceVerificationMethod,
   LicenceVerificationResult,
 } from "@/app/lib/platform-onboarding-types";
 import type { UserRole } from "@/app/lib/auth-types";
+import { buildDemoInvitationLink } from "@/app/lib/platform-onboarding-core";
 
 const DOC_REQUEST_OPTIONS: ApplicationDocumentType[] = [
   "Company Registration",
@@ -55,7 +57,7 @@ const DOC_REQUEST_OPTIONS: ApplicationDocumentType[] = [
 
 const INITIAL_ADMIN_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer (Initial Tenant Lead)" },
-  { value: "System Administrator", label: "System Administrator" },
+  { value: "Management", label: "Management (Company Executive)" },
 ];
 
 function formatBytes(bytes: number) {
@@ -86,6 +88,7 @@ export default function InsurerApplicationDetailPage() {
     requestMoreDocuments,
     verifyLicenceManually,
     decideApplication,
+    setDocumentVerification,
   } = usePlatformOnboarding();
 
   const application = state.applications.find((a) => a.id === id);
@@ -103,6 +106,8 @@ export default function InsurerApplicationDetailPage() {
 
   // Document preview modal
   const [previewDoc, setPreviewDoc] = useState<ApplicationDocument | null>(null);
+  const [docFeedback, setDocFeedback] = useState("");
+  const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
 
   // Request additional documents modal
   const [docsModalOpen, setDocsModalOpen] = useState(false);
@@ -263,6 +268,9 @@ export default function InsurerApplicationDetailPage() {
       requiredPermission: "user:manage",
       targetPermission: "user:manage",
     });
+    if (decisionModal === "Approved" && res.data.invitation?.demoToken) {
+      setLastInviteLink(buildDemoInvitationLink(res.data.invitation.demoToken));
+    }
     showToast({
       type: decisionModal === "Approved" ? "success" : "warning",
       title: `Application ${decisionModal}`,
@@ -272,11 +280,16 @@ export default function InsurerApplicationDetailPage() {
     setDecisionReason("");
   }
 
-  function copyInviteLink(token?: string) {
-    if (!token || typeof window === "undefined") return;
-    const url = `${window.location.origin}/invite/accept?token=${encodeURIComponent(token)}`;
-    navigator.clipboard?.writeText(url);
-    showToast({ type: "success", title: "Invite link copied", message: url });
+  function handleDocumentStatus(status: DocumentVerificationStatus) {
+    if (!previewDoc) return;
+    const res = setDocumentVerification(actor, previewDoc.id, status, docFeedback);
+    if (!res.ok) {
+      showToast({ type: "error", title: "Could not update document", message: res.error });
+      return;
+    }
+    showToast({ type: "success", title: "Document status updated", message: res.info });
+    setPreviewDoc(null);
+    setDocFeedback("");
   }
 
   return (
@@ -303,6 +316,7 @@ export default function InsurerApplicationDetailPage() {
           />
         ) : (
           <div className="space-y-5">
+            <DemoModeBanner />
             <PageHeader
               title={application.companyName}
               description={`Application ${application.id} · Submitted ${application.submittedAt.slice(0, 10)}`}
@@ -442,28 +456,70 @@ export default function InsurerApplicationDetailPage() {
                             <span className="rounded-md bg-page px-1.5 py-0.5 font-mono text-[11px] font-semibold text-navy">
                               v{doc.version}
                             </span>
+                            <StatusBadge
+                              status={doc.verificationStatus ?? "Pending Review"}
+                              showDot
+                            />
                           </div>
                           <p className="mt-0.5 truncate text-xs text-navy/75">
-                            {doc.fileName} · {formatBytes(doc.sizeBytes)} · Uploaded {doc.uploadedAt.slice(0, 10)}
+                            {doc.fileName} · {doc.mimeType || "unknown type"} ·{" "}
+                            {formatBytes(doc.sizeBytes)} · Uploaded{" "}
+                            {doc.uploadedAt.slice(0, 10)}
                           </p>
-                          <p className="mt-0.5 truncate font-mono text-[11px] text-navy/55">
-                            SHA-256: {doc.sha256}
-                          </p>
-                          {doc.note && (
-                            <p className="mt-1 text-xs text-navy/80">Note: {doc.note}</p>
-                          )}
+                          {doc.reviewerFeedback ? (
+                            <p className="mt-1 text-xs text-navy/80">
+                              Reviewer feedback: {doc.reviewerFeedback}
+                            </p>
+                          ) : null}
                         </div>
                         <Button
                           variant="outline"
                           size="xs"
-                          onClick={() => setPreviewDoc(doc)}
+                          onClick={() => {
+                            setDocFeedback(doc.reviewerFeedback ?? "");
+                            setPreviewDoc(doc);
+                          }}
                         >
-                          Inspect Metadata
+                          Preview
                         </Button>
                       </li>
                     ))}
                   </ul>
                 </section>
+
+                {lastInviteLink ? (
+                  <section className={`${panel} space-y-3 p-5`}>
+                    <AlertBanner
+                      type="info"
+                      title="Simulated invitation (demo mode)"
+                      message="No email was sent. Copy the demo activation link below for testing."
+                    />
+                    <p className="break-all rounded-lg bg-page p-3 font-mono text-xs text-midnight">
+                      {lastInviteLink}
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(lastInviteLink);
+                          showToast({
+                            type: "success",
+                            title: "Copied",
+                            message: "Demo invitation link copied to clipboard.",
+                          });
+                        } catch {
+                          showToast({
+                            type: "error",
+                            title: "Copy failed",
+                            message: "Select and copy the link manually.",
+                          });
+                        }
+                      }}
+                    >
+                      Copy Invitation Link
+                    </Button>
+                  </section>
+                ) : null}
 
                 {/* 3. Linked Invitations & Review Audit Trail */}
                 <section className={`${panel} p-5`}>
@@ -496,16 +552,6 @@ export default function InsurerApplicationDetailPage() {
                           </div>
                           <div className="flex items-center gap-2">
                             <StatusBadge status={inv.status} showDot />
-                            {inv.demoToken && (inv.status === "Pending" || inv.status === "Resent") && (
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                leftIcon={<Copy className="h-3 w-3" />}
-                                onClick={() => copyInviteLink(inv.demoToken)}
-                              >
-                                Copy Invite Link
-                              </Button>
-                            )}
                           </div>
                         </div>
                       ))}
@@ -677,21 +723,22 @@ export default function InsurerApplicationDetailPage() {
               </div>
             </div>
 
-            {/* Document Metadata Preview Modal */}
+            {/* Document Preview Modal */}
             {previewDoc && (
               <div
                 className="fixed inset-0 z-40 flex items-center justify-center bg-navy/45 p-4 backdrop-blur-xs"
                 onClick={() => setPreviewDoc(null)}
               >
                 <div
-                  className="w-full max-w-lg space-y-4 rounded-3xl border border-navy/12 bg-card p-6 shadow-2xl"
+                  className="max-h-[90dvh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-3xl border border-navy/12 bg-card p-6 shadow-2xl"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between border-b border-navy/10 pb-3">
                     <div>
                       <h2 className="text-lg font-bold text-navy">{previewDoc.docType}</h2>
                       <p className="text-xs text-navy/65">
-                        {previewDoc.fileName} (v{previewDoc.version})
+                        {previewDoc.fileName} · {previewDoc.mimeType} · Uploaded{" "}
+                        {previewDoc.uploadedAt.slice(0, 10)}
                       </p>
                     </div>
                     <button
@@ -702,25 +749,93 @@ export default function InsurerApplicationDetailPage() {
                       <X className="h-4 w-4" />
                     </button>
                   </div>
+                  <div className="flex flex-wrap gap-2">
+                    <StatusBadge
+                      status={previewDoc.verificationStatus ?? "Pending Review"}
+                      showDot
+                    />
+                    <span className="text-xs text-navy/65">
+                      {formatBytes(previewDoc.sizeBytes)}
+                    </span>
+                  </div>
+                  {previewDoc.previewDataUrl ? (
+                    previewDoc.mimeType.startsWith("image/") ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={previewDoc.previewDataUrl}
+                        alt={previewDoc.fileName}
+                        className="max-h-[50dvh] w-full rounded-lg border border-border object-contain bg-page"
+                      />
+                    ) : (
+                      <iframe
+                        title={previewDoc.fileName}
+                        src={previewDoc.previewDataUrl}
+                        className="h-[50dvh] w-full rounded-lg border border-border bg-page"
+                      />
+                    )
+                  ) : (
+                    <AlertBanner
+                      type="warning"
+                      message="No demo preview payload is available for this file (missing upload bytes or file exceeded the local preview size limit)."
+                    />
+                  )}
                   <dl className="grid gap-3 text-xs sm:grid-cols-2">
                     <DetailRow label="Document ID" value={previewDoc.id} />
-                    <DetailRow label="MIME Type" value={previewDoc.mimeType} />
-                    <DetailRow label="File Size" value={formatBytes(previewDoc.sizeBytes)} />
-                    <DetailRow label="Uploaded By" value={previewDoc.uploadedByRole} />
+                    <DetailRow label="Type" value={previewDoc.mimeType} />
+                    <DetailRow
+                      label="Verification"
+                      value={previewDoc.verificationStatus ?? "Pending Review"}
+                    />
+                    <DetailRow
+                      label="Reviewed by"
+                      value={previewDoc.verifiedByName ?? "Not reviewed"}
+                    />
                   </dl>
-                  <div>
-                    <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
-                      SHA-256 Integrity Digest
-                    </p>
-                    <p className="mt-1 break-all rounded-lg bg-page p-2.5 font-mono text-xs text-midnight">
-                      {previewDoc.sha256}
-                    </p>
-                  </div>
+                  <TextArea
+                    label="Reviewer feedback"
+                    value={docFeedback}
+                    onChange={(event) => setDocFeedback(event.target.value)}
+                    rows={2}
+                    helperText="Required when rejecting or requesting a re-upload."
+                  />
                   <AlertBanner
                     type="info"
-                    message="In production/MinIO deployment, clicking Inspect opens a short-lived (5-minute TTL) signed URL and logs an evidence access audit event."
+                    title="Simulated document review"
+                    message="Preview and verification statuses are demo-only. Production would use signed object-storage URLs."
                   />
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {previewDoc.previewDataUrl ? (
+                      <a
+                        href={previewDoc.previewDataUrl}
+                        download={previewDoc.fileName}
+                        className="inline-flex"
+                      >
+                        <Button variant="outline" size="sm" type="button">
+                          Download
+                        </Button>
+                      </a>
+                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDocumentStatus("Verified")}
+                    >
+                      Mark Verified
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleDocumentStatus("Requires Re-upload")}
+                    >
+                      Requires Re-upload
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => handleDocumentStatus("Rejected")}
+                    >
+                      Reject
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => setPreviewDoc(null)}>
                       Close
                     </Button>

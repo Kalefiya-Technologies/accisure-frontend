@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ClipboardCheck, ExternalLink, MailCheck, ShieldCheck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ClipboardCheck, ExternalLink, MailCheck } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -11,6 +12,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -30,11 +32,16 @@ const STATUS_OPTIONS = [
   { value: "Rejected", label: "Rejected" },
 ];
 
-export default function AdminInsurerApplicationsPage() {
+function AdminInsurerApplicationsContent() {
+  const searchParams = useSearchParams();
   const { state } = usePlatformOnboarding();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setQuery(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   const counts = useMemo(() => {
     const map: Record<InsurerApplicationStatus, number> = {
@@ -157,12 +164,6 @@ export default function AdminInsurerApplicationsPage() {
           <PageHeader
             title="Insurer Application Review & Licensing Verification"
             description="Verify company registration, authorization documents, and insurance licences before onboarding an insurance tenant (ACC-PLAT-03)."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                ACC-PLAT-03
-              </span>
-            }
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Link href="/insurer-apply" target="_blank">
@@ -248,5 +249,13 @@ export default function AdminInsurerApplicationsPage() {
         </div>
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function AdminInsurerApplicationsPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading applications…" />}>
+      <AdminInsurerApplicationsContent />
+    </Suspense>
   );
 }

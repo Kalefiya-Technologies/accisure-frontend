@@ -16,7 +16,7 @@ const SERVICES_DETAIL = [
     title: "Comprehensive & collision assurance",
     subtitle: "Private and electric vehicles",
     description:
-      "Coverage for collisions, weather, vandalism, and uninsured motorist incidents — with clear deductible terms and digital policy cards.",
+      "The insurance company manages collision and related coverage for its own customers inside its workspace.",
     features: [
       "OEM parts option for newer vehicles",
       "EV battery and sensor coverage",
@@ -44,7 +44,7 @@ const SERVICES_DETAIL = [
     title: "Certified garage network",
     subtitle: "OEM-aligned collision centers",
     description:
-      "Approved vehicles route to certified shops equipped for modern ADAS and structural work, with live milestones in your portal.",
+      "The company sends its own vehicles to garages and follows repair milestones in its workspace.",
     features: [
       "Live repair milestone tracking",
       "Direct insurer-to-garage settlement",
@@ -72,7 +72,7 @@ const SERVICES_DETAIL = [
     title: "Express settlement",
     subtitle: "Eligible minor claims",
     description:
-      "Verified low-severity claims can settle directly to your bank account without weeks of manual back-office delay.",
+      "The company can settle its own low-severity claims in its workspace.",
     features: [
       "Same-day ACH when approved",
       "Clear allowance breakdown",
@@ -84,7 +84,7 @@ const SERVICES_DETAIL = [
   {
     id: "fleet-audit",
     title: "Commercial & fleet protection",
-    subtitle: "Business vehicles, one portal",
+    subtitle: "Business vehicles in the company workspace",
     description:
       "Unified incident reporting, priority bay allocation, and exportable compliance summaries for fleet managers.",
     features: [
@@ -108,11 +108,11 @@ export default function ServicesPage() {
                 Services
               </p>
               <h1 className="font-display text-4xl tracking-tight text-navy sm:text-5xl">
-                Motor protection designed for real-world recovery
+                Workspace tools for each insurance company
               </h1>
               <p className="text-base leading-relaxed text-navy/65">
-                From roadside recovery to certified repair and settlement —
-                every layer stays visible in one place.
+                These are the tools a company uses inside its own workspace.
+                AcciSure provides the platform. The company manages the business.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -123,10 +123,10 @@ export default function ServicesPage() {
                 How claims work
               </Link>
               <Link
-                href="/register"
+                href="/login"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
               >
-                Get Started
+                Insurance company sign in
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -178,10 +178,10 @@ export default function ServicesPage() {
         <div className="mt-16 flex flex-col items-start justify-between gap-6 border-t border-navy/10 pt-10 sm:flex-row sm:items-end">
           <div className="space-y-2">
             <h3 className="font-display text-2xl text-navy">
-              Need fleet or custom coverage?
+              Register your insurance company
             </h3>
             <p className="text-sm text-navy/65">
-              Speak with an AcciSure protection specialist.
+              Contact the AcciSure platform.
             </p>
           </div>
           <Link

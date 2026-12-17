@@ -107,6 +107,7 @@ function AcceptInvitationContent() {
       phone: normalizedPhone,
       password,
       role: invitation.role,
+      insurerId: invitation.insurerId,
     });
 
     if (!accountRes.ok || !accountRes.accountId) {
@@ -136,12 +137,18 @@ function AcceptInvitationContent() {
     <AuthPageShell maxWidth="md">
       <div className="space-y-1">
         <h1 className="font-display text-3xl tracking-tight text-navy">
-          Accept Onboarding Invitation
+          Demo account activation
         </h1>
         <p className="text-sm text-navy/65">
-          Activate your insurer staff or partner account with your single-use invitation link.
+          Simulated invitation activation for AcciSure demos. No real email was
+          sent — use the demo invitation link or paste the token below.
         </p>
       </div>
+      <AlertBanner
+        type="info"
+        title="Demo mode"
+        message="Completing this form activates a fictional local account only."
+      />
 
       <div className="mt-5 space-y-4">
         <TextInput
@@ -170,7 +177,16 @@ function AcceptInvitationContent() {
           <div className="rounded-2xl border border-navy/12 bg-page p-4 text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-navy">{invitation.insurerName}</span>
-              <StatusBadge status={isExpired ? "Expired" : invitation.status} showDot />
+              <StatusBadge
+                status={
+                  isExpired
+                    ? "Expired"
+                    : invitation.status === "Accepted"
+                      ? "Activated"
+                      : invitation.status
+                }
+                showDot
+              />
             </div>
             <p className="text-navy/75">
               Email: <span className="font-semibold text-midnight">{invitation.email}</span> · Role:{" "}

@@ -20,22 +20,23 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-## Local demo accounts
+## Local bootstrap account
 
-These are mock sign-ins for local development. All use `Password123!`.
+Fresh local installs start with bootstrap accounts. Password: `Password123!`.
 
-- System Administrator: `admin@accisure.com`
+Platform login (`/platform/login`):
+- Platform Administrator: `admin@accisure.com`
+
+Company login (`/login`):
 - Insurance Officer: `officer@accisure.com`
-- Insurance Staff: `staff@accisure.com`
-- Damage Assessor: `assessor@accisure.com`
-- Fraud Investigator: `investigator@accisure.com`
 - Garage Manager: `garage@accisure.com`
+- Surveyor: `surveyor@accisure.com`
+- Claims Fraud Investigator: `investigator@accisure.com`
+- Underwriter: `underwriter@accisure.com`
 - Payment Administrator: `payments@accisure.com`
-- Vehicle Owner: `owner@accisure.com`
-- Vehicle Owner (pending email verification): `pending@accisure.com`
-- Vehicle Owner (suspended): `suspended@accisure.com`
+- Customer Service: `support@accisure.com`
 
-Public registration creates a Vehicle Owner portal login only. An active login does not mean the customer has insurance coverage.
+Create additional company staff from company administration after sign-in. Public registration still creates Vehicle Owner or Insurer Applicant accounts.
 
 ## Learn More
 

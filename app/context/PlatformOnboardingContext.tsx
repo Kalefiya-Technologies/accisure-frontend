@@ -15,13 +15,14 @@ import {
   submitAdditionalDocuments,
   submitInsurerApplication,
   sweepExpiredInvitations,
+  updateDocumentVerification,
   type CreateInvitationInput,
   type RecordLicenceVerificationInput,
   type SubmitApplicationInput,
 } from "@/app/lib/platform-onboarding-core";
-import { createPlatformOnboardingSeed } from "@/app/lib/platform-onboarding-seed";
 import type {
   ApplicationDocumentType,
+  DocumentVerificationStatus,
   InsurerApplication,
   Invitation,
   PlatformActionResult,
@@ -29,31 +30,48 @@ import type {
   PlatformOnboardingState,
 } from "@/app/lib/platform-onboarding-types";
 import type { UserRole } from "@/app/lib/auth-types";
+import { upsertApprovedCompanyWorkspace } from "@/app/lib/platform-workspace";
 
-const STORAGE_KEY = "accisure.platformOnboarding.v1";
+const STORAGE_KEY = "accisure.platformOnboarding.v2";
 
 const listeners = new Set<() => void>();
 let cached: { raw: string; state: PlatformOnboardingState } | undefined;
-const SEED_SNAPSHOT = createPlatformOnboardingSeed();
+const EMPTY_ONBOARDING: PlatformOnboardingState = {
+  version: 1,
+  applications: [],
+  documents: [],
+  licenceVerifications: [],
+  reviewHistory: [],
+  invitations: [],
+  invitationEvents: [],
+};
 
 const emptySubscription = () => () => {};
-const initialSnapshot = () => SEED_SNAPSHOT;
+const initialSnapshot = () => EMPTY_ONBOARDING;
 
 function readStore(): PlatformOnboardingState {
-  if (typeof window === "undefined") return SEED_SNAPSHOT;
+  if (typeof window === "undefined") return EMPTY_ONBOARDING;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return SEED_SNAPSHOT;
+    if (raw === null) return EMPTY_ONBOARDING;
     if (cached?.raw === raw) return cached.state;
     const parsed = JSON.parse(raw) as Partial<PlatformOnboardingState>;
     if (parsed.version !== 1 || !Array.isArray(parsed.applications) || !Array.isArray(parsed.invitations)) {
-      return SEED_SNAPSHOT;
+      return EMPTY_ONBOARDING;
     }
-    const state = parsed as PlatformOnboardingState;
+    const state: PlatformOnboardingState = {
+      ...(parsed as PlatformOnboardingState),
+      documents: Array.isArray(parsed.documents)
+        ? parsed.documents.map((doc) => ({
+            ...doc,
+            verificationStatus: doc.verificationStatus ?? "Pending Review",
+          }))
+        : [],
+    };
     cached = { raw, state };
     return state;
   } catch {
-    return SEED_SNAPSHOT;
+    return EMPTY_ONBOARDING;
   }
 }
 
@@ -111,6 +129,12 @@ export interface PlatformOnboardingContextValue {
     reason: string,
     initialInviteRole?: UserRole
   ) => PlatformActionResult<{ application: InsurerApplication; invitation?: Invitation }>;
+  setDocumentVerification: (
+    actor: PlatformActor | null,
+    documentId: string,
+    verificationStatus: DocumentVerificationStatus,
+    reviewerFeedback: string
+  ) => PlatformActionResult<null>;
   issueInvitation: (
     actor: PlatformActor | null,
     input: CreateInvitationInput
@@ -202,22 +226,51 @@ export function PlatformOnboardingProvider({ children }: { children: ReactNode }
       return { ok: true, data: null, info: res.info };
     },
     decideApplication(actor, applicationId, decision, reason, initialInviteRole) {
+      const nowIso = new Date().toISOString();
       const res = decideInsurerApplication(
         readStore(),
         actor,
         applicationId,
         decision,
         reason,
-        new Date().toISOString(),
+        nowIso,
         initialInviteRole
       );
       if (!res.ok) return res;
       writeStore(res.data.state);
+      const approved = res.data.application;
+      if (
+        decision === "Approved" &&
+        approved.approvedInsurerId &&
+        approved.status === "Approved"
+      ) {
+        upsertApprovedCompanyWorkspace({
+          id: approved.approvedInsurerId,
+          name: approved.companyName,
+          applicationId: approved.id,
+          administratorName: approved.contactPersonName,
+          nowIso,
+          licenseVerification: "Verified",
+        });
+      }
       return {
         ok: true,
         data: { application: res.data.application, invitation: res.data.invitation },
         info: res.info,
       };
+    },
+    setDocumentVerification(actor, documentId, verificationStatus, reviewerFeedback) {
+      const res = updateDocumentVerification(
+        readStore(),
+        actor,
+        documentId,
+        verificationStatus,
+        reviewerFeedback,
+        new Date().toISOString()
+      );
+      if (!res.ok) return res;
+      writeStore(res.data);
+      return { ok: true, data: null, info: res.info };
     },
     issueInvitation(actor, input) {
       const res = createInvitation(readStore(), actor, input, new Date().toISOString());

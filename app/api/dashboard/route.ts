@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { validateDateRange } from "@/app/lib/date-utils";
+import { seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
 import type {
   DashboardChartConfig,
   DashboardConfigResponse,
@@ -22,6 +23,151 @@ interface DashboardRequestBody {
 
 const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
   {
+    id: "platform-admin",
+    label: "Platform",
+    items: [
+      {
+        id: "nav-platform",
+        label: "Dashboard",
+        href: "/platform",
+        iconKey: "dashboard",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-companies",
+        label: "Insurance Companies",
+        href: "/platform/companies",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-onboarding",
+        label: "Onboarding",
+        href: "/platform/onboarding",
+        iconKey: "invitations",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-subscriptions",
+        label: "Subscriptions & Billing",
+        href: "/platform/subscriptions",
+        iconKey: "finance",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-plans",
+        label: "Subscription Plans",
+        href: "/platform/plans",
+        iconKey: "packages",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-users",
+        label: "Platform Users & Roles",
+        href: "/platform/users",
+        iconKey: "users",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-settings",
+        label: "Platform Settings",
+        href: "/platform/settings",
+        iconKey: "control",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-integrations",
+        label: "Integrations & Monitoring",
+        href: "/platform/integrations",
+        iconKey: "integrations",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-support",
+        label: "Support Center",
+        href: "/platform/support",
+        iconKey: "support",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-analytics",
+        label: "Platform Analytics",
+        href: "/platform/analytics",
+        iconKey: "analytics",
+        requiredPermission: "platform:view",
+      },
+    ],
+  },
+  {
+    id: "platform-compliance",
+    label: "Compliance & Audit",
+    items: [
+      {
+        id: "nav-compliance-overview",
+        label: "Compliance Overview",
+        href: "/platform/compliance",
+        iconKey: "dashboard",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-compliance-companies",
+        label: "Company Compliance",
+        href: "/platform/compliance/companies",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-compliance-issues",
+        label: "Compliance Issues",
+        href: "/platform/compliance/issues",
+        iconKey: "alert",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-compliance-notices",
+        label: "Compliance Notices & Directives",
+        href: "/platform/compliance/notices",
+        iconKey: "notifications",
+        requiredPermission: "platform:view",
+        badge: "New",
+      },
+      {
+        id: "nav-compliance-corrective",
+        label: "Corrective Actions",
+        href: "/platform/compliance/corrective-actions",
+        iconKey: "control",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-compliance-audit",
+        label: "Audit Logs",
+        href: "/platform/compliance/audit-logs",
+        iconKey: "audit",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-compliance-reports",
+        label: "Compliance Reports",
+        href: "/platform/compliance/reports",
+        iconKey: "reports",
+        requiredPermission: "platform:view",
+      },
+    ],
+  },
+  {
+    id: "insurer-application",
+    label: "Insurer Application",
+    items: [
+      {
+        id: "nav-insurer-application",
+        label: "Application",
+        href: "/insurer-application",
+        iconKey: "policies",
+        requiredPermission: "insurer-application:view",
+      },
+    ],
+  },
+  {
     id: "main-dashboard",
     label: "Main Dashboard",
     items: [
@@ -31,6 +177,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/dashboard",
         iconKey: "dashboard",
         requiredPermission: "dashboard:view",
+        hideForRoles: ["Garage Manager"],
       },
     ],
   },
@@ -65,6 +212,13 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         iconKey: "policies",
         requiredPermission: "policy:view",
       },
+      {
+        id: "nav-premium-rules",
+        label: "Premium Rules",
+        href: "/operations/premium-rules",
+        iconKey: "premium-rules",
+        requiredPermission: "premium-rule:manage",
+      },
     ],
   },
   {
@@ -74,9 +228,22 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       {
         id: "nav-accidents",
         label: "Accident Reports",
-        href: "/operations/accidents",
+        href: "/accidents",
         iconKey: "accidents",
         requiredPermission: "accident:view",
+      },
+    ],
+  },
+  {
+    id: "police-ops",
+    label: "Traffic Police",
+    items: [
+      {
+        id: "nav-police",
+        label: "Police Investigations",
+        href: "/police",
+        iconKey: "police",
+        requiredPermission: "police:view",
       },
     ],
   },
@@ -86,8 +253,8 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     items: [
       {
         id: "nav-claims",
-        label: "Claims Queue",
-        href: "/claims",
+        label: "Claims",
+        href: "/claims/list",
         iconKey: "claims",
         requiredPermission: "claim:view",
       },
@@ -136,6 +303,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/operations/garages",
         iconKey: "garages",
         requiredPermission: "garage:view",
+        hideForRoles: ["Garage Manager"],
       },
     ],
   },
@@ -149,6 +317,77 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/repairs",
         iconKey: "repairs",
         requiredPermission: "repair:manage",
+        hideForRoles: ["Garage Manager"],
+      },
+    ],
+  },
+  {
+    id: "garage-portal",
+    label: "Garage",
+    items: [
+      {
+        id: "nav-garage-dashboard",
+        label: "Dashboard",
+        href: "/garage",
+        iconKey: "dashboard",
+        requiredPermission: "repair:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-profile",
+        label: "Garage Profile",
+        href: "/garage/profile",
+        iconKey: "garages",
+        requiredPermission: "garage:view",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-opportunities",
+        label: "Repair Opportunities",
+        href: "/garage/opportunities",
+        iconKey: "repairs",
+        requiredPermission: "repair:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-quotations",
+        label: "Submitted Quotations",
+        href: "/garage/quotations",
+        iconKey: "finance",
+        requiredPermission: "quotation:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-awarded",
+        label: "Awarded Repairs",
+        href: "/garage/awarded",
+        iconKey: "settlements",
+        requiredPermission: "repair:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-active",
+        label: "Active Repairs",
+        href: "/garage/active",
+        iconKey: "repairs",
+        requiredPermission: "repair:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-completed",
+        label: "Completed Repairs",
+        href: "/garage/completed",
+        iconKey: "audit",
+        requiredPermission: "repair:manage",
+        requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-notifications",
+        label: "Notifications",
+        href: "/garage/notifications",
+        iconKey: "notifications",
+        requiredPermission: "notification:view",
+        requiredRoles: ["Garage Manager"],
       },
     ],
   },
@@ -162,6 +401,14 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/premiums",
         iconKey: "finance",
         requiredPermission: "premium:view",
+        hideForRoles: ["Underwriter"],
+      },
+      {
+        id: "nav-settlements",
+        label: "Settlement Approvals",
+        href: "/operations/settlements",
+        iconKey: "settlements",
+        requiredPermission: "settlement:approve",
       },
       {
         id: "nav-finance",
@@ -173,15 +420,36 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     ],
   },
   {
+    id: "recovery-salvage",
+    label: "Recovery & Salvage",
+    items: [
+      {
+        id: "nav-recovery",
+        label: "Subrogation & Recovery",
+        href: "/operations/recovery",
+        iconKey: "recovery",
+        requiredPermission: "recovery:view",
+      },
+      {
+        id: "nav-tenders",
+        label: "Salvage Tenders",
+        href: "/tenders",
+        iconKey: "tenders",
+        requiredPermission: "tender:view",
+      },
+    ],
+  },
+  {
     id: "communication",
     label: "Communication",
     items: [
       {
         id: "nav-notifications",
-        label: "Notifications Center",
+        label: "Notifications",
         href: "/operations/communication",
         iconKey: "notifications",
         requiredPermission: "notification:view",
+        hideForRoles: ["Garage Manager"],
       },
     ],
   },
@@ -196,6 +464,20 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         iconKey: "reports",
         requiredPermission: "report:view",
       },
+      {
+        id: "nav-analytics",
+        label: "Management Analytics",
+        href: "/operations/analytics",
+        iconKey: "analytics",
+        requiredPermission: "analytics:view",
+      },
+      {
+        id: "nav-audit",
+        label: "Audit Logs",
+        href: "/operations/audit",
+        iconKey: "audit",
+        requiredPermission: "audit:view",
+      },
     ],
   },
   {
@@ -203,25 +485,12 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     label: "Administration",
     items: [
       {
-        id: "nav-admin-users",
-        label: "Users, Roles & Access",
+        id: "nav-company-employees",
+        label: "Employees",
         href: "/admin/users",
         iconKey: "users",
         requiredPermission: "user:manage",
-      },
-      {
-        id: "nav-admin-insurer-apps",
-        label: "Insurer Applications",
-        href: "/admin/insurer-applications",
-        iconKey: "insurers",
-        requiredPermission: "user:manage",
-      },
-      {
-        id: "nav-admin-invitations",
-        label: "Onboarding Invitations",
-        href: "/admin/invitations",
-        iconKey: "invitations",
-        requiredPermission: "user:manage",
+        hideOnPlatform: true,
       },
       {
         id: "nav-profile",
@@ -229,6 +498,14 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/profile",
         iconKey: "security",
         requiredPermission: "profile:password",
+        hideOnPlatform: true,
+        hideForRoles: [
+          "Garage Manager",
+          "Surveyor",
+          "Claims Fraud Investigator",
+          "Payment Administrator",
+          "Underwriter",
+        ],
       },
     ],
   },
@@ -327,7 +604,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     targetPermission: "claim:view",
   },
 
-  // Damage Assessor summary statistics
+  // Surveyor summary statistics
   {
     id: "assessor-assigned",
     label: "Assigned Assessments",
@@ -373,12 +650,12 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     targetPermission: "assessment:view",
   },
 
-  // Fraud Investigator summary statistics
+  // Claims Fraud Investigator summary statistics
   {
     id: "fraud-flagged",
     label: "Flagged Claims",
     value: 0,
-    subtitle: "Identified for investigation",
+    subtitle: "Queued for investigation assignment",
     tone: "error",
     iconKey: "alert",
     requiredPermission: "investigation:view",
@@ -386,10 +663,10 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     targetPermission: "investigation:view",
   },
   {
-    id: "fraud-pending",
-    label: "Pending Investigations",
+    id: "fraud-assigned",
+    label: "Assigned Investigations",
     value: 0,
-    subtitle: "Awaiting investigator review",
+    subtitle: "Assigned by Claims Officer / Manager",
     tone: "warning",
     iconKey: "clock",
     requiredPermission: "investigation:view",
@@ -398,22 +675,44 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
   },
   {
     id: "fraud-active",
-    label: "Active Investigations",
+    label: "Under Investigation",
     value: 0,
-    subtitle: "Investigations in progress",
+    subtitle: "Evidence and claim review in progress",
     tone: "info",
     iconKey: "investigations",
-    requiredPermission: "investigation:manage",
+    requiredPermission: "investigation:view",
     href: "/operations/investigations",
     targetPermission: "investigation:view",
   },
   {
-    id: "fraud-completed",
-    label: "Completed Investigations",
+    id: "fraud-awaiting",
+    label: "Awaiting Evidence",
     value: 0,
-    subtitle: "Completed investigation cases",
+    subtitle: "Additional documentation requested",
+    tone: "accent",
+    iconKey: "clock",
+    requiredPermission: "investigation:view",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+  {
+    id: "fraud-reports",
+    label: "Reports Submitted",
+    value: 0,
+    subtitle: "Awaiting authorized officer review",
     tone: "success",
     iconKey: "check",
+    requiredPermission: "investigation:view",
+    href: "/operations/investigations",
+    targetPermission: "investigation:view",
+  },
+  {
+    id: "fraud-closed",
+    label: "Closed Cases",
+    value: 0,
+    subtitle: "Investigation closed after officer review",
+    tone: "neutral",
+    iconKey: "audit",
     requiredPermission: "investigation:view",
     href: "/operations/investigations",
     targetPermission: "investigation:view",
@@ -424,11 +723,11 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     id: "garage-assigned",
     label: "Assigned Repairs",
     value: 0,
-    subtitle: "Repair jobs assigned to garage",
+    subtitle: "Tenders awarded to a garage",
     tone: "info",
     iconKey: "repairs",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=awarded",
     targetPermission: "repair:manage",
   },
   {
@@ -439,7 +738,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "warning",
     iconKey: "file-plus",
     requiredPermission: "quotation:manage",
-    href: "/repairs",
+    href: "/repairs?section=quotes",
     targetPermission: "repair:manage",
   },
   {
@@ -450,7 +749,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "accent",
     iconKey: "activity",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=active",
     targetPermission: "repair:manage",
   },
   {
@@ -461,7 +760,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "success",
     iconKey: "check",
     requiredPermission: "repair:manage",
-    href: "/repairs",
+    href: "/repairs?section=completed",
     targetPermission: "repair:manage",
   },
 
@@ -550,7 +849,7 @@ const CHART_DEFINITIONS: DashboardChartConfig[] = [
     points: [],
   },
 
-  // Damage Assessor charts
+  // Surveyor charts
   {
     id: "chart-assessments-by-status",
     title: "Assessments by Status",
@@ -569,7 +868,7 @@ const CHART_DEFINITIONS: DashboardChartConfig[] = [
     points: [],
   },
 
-  // Fraud Investigator charts
+  // Claims Fraud Investigator charts
   {
     id: "chart-investigations-by-status",
     title: "Investigations by Status",
@@ -591,7 +890,7 @@ const CHART_DEFINITIONS: DashboardChartConfig[] = [
   {
     id: "chart-repairs-by-status",
     title: "Repairs by Status",
-    subtitle: "Assigned, pending quotation, active, and completed repairs",
+    subtitle: "Requests, open tenders, active work, and completed repairs",
     type: "donut",
     requiredPermission: "repair:manage",
     points: [],
@@ -705,7 +1004,7 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
     requiredPermission: "claim:create",
   },
 
-  // Damage Assessor quick actions
+  // Surveyor quick actions
   {
     id: "qa-start-assessment",
     label: "Start Assessment",
@@ -738,7 +1037,7 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
       "Submitted assessment reports are forwarded directly to Insurance Officers for claim decisions.",
   },
 
-  // Fraud Investigator quick actions
+  // Claims Fraud Investigator quick actions
   {
     id: "qa-view-flagged-claims",
     label: "View Flagged Claims",
@@ -775,8 +1074,8 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
   {
     id: "qa-view-assignments",
     label: "View Assignments",
-    description: "Review repair jobs assigned to your workshop",
-    href: "/repairs",
+    description: "Review repair jobs awarded to your workshop",
+    href: "/repairs?section=awarded",
     iconKey: "repairs",
     tone: "info",
     requiredPermission: "repair:manage",
@@ -784,21 +1083,21 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
   {
     id: "qa-submit-quotation",
     label: "Submit Quotation",
-    description: "Prepare and submit repair cost estimates for approval",
-    href: "/repairs?action=submit-quotation",
+    description: "Submit repair cost, parts, labor, time, and approach for an open tender",
+    href: "/repairs?section=tenders",
     iconKey: "file-plus",
     tone: "warning",
     requiredPermission: "quotation:manage",
     requiresConfirmation: true,
     confirmTitle: "Proceed to Quotation Submission?",
     confirmDescription:
-      "Submitted repair quotations are routed to the insurer for cost approval.",
+      "Submitted quotations are compared by the insurance company before a garage is approved.",
   },
   {
     id: "qa-update-repair-progress",
     label: "Update Repair Progress",
-    description: "Update workshop bay milestones and completion status",
-    href: "/repairs?action=update-progress",
+    description: "Record repair progress, then submit the completion report, invoice, and evidence",
+    href: "/repairs?section=active",
     iconKey: "activity",
     tone: "success",
     requiredPermission: "repair:manage",
@@ -878,7 +1177,7 @@ const RECORDS_SECTION_DEFINITIONS: Omit<DashboardRecordsSection, "records">[] =
       requiredPermission: "repair:manage",
       emptyTitle: "No recent repairs",
       emptyDescription:
-        "Assigned garage repair records for the selected date range will appear here.",
+        "Repair requests, quotations, and workshop jobs for the selected date range will appear here.",
     },
     {
       id: "records-payments",
@@ -911,9 +1210,28 @@ function buildAuthorizedDashboardShell(
   const to = body.to?.trim() ?? "";
   const timezone = body.timezone?.trim() || "UTC";
 
+  const roles = body.roles ?? [];
+  const investigatorDesk = seesOnlyReferredClaims(body.permissions ?? []);
   const navigationGroups = ALL_NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => hasPerm(item.requiredPermission)),
+    items: group.items
+      .filter((item) => hasPerm(item.requiredPermission))
+      .filter((item) => !(hasPerm("platform:view") && item.hideOnPlatform))
+      .filter(
+        (item) =>
+          !item.requiredRoles?.length ||
+          item.requiredRoles.some((role) => roles.includes(role))
+      )
+      .filter(
+        (item) =>
+          !item.hideForRoles?.some((role) => roles.includes(role))
+      )
+      .map((item) => {
+        if (!investigatorDesk) return item;
+        if (item.id === "nav-claims") return { ...item, label: "Assigned Claims" };
+        if (item.id === "nav-reports") return { ...item, label: "Investigation Reports" };
+        return item;
+      }),
   })).filter((group) => group.items.length > 0);
 
   const summaryCards = SUMMARY_CARD_DEFINITIONS.filter((card) =>

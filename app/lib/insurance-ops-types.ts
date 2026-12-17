@@ -18,6 +18,81 @@ export type ProductType = "Comprehensive" | "Third-party";
 
 export type PremiumStatus = "Due" | "Paid" | "Overdue" | "Waived" | "Cancelled";
 
+export type AccidentStatus =
+  | "Submitted"
+  | "Under Review"
+  | "Additional Information Required"
+  | "Reviewed"
+  | "Closed";
+
+export type AccidentType =
+  | "Rear-End Collision"
+  | "Side-Impact Collision"
+  | "Head-On Collision"
+  | "Single Vehicle"
+  | "Parking / Stationary Impact"
+  | "Weather / Hail Damage"
+  | "Other";
+
+export interface AccidentPerson {
+  name: string;
+  phone?: string;
+  licenseNumber?: string;
+  notes?: string;
+}
+
+export interface AccidentInvolvedVehicle {
+  vehicleId?: string;
+  registrationNumber: string;
+  ownerCustomerId?: string;
+  notes?: string;
+  /** Set when insurer-scope masking hides another party's vehicle details. */
+  detailsWithheld?: boolean;
+}
+
+export interface AccidentAttachment {
+  id: string;
+  fileName: string;
+  fileType: string;
+  sizeBytes: number;
+  category: string;
+  storageRef: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface Accident {
+  id: string;
+  referenceNumber: string;
+  accidentDate: string;
+  accidentTime: string;
+  location: string;
+  region: string;
+  city: string;
+  roadDescription: string;
+  accidentType: AccidentType;
+  description: string;
+  weatherConditions?: string;
+  roadConditions?: string;
+  reportingCustomerId: string;
+  driver: AccidentPerson;
+  otherParties: AccidentPerson[];
+  witnesses: AccidentPerson[];
+  involvedVehicles: AccidentInvolvedVehicle[];
+  policeReportRef?: string;
+  anotherPartyInvolved: boolean;
+  latitude?: number;
+  longitude?: number;
+  reporterType?: string;
+  reporterRelationship?: string;
+  status: AccidentStatus;
+  attachments: AccidentAttachment[];
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CustomerDocument {
   id: string;
   customerId: string;
@@ -42,9 +117,97 @@ export interface VerificationHistoryEntry {
   createdAt: string;
 }
 
+export type ClaimStatus =
+  | "Draft"
+  | "Submitted"
+  | "Under Review"
+  | "Assigned"
+  | "Assessment Pending"
+  | "Investigation Pending"
+  | "Additional Information Required"
+  | "Approved"
+  | "Partially Approved"
+  | "Rejected"
+  | "Settlement Pending"
+  | "Settled"
+  | "Closed";
+
+export type ClaimCurrency = "USD" | "ETB" | "EUR";
+
+export interface ClaimCoverageSnapshot {
+  policyNumber: string;
+  productType: ProductType;
+  startDate: string;
+  endDate: string;
+  sumInsured: number;
+  deductible: number;
+  coverageDetails: string;
+  insurerName?: string;
+}
+
+export interface ClaimDecision {
+  id: string;
+  action: string;
+  fromStatus: ClaimStatus | null;
+  toStatus: ClaimStatus;
+  note: string;
+  actorAccountId: string;
+  actorName: string;
+  createdAt: string;
+  reasonCode?: string;
+  approvedAmount?: number;
+  currency?: ClaimCurrency;
+  previousOfficerAccountId?: string;
+  nextOfficerAccountId?: string;
+}
+
+export interface ClaimAttachment {
+  id: string;
+  fileName: string;
+  fileType: string;
+  sizeBytes: number;
+  category: string;
+  storageRef: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface Claim {
+  id: string;
+  referenceNumber: string;
+  accidentId: string;
+  customerId: string;
+  vehicleId: string;
+  policyId: string;
+  accidentDate: string;
+  submittedAt: string;
+  description: string;
+  damageType: string;
+  requestedCompensation?: number;
+  currency?: ClaimCurrency;
+  coverageSnapshot: ClaimCoverageSnapshot;
+  attachments: ClaimAttachment[];
+  assignedOfficerAccountId?: string;
+  status: ClaimStatus;
+  decisions: ClaimDecision[];
+  /** Customers may appeal a rejected claim once. */
+  appealCount?: number;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ActivityEvent {
   id: string;
-  entityType: "customer" | "vehicle" | "policy" | "premium" | "payment";
+  entityType:
+    | "customer"
+    | "vehicle"
+    | "policy"
+    | "premium"
+    | "payment"
+    | "accident"
+    | "claim";
   entityId: string;
   customerId?: string;
   action: string;
@@ -57,6 +220,7 @@ export interface ActivityEvent {
 
 export interface Customer {
   id: string;
+  insurerId?: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -80,6 +244,7 @@ export interface Customer {
 /** Ownership record for a physical vehicle identity (plate and/or VIN). */
 export interface Vehicle {
   id: string;
+  insurerId?: string;
   customerId: string;
   registrationNumber: string;
   make: string;
@@ -154,7 +319,7 @@ export interface InsuranceCompany {
 }
 
 export interface InsuranceOpsState {
-  version: 2;
+  version: 4;
   customers: Customer[];
   vehicles: Vehicle[];
   policies: Policy[];
@@ -164,8 +329,8 @@ export interface InsuranceOpsState {
   verificationHistory: VerificationHistoryEntry[];
   activityEvents: ActivityEvent[];
   insuranceCompanies: InsuranceCompany[];
-  accidentRefs: { id: string; customerId: string; summary: string; date: string; status: string }[];
-  claimRefs: { id: string; customerId: string; summary: string; date: string; status: string }[];
+  accidents: Accident[];
+  claims: Claim[];
 }
 
 export type OpsActionResult =
@@ -188,4 +353,6 @@ export interface OpsActor {
   accountId: string;
   name: string;
   permissions: string[];
+  insurerId?: string;
+  roles?: string[];
 }

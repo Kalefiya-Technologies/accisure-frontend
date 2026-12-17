@@ -43,10 +43,10 @@ export function buildCustomerDetail(
         (vehicle) => vehicle.customerId === customerId
       ).length,
       policies: policies.length,
-      accidents: state.accidentRefs.filter(
-        (accident) => accident.customerId === customerId
+      accidents: state.accidents.filter(
+        (accident) => accident.reportingCustomerId === customerId
       ).length,
-      claims: state.claimRefs.filter(
+      claims: state.claims.filter(
         (claim) => claim.customerId === customerId
       ).length,
       documents: state.documents.filter(

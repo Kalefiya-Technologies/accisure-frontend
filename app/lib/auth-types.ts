@@ -1,12 +1,21 @@
 export type UserRole =
   | "Vehicle Owner"
+  | "Insurer Applicant"
+  | "Platform Administrator"
   | "System Administrator"
   | "Insurance Officer"
-  | "Insurance Staff"
-  | "Damage Assessor"
-  | "Fraud Investigator"
+  | "Underwriter"
+  | "Surveyor"
+  | "Claims Fraud Investigator"
+  | "Settlement Approver"
   | "Garage Manager"
-  | "Payment Administrator";
+  | "Payment Administrator"
+  | "Recovery Officer"
+  | "Tender Officer"
+  | "Customer Service"
+  | "Auditor"
+  | "Management"
+  | "Traffic Police";
 
 export type AccountStatus = "Active" | "Pending" | "Suspended";
 
@@ -59,11 +68,18 @@ export type Permission =
   | "premium:record-payment"
   | "premium:waive"
   | "premium:cancel"
+  | "premium-rule:manage"
   | "accident:view"
+  | "accident:create"
+  | "accident:edit"
+  | "accident:review"
   | "claim:view"
   | "claim:create"
+  | "claim:edit"
+  | "claim:evaluate"
   | "claim:review"
   | "claim:approve"
+  | "claim:assign"
   | "assessment:view"
   | "assessment:review"
   | "investigation:view"
@@ -73,12 +89,25 @@ export type Permission =
   | "quotation:manage"
   | "payment:view"
   | "payment:process"
+  | "settlement:approve"
+  | "recovery:view"
+  | "recovery:manage"
+  | "tender:view"
+  | "tender:manage"
+  | "analytics:view"
   | "notification:view"
   | "report:view"
   | "user:manage"
   | "role:manage"
   | "audit:view"
   | "profile:password"
+  | "platform:view"
+  | "insurer-application:view"
+  | "insurer-application:edit"
+  | "police:view"
+  | "police:refer"
+  | "police:investigate"
+  | "police:record-report"
   // Legacy aliases retained for backward compatibility across Module 2 screens
   | "view:dashboard"
   | "view:claims"
@@ -99,6 +128,10 @@ export interface UserAccount {
   role: UserRole;
   roles: UserRole[];
   customPermissions?: Permission[];
+  /** Optional tenant scope for insurer-limited staff views. */
+  insurerId?: string;
+  /** Insurance company being registered by an Insurer Applicant. */
+  companyLegalName?: string;
   status: AccountStatus;
   emailVerified: boolean;
   phoneVerified?: boolean;

@@ -5,19 +5,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
-  ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, KeyRound,
-  LayoutDashboard, LogOut, MailCheck, Menu, PanelLeftClose, PanelLeftOpen, SearchCheck,
-  ShieldCheck, UserRound, Users, Wrench, X, type LucideIcon,
+  ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, Gavel, KeyRound,
+  LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, Package, PanelLeftClose, PanelLeftOpen, Plug, Scale, SearchCheck,
+  ShieldAlert, ShieldCheck, SlidersHorizontal, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
-import { ActionButton, Button, ConfirmDialog, StatusBadge, useToast } from "@/app/components/ui";
+import { ActionButton, Button, ConfirmDialog, DemoModeBanner, StatusBadge, useToast } from "@/app/components/ui";
 import { focusRing, panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
-import { normalizePermission } from "@/app/lib/auth-core";
+import { homePathForRoles, normalizePermission } from "@/app/lib/auth-core";
 import type { Permission } from "@/app/lib/auth-types";
 import type { DashboardNotification, NavigationGroupConfig } from "@/app/lib/dashboard-types";
-import { BrandLogo } from "./BrandLogo";
 
 export interface BreadcrumbItem {
   label: string;
@@ -28,15 +27,20 @@ export interface AppShellProps {
   breadcrumbs?: BreadcrumbItem[];
   navigationGroupsOverride?: NavigationGroupConfig[];
   notificationsOverride?: DashboardNotification[];
+  /** Widen the main content column (e.g. company dashboard KPIs). */
+  wideContent?: boolean;
   children: ReactNode;
 }
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard, customers: Users, policies: ShieldCheck, accidents: CarFront,
   claims: FileText, "claim-new": FilePlus2, assessments: ClipboardCheck,
-  investigations: SearchCheck, garages: Building2, repairs: Wrench, finance: DollarSign,
+  investigations: SearchCheck, police: ShieldAlert, garages: Building2, repairs: Wrench, finance: DollarSign,
+  tenders: Gavel, recovery: Scale, "premium-rules": SlidersHorizontal,
+  settlements: CheckCheck, audit: FileText, analytics: BarChart3,
   notifications: Bell, reports: BarChart3, users: Users, insurers: Building2,
   invitations: MailCheck, security: KeyRound, alert: AlertTriangle,
+  support: LifeBuoy, control: SlidersHorizontal, packages: Package, integrations: Plug,
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
@@ -46,17 +50,25 @@ const sidebarNavLink = `flex min-h-10 items-center gap-3 rounded-md border-l-2 p
 const textLink = `rounded-sm font-medium text-navy underline-offset-4 hover:underline ${focusRing}`;
 
 function Sidebar({
-  groups, pathname, collapsed = false, onNavigate, control,
+  groups, pathname, collapsed = false, onNavigate, control, homeHref,
 }: {
   groups: NavigationGroupConfig[];
   pathname: string;
   collapsed?: boolean;
   onNavigate?: () => void;
   control: ReactNode;
+  homeHref: string;
 }) {
   const activeHref = groups.flatMap(({ items }) => items)
     .reduce<string | undefined>((best, { href }) => {
-      const matches = pathname === href || (href !== "/claims" && pathname.startsWith(`${href}/`));
+      const matches =
+        pathname === href ||
+        (href === "/claims/list" &&
+          pathname.startsWith("/claims/") &&
+          !pathname.startsWith("/claims/new")) ||
+        (href !== "/claims" &&
+          href !== "/claims/list" &&
+          pathname.startsWith(`${href}/`));
       return matches && (!best || href.length > best.length) ? href : best;
     }, undefined);
 
@@ -66,12 +78,17 @@ function Sidebar({
       style={{ color: "#ffffff", backgroundColor: "#041322" }}
     >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        <BrandLogo
-          href="/dashboard"
-          variant="light"
-          compact
+        <Link
+          href={homeHref}
           onNavigate={onNavigate}
-        />
+          aria-label="AcciSure platform"
+          className={`inline-flex items-center rounded-sm ${focusRing}`}
+          title="AcciSure"
+        >
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-navy text-white ring-1 ring-gold/70">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+        </Link>
         {control}
       </div>
       <nav aria-label="Portal navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
@@ -101,9 +118,14 @@ function Sidebar({
                       }`}
                     >
                       <Icon aria-hidden="true" className="size-4 shrink-0" style={{ color: "#ffffff" }} />
-                      <span className={collapsed ? "sr-only" : ""} style={{ color: "#ffffff" }}>
+                      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"} style={{ color: "#ffffff" }}>
                         {item.label}
                       </span>
+                      {!collapsed && item.badge ? (
+                        <span className="rounded bg-cyan/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan">
+                          {item.badge}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -147,7 +169,12 @@ export function AppShell(props: AppShellProps) {
 }
 
 function AppWorkspace({
-  auth, breadcrumbs, navigationGroupsOverride, notificationsOverride, children,
+  auth,
+  breadcrumbs,
+  navigationGroupsOverride,
+  notificationsOverride,
+  wideContent = false,
+  children,
 }: AppShellProps & { auth: ReturnType<typeof useAuth> }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -166,6 +193,10 @@ function AppWorkspace({
   const [popover, setPopover] = useState<"notifications" | "profile" | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [readOverrides, setReadOverrides] = useState<ReadonlySet<string>>(() => new Set());
+
+  const homeHref = currentUser
+    ? homePathForRoles(currentUser.roles?.length ? currentUser.roles : [])
+    : "/login";
 
   const request = useMemo(() => currentUser && navigationGroupsOverride === undefined ? {
     userId: currentUser.id,
@@ -259,18 +290,41 @@ function AppWorkspace({
   }
 
   function finishLogout() {
+    const nextLogin = homeHref === "/platform" ? "/platform/login" : "/login";
     setConfirmLogout(false);
     logout();
     showToast({ type: "info", title: "Signed out of AcciSure" });
-    router.replace("/login");
+    router.replace(nextLogin);
   }
 
+  const platformHome = homeHref === "/platform";
+  const garageHome = homeHref === "/garage";
+  const surveyorHome = homeHref === "/operations/assessments";
+  const fraudInvestigatorHome = homeHref === "/operations/investigations";
+  const paymentAdminHome = homeHref === "/operations/finance";
+  const underwriterHome = homeHref === "/operations/premium-rules";
+  const shellTitle = platformHome
+    ? "AcciSure Platform"
+    : garageHome
+      ? "Garage workspace"
+      : surveyorHome
+        ? "Surveyor Workspace"
+        : fraudInvestigatorHome
+          ? "Claims Fraud Investigator Workspace"
+          : paymentAdminHome
+            ? "Payment Administrator Workspace"
+            : underwriterHome
+              ? "Underwriter Workspace"
+              : homeHref === "/insurer-application"
+                ? "Insurer application"
+                : "Insurer workspace";
   const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Guest";
   const initials = currentUser ? `${currentUser.firstName[0] ?? ""}${currentUser.lastName[0] ?? ""}`.toUpperCase() : "AS";
   const segments = pathname.split("/").filter(Boolean);
+  const onHome = pathname === homeHref;
   const trail = [
-    { label: "Portal", href: "/dashboard" },
-    ...(breadcrumbs?.length ? breadcrumbs : segments.map((segment, index) => ({
+    { label: platformHome ? "Platform Dashboard" : shellTitle, href: onHome ? undefined : homeHref },
+    ...(onHome ? [] : breadcrumbs?.length ? breadcrumbs : segments.map((segment, index) => ({
       label: segment.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
       href: index < segments.length - 1 ? `/${segments.slice(0, index + 1).join("/")}` : undefined,
     }))),
@@ -283,7 +337,7 @@ function AppWorkspace({
       </a>
       <aside className={`hidden shrink-0 border-r border-border lg:block ${sidebarCollapsed ? "w-[4.5rem]" : "w-64"}`}>
         <div className="sticky top-0 h-dvh">
-          <Sidebar groups={groups} pathname={pathname} collapsed={sidebarCollapsed} control={
+          <Sidebar groups={groups} pathname={pathname} homeHref={homeHref} collapsed={sidebarCollapsed} control={
             <button type="button" ref={desktopToggle} className={sidebarIconButton}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed}
               onClick={() => setSidebarCollapsed((value) => !value)}>
@@ -303,7 +357,7 @@ function AppWorkspace({
           if (desktopToggle.current?.offsetWidth) desktopToggle.current.focus();
           else mobileTrigger.current?.focus();
         }}>
-        <Sidebar groups={groups} pathname={pathname} onNavigate={() => drawer.current?.close()} control={
+        <Sidebar groups={groups} pathname={pathname} homeHref={homeHref} onNavigate={() => drawer.current?.close()} control={
           <button type="button" className={sidebarIconButton} aria-label="Close navigation" onClick={() => drawer.current?.close()}>
             <X aria-hidden="true" className="size-5" />
           </button>
@@ -324,7 +378,14 @@ function AppWorkspace({
                 }}>
                 <Menu aria-hidden="true" className="size-5" />
               </button>
-              <span className="truncate text-sm font-semibold text-navy">Assurance Portal</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate text-sm font-semibold text-navy">{shellTitle}</span>
+                {currentUser && (
+                  <span className="truncate text-xs font-medium text-navy/60">
+                    {currentUser.roles.join(" · ")}
+                  </span>
+                )}
+              </span>
             </div>
 
             <div ref={topControls} className="flex shrink-0 items-center gap-2">
@@ -408,10 +469,9 @@ function AppWorkspace({
                 <button type="button" ref={profile}
                   aria-label={`Profile menu for ${fullName}`} aria-expanded={popover === "profile"}
                   aria-controls={popover === "profile" ? `${id}-profile` : undefined}
-                  className={`flex h-10 items-center gap-2 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
+                  className={`flex h-10 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
                   onClick={() => setPopover(popover === "profile" ? null : "profile")}>
                   <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full bg-navy text-xs font-bold text-card">{initials}</span>
-                  <span className="hidden max-w-40 truncate sm:block">{fullName}</span>
                   <ChevronDown aria-hidden="true" className="size-4 text-navy/70" />
                 </button>
               )}
@@ -419,8 +479,7 @@ function AppWorkspace({
               {popover === "profile" && currentUser && (
                 <div id={`${id}-profile`} className={`absolute top-full right-4 mt-2 w-64 max-w-[calc(100vw-2rem)] p-2 shadow-lg sm:right-6 lg:right-8 ${panel}`}>
                   <div className="border-b border-border px-3 py-2">
-                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{fullName}</p>
-                    <p className="wrap-anywhere text-xs text-navy/70">{currentUser.email}</p>
+                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{currentUser.email}</p>
                     <p className="mt-1 text-xs text-navy/70">{currentUser.roles.join(" · ")}</p>
                   </div>
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
@@ -440,12 +499,27 @@ function AppWorkspace({
         </header>
 
         <Breadcrumbs trail={trail} />
-        <main id={`${id}-main`} tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          id={`${id}-main`}
+          tabIndex={-1}
+          className={`mx-auto w-full flex-1 px-4 py-6 sm:px-6 lg:px-8 ${
+            wideContent ? "max-w-[90rem]" : "max-w-7xl"
+          }`}
+        >
+          {platformHome ? <DemoModeBanner className="mb-4" /> : null}
           {children}
         </main>
         <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-            <span>AcciSure Assurance Portal</span>
+          <div
+            className={`mx-auto flex flex-wrap items-center justify-between gap-3 ${
+              wideContent ? "max-w-[90rem]" : "max-w-7xl"
+            }`}
+          >
+            <span>
+              {platformHome
+                ? "AcciSure manages insurance companies. This account does not run their insurance business."
+                : "This workspace is one insurance company's own business."}
+            </span>
             <div className="flex flex-wrap gap-4">
               <Link href="/privacy-policy" className={textLink}>Privacy policy</Link>
               <Link href="/terms" className={textLink}>Terms &amp; conditions</Link>
@@ -455,7 +529,7 @@ function AppWorkspace({
       </div>
 
       <ConfirmDialog open={confirmLogout} title="Log out of AcciSure?"
-        description="This will end your current portal session." confirmLabel="Logout"
+        description="This will end your current session." confirmLabel="Logout"
         intent="danger" onConfirm={finishLogout} onCancel={() => setConfirmLogout(false)} />
     </div>
   );

@@ -24,7 +24,8 @@ function EditCustomerContent() {
   const router = useRouter();
   const customerId = params.id;
   const { currentUser, effectivePermissions } = useAuth();
-  const { state, isHydrated, updateCustomer } = useInsuranceOps();
+  const { state, isHydrated, updateCustomer, addCustomerDocument } =
+    useInsuranceOps();
   const { showToast } = useToast();
   const customer = state.customers.find((entry) => entry.id === customerId);
 
@@ -72,16 +73,22 @@ function EditCustomerContent() {
                 if (!currentUser) {
                   return { ok: false, error: "No authenticated user." };
                 }
-                return updateCustomer(
-                  {
-                    accountId: currentUser.id,
-                    name: `${currentUser.firstName} ${currentUser.lastName}`,
-                    permissions: effectivePermissions,
-                  },
+                const { identificationScan, ...customerFields } = payload;
+                const actor = {
+                  accountId: currentUser.id,
+                  name: `${currentUser.firstName} ${currentUser.lastName}`,
+                  permissions: effectivePermissions,
+                };
+                const updated = updateCustomer(
+                  actor,
                   customer.id,
-                  payload,
+                  customerFields,
                   review
                 );
+                if (updated.ok && identificationScan) {
+                  addCustomerDocument(actor, customer.id, identificationScan);
+                }
+                return updated;
               }}
               onSuccess={() => {
                 showToast({

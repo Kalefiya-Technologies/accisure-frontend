@@ -12,19 +12,32 @@ export function generateStaticParams() {
     { section: "garages" },
     { section: "finance" },
     { section: "reports" },
+    { section: "communication" },
+    { section: "premium-rules" },
+    { section: "settlements" },
+    { section: "recovery" },
+    { section: "audit" },
+    { section: "analytics" },
   ];
 }
 
-export default async function OperationsSectionPage({
+async function OperationsSectionDetails({
   params,
 }: {
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
+  return <OperationsSectionClient section={section} />;
+}
 
+export default function OperationsSectionPage({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
   return (
     <Suspense fallback={<PageLoader label="Loading operational module..." />}>
-      <OperationsSectionClient section={section} />
+      <OperationsSectionDetails params={params} />
     </Suspense>
   );
 }

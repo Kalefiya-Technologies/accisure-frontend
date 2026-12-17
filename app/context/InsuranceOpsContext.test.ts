@@ -9,7 +9,24 @@ import {
 
 const v1Snapshot = {
   version: 1,
-  customers: [],
+  customers: [
+    {
+      id: "customer-1",
+      firstName: "Maya",
+      lastName: "Lin",
+      email: "maya@example.com",
+      phone: "15552014401",
+      address: "18 Cedar Avenue",
+      region: "Central",
+      city: "Fairview",
+      identificationType: "Driver License",
+      identificationNumber: "DL-1",
+      verificationStatus: "Verified",
+      accountStatus: "Active",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  ],
   vehicles: [
     {
       id: "vehicle-1",
@@ -34,13 +51,59 @@ const v1Snapshot = {
   activityEvents: [],
   insuranceCompanies: [],
   accidentRefs: [],
-  claimRefs: [],
+  claimRefs: [{ id: "legacy-claim", customerId: "customer-1", summary: "old", date: "2026-01-01", status: "Open" }],
 };
 
 const v2Snapshot = {
   ...v1Snapshot,
   version: 2,
   paymentTransactions: [],
+};
+
+const v3Snapshot = {
+  ...v2Snapshot,
+  version: 3,
+  accidents: [
+    {
+      id: "accident-1",
+      referenceNumber: "ACC-2026-001",
+      accidentDate: "2026-11-20",
+      accidentTime: "14:35",
+      location: "Cedar Avenue",
+      region: "Central",
+      city: "Fairview",
+      roadDescription: "Intersection",
+      accidentType: "Rear-End Collision",
+      description: "Stopped at red light when struck from behind.",
+      reportingCustomerId: "customer-1",
+      driver: { name: "Maya Lin" },
+      otherParties: [],
+      witnesses: [],
+      involvedVehicles: [],
+      anotherPartyInvolved: false,
+      status: "Reviewed",
+      attachments: [],
+      createdBy: "USR-2001",
+      updatedBy: "USR-2001",
+      createdAt: "2026-11-20T15:10:00.000Z",
+      updatedAt: "2026-11-21T09:00:00.000Z",
+    },
+  ],
+};
+
+const v4Snapshot = {
+  version: 4,
+  customers: v3Snapshot.customers,
+  vehicles: v3Snapshot.vehicles,
+  policies: [],
+  premiums: [],
+  paymentTransactions: [],
+  documents: [],
+  verificationHistory: [],
+  activityEvents: [],
+  insuranceCompanies: [],
+  accidents: v3Snapshot.accidents,
+  claims: [],
 };
 
 const v1ArrayFields = [
@@ -58,6 +121,34 @@ const v1ArrayFields = [
 
 const v2ArrayFields = [...v1ArrayFields, "paymentTransactions"] as const;
 
+const v3ArrayFields = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "paymentTransactions",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidents",
+  "claimRefs",
+] as const;
+
+const v4ArrayFields = [
+  "customers",
+  "vehicles",
+  "policies",
+  "premiums",
+  "paymentTransactions",
+  "documents",
+  "verificationHistory",
+  "activityEvents",
+  "insuranceCompanies",
+  "accidents",
+  "claims",
+] as const;
+
 function storageWith(raw: string | null) {
   const values = new Map<string, string>();
   if (raw !== null) values.set(STORAGE_KEY, raw);
@@ -70,36 +161,63 @@ function storageWith(raw: string | null) {
 }
 
 describe("hydrateInsuranceOps", () => {
-  it("seeds demo data when storage is empty", () => {
+  it("starts empty when storage is empty so dashboards show no fake data", () => {
     const result = hydrateInsuranceOps(null);
 
     expect(result.storageStatus).toBe("empty_seeded");
     expect(result.persistAllowed).toBe(true);
-    expect(result.state.version).toBe(2);
-    expect(result.state.customers.length).toBeGreaterThan(0);
-    expect(result.state.vehicles.length).toBeGreaterThan(0);
-    expect(result.state.insuranceCompanies.length).toBeGreaterThan(0);
-    expect(result.state.claimRefs).toHaveLength(1);
+    expect(result.state.version).toBe(4);
+    expect(result.state.customers).toEqual([]);
+    expect(result.state.vehicles).toEqual([]);
+    expect(result.state.insuranceCompanies).toEqual([]);
+    expect(result.state.accidents).toEqual([]);
+    expect(result.state.claims).toEqual([]);
+    expect(result.state).not.toHaveProperty("claimRefs");
   });
 
-  it("migrates v1 to v2 with payment transactions", () => {
+  it("migrates a populated v3 snapshot to v4 without converting claimRefs", () => {
+    const result = hydrateInsuranceOps(JSON.stringify(v3Snapshot));
+
+    expect(result.storageStatus).toBe("migrated_from_v1");
+    expect(result.persistAllowed).toBe(true);
+    expect(result.state.version).toBe(4);
+    expect(result.state.customers).toHaveLength(1);
+    expect(result.state.vehicles).toHaveLength(1);
+    expect(result.state.accidents).toHaveLength(1);
+    expect(result.state.accidents[0].id).toBe("accident-1");
+    expect(result.state.claims).toEqual([]);
+    expect(result.state).not.toHaveProperty("claimRefs");
+  });
+
+  it("migrates v1 to v4 with payment transactions, accidents, and empty claims", () => {
     const result = hydrateInsuranceOps(JSON.stringify(v1Snapshot));
 
     expect(result.storageStatus).toBe("migrated_from_v1");
     expect(result.persistAllowed).toBe(true);
-    expect(result.state).toMatchObject({
-      ...v1Snapshot,
-      version: 2,
-      paymentTransactions: [],
-    });
+    expect(result.state.version).toBe(4);
+    expect(result.state.paymentTransactions).toEqual([]);
+    expect(result.state.accidents).toEqual([]);
+    expect(result.state.claims).toEqual([]);
+    expect(result.state.customers).toHaveLength(1);
     expect(result.state.vehicles[0].vin).toBeUndefined();
   });
 
-  it("loads a v2 snapshot as-is when no policy status normalization is needed", () => {
+  it("migrates v2 to v4 with accidents collection and empty claims", () => {
     const result = hydrateInsuranceOps(JSON.stringify(v2Snapshot));
 
+    expect(result.storageStatus).toBe("migrated_from_v1");
+    expect(result.persistAllowed).toBe(true);
+    expect(result.state.version).toBe(4);
+    expect(result.state.accidents).toEqual([]);
+    expect(result.state.claims).toEqual([]);
+    expect(result.state.paymentTransactions).toEqual([]);
+  });
+
+  it("loads a v4 snapshot as-is when no policy status normalization is needed", () => {
+    const result = hydrateInsuranceOps(JSON.stringify(v4Snapshot));
+
     expect(result).toEqual({
-      state: v2Snapshot,
+      state: v4Snapshot,
       storageStatus: "ready",
       persistAllowed: true,
       didNormalizePolicies: false,
@@ -108,7 +226,7 @@ describe("hydrateInsuranceOps", () => {
 
   it("normalizes past-end Active policies to Expired on hydrate and persists", () => {
     const snapshot = {
-      ...v2Snapshot,
+      ...v4Snapshot,
       policies: [
         {
           id: "policy-expired",
@@ -147,31 +265,41 @@ describe("hydrateInsuranceOps", () => {
   it.each([
     ...v1ArrayFields.map((field) => [1, field] as const),
     ...v2ArrayFields.map((field) => [2, field] as const),
+    ...v3ArrayFields.map((field) => [3, field] as const),
+    ...v4ArrayFields.map((field) => [4, field] as const),
   ])("rejects a v%i snapshot whose %s field is not an array", (version, field) => {
-    const snapshot = version === 1 ? v1Snapshot : v2Snapshot;
+    const snapshot =
+      version === 1
+        ? v1Snapshot
+        : version === 2
+          ? v2Snapshot
+          : version === 3
+            ? v3Snapshot
+            : v4Snapshot;
     const result = hydrateInsuranceOps(
       JSON.stringify({ ...snapshot, [field]: "invalid" })
     );
 
     expect(result.storageStatus).toBe("corrupt_reseeded");
-    expect(result.state.version).toBe(2);
-    expect(result.state.customers.length).toBeGreaterThan(0);
+    expect(result.state.version).toBe(4);
+    expect(result.state.customers).toEqual([]);
   });
 
-  it("backs up and reseeds a structurally incomplete v2 snapshot", () => {
-    const raw = JSON.stringify({ version: 2 });
+  it("backs up and resets a structurally incomplete v4 snapshot without fake data", () => {
+    const raw = JSON.stringify({ version: 4 });
     const storage = storageWith(raw);
 
     const result = hydrateInsuranceOpsStorage(storage);
 
     expect(result.storageStatus).toBe("corrupt_reseeded");
     expect(storage.values.get(BACKUP_KEY)).toBe(raw);
-    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").customers.length)
-      .toBeGreaterThan(0);
+    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").customers).toEqual(
+      []
+    );
   });
 
   it("blocks persistence for a newer snapshot", () => {
-    const storage = storageWith(JSON.stringify({ version: 3, futureData: ["keep"] }));
+    const storage = storageWith(JSON.stringify({ version: 5, futureData: ["keep"] }));
 
     const result = hydrateInsuranceOpsStorage(storage);
 
@@ -180,7 +308,7 @@ describe("hydrateInsuranceOps", () => {
     expect(result.state.customers).toEqual([]);
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(storage.values.get(STORAGE_KEY)).toBe(
-      JSON.stringify({ version: 3, futureData: ["keep"] })
+      JSON.stringify({ version: 5, futureData: ["keep"] })
     );
   });
 
@@ -193,12 +321,12 @@ describe("hydrateInsuranceOps", () => {
     expect(result.storageStatus).toBe("corrupt_reseeded");
     expect(result.persistAllowed).toBe(true);
     expect(storage.values.get(BACKUP_KEY)).toBe(raw);
-    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").version).toBe(2);
+    expect(JSON.parse(storage.values.get(STORAGE_KEY) ?? "{}").version).toBe(4);
   });
 
   it("blocks reducers and writes while a newer snapshot is present", () => {
     const hydration = hydrateInsuranceOps(
-      JSON.stringify({ version: 3, futureData: ["keep"] })
+      JSON.stringify({ version: 5, futureData: ["keep"] })
     );
     const reducer = vi.fn();
     const persist = vi.fn();

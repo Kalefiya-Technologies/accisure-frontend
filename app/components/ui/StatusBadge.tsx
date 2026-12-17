@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   ClipboardCheck,
+  SearchCheck,
   ShieldAlert,
   Wrench,
   XCircle,
@@ -39,6 +40,7 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   // Policy / premium
   Draft: { tone: "info", icon: Clock },
   Expired: { tone: "neutral", icon: Clock },
+  Withdrawn: { tone: "neutral", icon: XCircle },
   Cancelled: { tone: "neutral", icon: XCircle },
   Due: { tone: "warning", icon: Clock },
   Overdue: { tone: "warning", icon: AlertCircle },
@@ -72,7 +74,32 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Reminder: { tone: "warning" },
   Unread: { tone: "info" },
   Read: { tone: "neutral" },
+  // Settlement payment statuses
+  Processing: { tone: "info", icon: Clock },
+  Failed: { tone: "error", icon: XCircle },
+  // Premium rule statuses
+  "Pending Approval": { tone: "warning", icon: Clock },
+  Superseded: { tone: "neutral", icon: Clock },
+  // Document & invitation demo statuses
+  "Pending Review": { tone: "warning", icon: Clock },
+  "Requires Re-upload": { tone: "warning", icon: AlertCircle },
+  Activated: { tone: "success", icon: CheckCircle2 },
+  // Claims fraud investigation statuses
+  Flagged: { tone: "error", icon: AlertCircle },
+  Assigned: { tone: "warning", icon: Clock },
+  "Under Investigation": { tone: "info", icon: SearchCheck },
+  "Awaiting Evidence": { tone: "accent", icon: Clock },
+  "Report Submitted": { tone: "success", icon: CheckCircle2 },
+  Cleared: { tone: "success", icon: CheckCircle2 },
+  "Confirmed risk": { tone: "error", icon: ShieldAlert },
+  Escalated: { tone: "warning", icon: AlertCircle },
   // Repair statuses
+  Requested: { tone: "info", icon: ClipboardCheck },
+  "Tender Open": { tone: "accent", icon: Clock },
+  "Under Evaluation": { tone: "warning", icon: Clock },
+  Awarded: { tone: "success", icon: CheckCircle2 },
+  Selected: { tone: "success", icon: CheckCircle2 },
+  "Not selected": { tone: "neutral", icon: XCircle },
   Completed: { tone: "success", icon: CheckCircle2 },
   "In Progress": { tone: "info", icon: Wrench },
   Scheduled: { tone: "accent", icon: Clock },
@@ -85,6 +112,21 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Resent: { tone: "info", icon: Clock },
   Accepted: { tone: "success", icon: CheckCircle2 },
   Revoked: { tone: "error", icon: XCircle },
+  // Platform company subscriptions
+  Current: { tone: "success", icon: CheckCircle2 },
+  "Past Due": { tone: "error", icon: AlertCircle },
+  Trial: { tone: "info", icon: Clock },
+  // Platform workspace health & admin onboarding
+  "Invitation Pending": { tone: "warning", icon: Clock },
+  "Activation Incomplete": { tone: "warning", icon: AlertCircle },
+  "Not Invited": { tone: "neutral", icon: Clock },
+  "Not Started": { tone: "neutral", icon: Clock },
+  Open: { tone: "info", icon: AlertCircle },
+  "Waiting for Company": { tone: "warning", icon: Clock },
+  Resolved: { tone: "success", icon: CheckCircle2 },
+  Starter: { tone: "neutral", icon: CheckCircle2 },
+  Professional: { tone: "info", icon: CheckCircle2 },
+  Enterprise: { tone: "accent", icon: CheckCircle2 },
 };
 
 const TONE_CLASSES: Record<

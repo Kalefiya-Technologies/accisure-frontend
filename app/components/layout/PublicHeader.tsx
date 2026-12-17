@@ -3,9 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowRight, LayoutDashboard, Menu, X } from "lucide-react";
+import { ArrowRight, Menu, X } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
-import { useAuth } from "@/app/context/AuthContext";
 
 const PUBLIC_NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -18,7 +17,7 @@ const PUBLIC_NAV_LINKS = [
 /** Premium navigation bar for all public AcciSure website pages. */
 export function PublicHeader() {
   const pathname = usePathname();
-  const { currentUser, isHydrated } = useAuth();
+  const isHomePage = pathname === "/";
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -51,33 +50,17 @@ export function PublicHeader() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-3 lg:flex">
-          {isHydrated && currentUser ? (
+        {!isHomePage && (
+          <div className="hidden items-center gap-3 lg:flex">
             <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 rounded-lg bg-navy px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-navy/90"
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
-              <LayoutDashboard className="h-4 w-4 text-primary" />
-              Open Portal ({currentUser.firstName})
+              Insurance company sign in
+              <ArrowRight className="h-4 w-4" />
             </Link>
-          ) : (
-            <>
-              <Link
-                href="/login"
-                className="text-sm font-semibold text-navy/75 transition hover:text-navy"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/register"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
-              >
-                Get Started
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </>
-          )}
-        </div>
+          </div>
+        )}
 
         <button
           type="button"
@@ -115,36 +98,18 @@ export function PublicHeader() {
             })}
           </nav>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-navy/8 pt-4">
-            {isHydrated && currentUser ? (
+          {!isHomePage && (
+            <div className="mt-4 border-t border-navy/8 pt-4">
               <Link
-                href="/dashboard"
+                href="/login"
                 onClick={() => setMobileOpen(false)}
-                className="col-span-2 inline-flex items-center justify-center gap-2 rounded-lg bg-navy px-4 py-2.5 text-sm font-semibold text-card"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card"
               >
-                <LayoutDashboard className="h-4 w-4 text-primary" />
-                Open Portal ({currentUser.firstName})
+                Insurance company sign in
+                <ArrowRight className="h-4 w-4" />
               </Link>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="inline-flex items-center justify-center rounded-lg border border-navy/12 bg-card px-4 py-2.5 text-sm font-semibold text-navy"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/register"
-                  onClick={() => setMobileOpen(false)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card"
-                >
-                  Get Started
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
     </header>

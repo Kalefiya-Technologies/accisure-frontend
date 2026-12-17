@@ -20,20 +20,22 @@ export function KpiStrip({ cards }: KpiStripProps) {
       <h2 className="text-sm font-semibold uppercase tracking-wider text-navy/65">
         Snapshot
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {cards.map((card) => (
           <article
             key={card.id}
-            className="rounded-lg border border-border bg-card p-4"
+            className="min-w-0 rounded-lg border border-border bg-card p-4"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="text-xs font-semibold text-navy/75">{card.label}</p>
+              <p className="text-xs font-semibold leading-snug text-navy/75">
+                {card.label}
+              </p>
               <span
-                className={`inline-flex size-2.5 shrink-0 rounded-full ${TONE_DOT[card.tone]}`}
+                className={`mt-1 inline-flex size-2.5 shrink-0 rounded-full ${TONE_DOT[card.tone]}`}
                 aria-hidden="true"
               />
             </div>
-            <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-midnight">
+            <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-midnight sm:text-3xl">
               {card.value.toLocaleString()}
             </p>
           </article>

@@ -5,11 +5,16 @@ import {
   customerRegistrationRole,
   generateTotpCode,
   generateTotpSecret,
+  applicantRoleChangeAllowed,
+  homePathForRoles,
+  loginEntryForRoles,
+  migrateLegacyPlatformRole,
   isStaffAccount,
   isValidEmail,
   isValidEthiopianPhone,
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
+  normalizePhoneNumber,
   normalizePermission,
   resolveEffectivePermissions,
   verifyTotpCode,
@@ -18,6 +23,83 @@ import {
 describe("customerRegistrationRole", () => {
   it("only assigns Vehicle Owner to public registrations", () => {
     expect(customerRegistrationRole()).toBe("Vehicle Owner");
+  });
+});
+
+describe("homePathForRoles", () => {
+  it("sends specialist staff to their working module", () => {
+    expect(homePathForRoles(["Traffic Police"])).toBe("/police");
+    expect(homePathForRoles(["Surveyor"])).toBe("/operations/assessments");
+    expect(homePathForRoles(["Claims Fraud Investigator"])).toBe(
+      "/operations/investigations"
+    );
+    expect(homePathForRoles(["Garage Manager"])).toBe("/garage");
+    expect(homePathForRoles(["Platform Administrator"])).toBe("/platform");
+    expect(homePathForRoles(["System Administrator"])).toBe("/platform");
+    expect(homePathForRoles(["Insurer Applicant"])).toBe("/insurer-application");
+    expect(homePathForRoles(["Insurance Officer"])).toBe("/dashboard");
+  });
+});
+
+describe("migrateLegacyPlatformRole", () => {
+  it("renames legacy specialist roles", () => {
+    expect(migrateLegacyPlatformRole("Damage Assessor")).toBe("Surveyor");
+    expect(migrateLegacyPlatformRole("Surveyor")).toBe("Surveyor");
+    expect(migrateLegacyPlatformRole("Fraud Investigator")).toBe(
+      "Claims Fraud Investigator"
+    );
+  });
+});
+
+describe("login entry", () => {
+  it("keeps the platform administrator on the private entry", () => {
+    expect(loginEntryForRoles(["Platform Administrator"])).toBe("platform");
+    expect(loginEntryForRoles(["System Administrator"])).toBe("platform");
+    expect(loginEntryForRoles(["Insurance Officer"])).toBe("public");
+    expect(loginEntryForRoles(["Vehicle Owner"])).toBe("public");
+    expect(loginEntryForRoles(["Insurer Applicant"])).toBe("public");
+  });
+});
+
+describe("Insurer Applicant access", () => {
+  it("keeps an applicant on application permissions only", () => {
+    const permissions = resolveEffectivePermissions({
+      role: "Insurer Applicant",
+      roles: ["Insurer Applicant"],
+    });
+
+    expect(permissions).toEqual([
+      "insurer-application:view",
+      "insurer-application:edit",
+      "profile:password",
+    ]);
+    expect(permissions).not.toContain("dashboard:view");
+    expect(permissions).not.toContain("claim:approve");
+    expect(permissions).not.toContain("user:manage");
+    expect(
+      isStaffAccount({ role: "Insurer Applicant", roles: ["Insurer Applicant"] })
+    ).toBe(false);
+  });
+
+  it("refuses to turn an applicant account into an insurer workspace account", () => {
+    expect(
+      applicantRoleChangeAllowed(
+        ["Insurer Applicant"],
+        ["Insurer Applicant", "Insurance Officer"],
+        []
+      )
+    ).toEqual({
+      ok: false,
+      error:
+        "An applicant account cannot receive insurer workspace access. Approval and activation are separate steps.",
+    });
+    expect(
+      applicantRoleChangeAllowed([], ["Insurer Applicant"], [])
+    ).toEqual({
+      ok: false,
+      error:
+        "Insurer applicant accounts are created only through insurer registration.",
+    });
   });
 });
 
@@ -53,7 +135,6 @@ describe("resolveEffectivePermissions", () => {
 
   const operationsGrantsFor = (
     role:
-      | "Insurance Staff"
       | "Insurance Officer"
       | "Payment Administrator"
       | "System Administrator"
@@ -62,23 +143,7 @@ describe("resolveEffectivePermissions", () => {
       operationsPermissions.includes(permission)
     );
 
-  it("grants Insurance Staff the locked customer, vehicle, policy, and premium permissions", () => {
-    expect(operationsGrantsFor("Insurance Staff")).toEqual([
-      "customer:view",
-      "customer:create",
-      "customer:edit",
-      "customer:verify",
-      "vehicle:view",
-      "vehicle:create",
-      "vehicle:edit",
-      "policy:view",
-      "policy:create",
-      "policy:edit",
-      "premium:view",
-    ]);
-  });
-
-  it("grants Insurance Officer all Staff permissions plus officer operations", () => {
+  it("grants Insurance Officer the full operations permissions", () => {
     expect(operationsGrantsFor("Insurance Officer")).toEqual(
       operationsPermissions
     );
@@ -93,10 +158,20 @@ describe("resolveEffectivePermissions", () => {
     ]);
   });
 
-  it("grants System Administrator the union of all operations permissions", () => {
-    expect(operationsGrantsFor("System Administrator")).toEqual(
-      operationsPermissions
-    );
+  it("keeps Platform Administrator out of insurer operations", () => {
+    const permissions = resolveEffectivePermissions({
+      role: "Platform Administrator",
+      roles: ["Platform Administrator"],
+      customPermissions: ["claim:approve", "customer:view", "payment:process", "report:view"],
+    });
+    expect(permissions).toEqual([
+      "platform:view",
+      "user:manage",
+      "role:manage",
+      "notification:view",
+      "profile:password",
+    ]);
+    expect(operationsGrantsFor("Insurance Officer")).toEqual(operationsPermissions);
   });
 
   it("merges role permissions without duplicates", () => {
@@ -117,6 +192,86 @@ describe("resolveEffectivePermissions", () => {
     });
     expect(perms).not.toContain("user:manage");
     expect(perms).not.toContain("role:manage");
+  });
+
+  it("gives Traffic Police investigation access without insurer operations", () => {
+    const perms = resolveEffectivePermissions({
+      role: "Traffic Police",
+      roles: ["Traffic Police"],
+    });
+    expect(perms).toEqual(
+      expect.arrayContaining([
+        "dashboard:view",
+        "accident:view",
+        "police:view",
+        "police:investigate",
+        "police:record-report",
+      ])
+    );
+    expect(perms).not.toContain("claim:view");
+    expect(perms).not.toContain("user:manage");
+    expect(perms).not.toContain("police:refer");
+  });
+
+  it("lets officers refer cases and keeps admin operational-only on police records", () => {
+    const officer = resolveEffectivePermissions({
+      role: "Insurance Officer",
+      roles: ["Insurance Officer"],
+    });
+    const admin = resolveEffectivePermissions({
+      role: "Platform Administrator",
+      roles: ["Platform Administrator"],
+    });
+    expect(officer).toEqual(
+      expect.arrayContaining(["police:refer", "police:view"])
+    );
+    expect(officer).not.toContain("police:investigate");
+    expect(admin).not.toContain("police:refer");
+    expect(admin).not.toContain("police:view");
+    expect(admin).not.toContain("claim:view");
+  });
+
+  it("grants specialized permissions to the added spec roles", () => {
+    const underwriterPermissions = resolveEffectivePermissions({
+      role: "Underwriter",
+      roles: ["Underwriter"],
+    });
+    expect(underwriterPermissions).toEqual(
+      expect.arrayContaining(["policy:view", "policy:activate", "premium-rule:manage"])
+    );
+    expect(underwriterPermissions).not.toContain("premium:view");
+    expect(underwriterPermissions).not.toContain("premium:create");
+    expect(underwriterPermissions).not.toContain("premium:record-payment");
+    expect(
+      resolveEffectivePermissions({
+        role: "Settlement Approver",
+        roles: ["Settlement Approver"],
+      })
+    ).toEqual(expect.arrayContaining(["claim:approve", "settlement:approve"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Recovery Officer",
+        roles: ["Recovery Officer"],
+      })
+    ).toEqual(expect.arrayContaining(["recovery:view", "recovery:manage"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Tender Officer",
+        roles: ["Tender Officer"],
+      })
+    ).toEqual(expect.arrayContaining(["tender:view", "tender:manage"]));
+    expect(
+      resolveEffectivePermissions({
+        role: "Customer Service",
+        roles: ["Customer Service"],
+      })
+    ).not.toContain("customer:edit");
+    expect(
+      resolveEffectivePermissions({ role: "Auditor", roles: ["Auditor"] })
+    ).toEqual(expect.arrayContaining(["audit:view", "report:view"]));
+    expect(
+      resolveEffectivePermissions({ role: "Management", roles: ["Management"] })
+    ).toEqual(expect.arrayContaining(["analytics:view", "report:view"]));
   });
 });
 
@@ -201,11 +356,21 @@ describe("Ethiopian +251 phone normalization", () => {
       kind: "phone",
       value: "+251911223344",
     });
-    expect(normalizeAuthIdentifier(" Staff@AcciSure.com ")).toEqual({
+    expect(normalizeAuthIdentifier(" Officer@AcciSure.com ")).toEqual({
       kind: "email",
-      value: "staff@accisure.com",
+      value: "officer@accisure.com",
     });
     expect(normalizeAuthIdentifier("not-an-id")).toBeNull();
+  });
+});
+
+describe("normalizePhoneNumber", () => {
+  it("keeps Ethiopian local formats and accepts other country codes", () => {
+    expect(normalizePhoneNumber("0911223344")).toBe("+251911223344");
+    expect(normalizePhoneNumber("+14155552671")).toBe("+14155552671");
+    expect(normalizePhoneNumber("+44 7700 900123")).toBe("+447700900123");
+    expect(normalizePhoneNumber("911223344")).toBe("+251911223344");
+    expect(normalizePhoneNumber("5551234")).toBeNull();
   });
 });
 

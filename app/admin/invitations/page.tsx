@@ -1,14 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Clock,
-  Copy,
   History,
   MailPlus,
   RefreshCw,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
@@ -20,6 +19,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   SearchInput,
   SelectDropdown,
@@ -36,26 +36,37 @@ import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import type { UserRole } from "@/app/lib/auth-types";
 import type { Invitation, InvitationStatus } from "@/app/lib/platform-onboarding-types";
+import {
+  buildDemoInvitationLink,
+  invitationDisplayStatus,
+} from "@/app/lib/platform-onboarding-core";
 
 const INVITE_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer" },
-  { value: "Damage Assessor", label: "Damage Assessor" },
-  { value: "Fraud Investigator", label: "Fraud Investigator" },
+  { value: "Underwriter", label: "Underwriter" },
+  { value: "Surveyor", label: "Surveyor" },
+  { value: "Claims Fraud Investigator", label: "Claims Fraud Investigator" },
+  { value: "Settlement Approver", label: "Settlement Approver" },
   { value: "Payment Administrator", label: "Payment Administrator" },
+  { value: "Recovery Officer", label: "Recovery Officer" },
+  { value: "Tender Officer", label: "Tender Officer" },
+  { value: "Customer Service", label: "Customer Service" },
+  { value: "Auditor", label: "Auditor" },
+  { value: "Management", label: "Management" },
   { value: "Garage Manager", label: "Garage Manager" },
-  { value: "System Administrator", label: "System Administrator" },
 ];
 
 const STATUS_OPTIONS = [
   { value: "All", label: "All Invitation Statuses" },
   { value: "Pending", label: "Pending" },
   { value: "Resent", label: "Resent" },
-  { value: "Accepted", label: "Accepted" },
+  { value: "Accepted", label: "Activated" },
   { value: "Expired", label: "Expired" },
   { value: "Revoked", label: "Revoked" },
 ];
 
-export default function AdminInvitationsPage() {
+function AdminInvitationsContent() {
+  const searchParams = useSearchParams();
   const { currentUser, effectivePermissions } = useAuth();
   const { state: opsState } = useInsuranceOps();
   const { emitSystemNotification } = useNotifications();
@@ -68,14 +79,17 @@ export default function AdminInvitationsPage() {
     runExpirySweep,
   } = usePlatformOnboarding();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
 
+  useEffect(() => {
+    setQuery(searchParams.get("q") ?? "");
+  }, [searchParams]);
+
   // Create Invitation Modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [insurerName, setInsurerName] = useState("AcciSure Mutual");
-  const [insurerId, setInsurerId] = useState("insurer-demo-001");
+  const [insurerId, setInsurerId] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -90,6 +104,7 @@ export default function AdminInvitationsPage() {
   const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [demoInviteLink, setDemoInviteLink] = useState<string | null>(null);
 
   const insurerChoices = useMemo(() => {
     const approvedFromApps = state.applications
@@ -146,20 +161,19 @@ export default function AdminInvitationsPage() {
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   }, [state.invitationEvents, historyTarget]);
 
-  function copyLink(token?: string) {
-    if (!token || typeof window === "undefined") return;
-    const url = `${window.location.origin}/invite/accept?token=${encodeURIComponent(token)}`;
-    navigator.clipboard?.writeText(url);
-    showToast({ type: "success", title: "Invitation link copied", message: url });
-  }
-
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setCreateError(null);
+    const activeChoice =
+      insurerChoices.find((c) => c.id === insurerId) ?? insurerChoices[0];
+    if (!activeChoice) {
+      setCreateError("Approve an insurance company before issuing an invitation.");
+      return;
+    }
     const parsedTtl = Number.parseInt(ttlHours, 10);
     const res = issueInvitation(actor, {
-      insurerId,
-      insurerName,
+      insurerId: activeChoice.id,
+      insurerName: activeChoice.name,
       recipientName,
       email,
       phone,
@@ -180,10 +194,12 @@ export default function AdminInvitationsPage() {
       requiredPermission: "user:manage",
       targetPermission: "user:manage",
     });
+    const link = buildDemoInvitationLink(res.data.rawToken);
+    setDemoInviteLink(link);
     showToast({
       type: "success",
-      title: "Invitation created & logged",
-      message: `${res.data.invitation.id} issued for ${res.data.invitation.email}.`,
+      title: "Simulated invitation created",
+      message: `No email was sent. Copy the demo link for ${res.data.invitation.email}.`,
     });
     setRecipientName("");
     setEmail("");
@@ -207,10 +223,12 @@ export default function AdminInvitationsPage() {
       requiredPermission: "user:manage",
       targetPermission: "user:manage",
     });
+    const link = buildDemoInvitationLink(res.data.rawToken);
+    setDemoInviteLink(link);
     showToast({
       type: "info",
-      title: "Invitation resent",
-      message: `Resend #${res.data.invitation.resendCount} recorded; fresh token generated.`,
+      title: "Invitation resent (demo)",
+      message: `Resend #${res.data.invitation.resendCount}. No email was sent — copy the new demo link.`,
     });
   }
 
@@ -288,7 +306,7 @@ export default function AdminInvitationsPage() {
           </p>
           {i.acceptedAt && (
             <p className="font-mono text-[11px] text-success">
-              Accepted: {i.acceptedAt.replace("T", " ").slice(0, 16)}Z
+              Activated: {i.acceptedAt.replace("T", " ").slice(0, 16)}Z
             </p>
           )}
           {i.expiredAt && (
@@ -302,7 +320,9 @@ export default function AdminInvitationsPage() {
     {
       key: "status",
       header: "Status",
-      render: (i) => <StatusBadge status={i.status} showDot />,
+      render: (i) => (
+        <StatusBadge status={invitationDisplayStatus(i.status)} showDot />
+      ),
     },
     {
       key: "actions",
@@ -318,16 +338,6 @@ export default function AdminInvitationsPage() {
           >
             Lifecycle
           </Button>
-          {i.demoToken && (i.status === "Pending" || i.status === "Resent") && (
-            <Button
-              variant="outline"
-              size="xs"
-              leftIcon={<Copy className="h-3 w-3" />}
-              onClick={() => copyLink(i.demoToken)}
-            >
-              Link
-            </Button>
-          )}
           {i.status !== "Accepted" && i.status !== "Revoked" && (
             <Button
               variant="secondary"
@@ -366,13 +376,7 @@ export default function AdminInvitationsPage() {
         <div className="space-y-5">
           <PageHeader
             title="Onboarding Invitations & Lifecycle Audit"
-            description="Every invitation creation, resending (with token rotation), acceptance, and expiry event is hashed and permanently recorded."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Invitation Audit
-              </span>
-            }
+            description="Simulated invitations for demo onboarding. Creation, resend, activation, and expiry are recorded locally — no real email is sent."
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -397,6 +401,39 @@ export default function AdminInvitationsPage() {
               </div>
             }
           />
+
+          {demoInviteLink ? (
+            <section className={`${panel} space-y-3 p-4`}>
+              <AlertBanner
+                type="info"
+                title="Demo invitation link"
+                message="Copy this link for simulated activation. No email was delivered."
+              />
+              <p className="break-all font-mono text-xs text-midnight">{demoInviteLink}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(demoInviteLink);
+                    showToast({
+                      type: "success",
+                      title: "Copied",
+                      message: "Demo invitation link copied.",
+                    });
+                  } catch {
+                    showToast({
+                      type: "error",
+                      title: "Copy failed",
+                      message: "Copy the link manually.",
+                    });
+                  }
+                }}
+              >
+                Copy Invitation Link
+              </Button>
+            </section>
+          ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className={`${panel} p-4`}>
@@ -491,13 +528,15 @@ export default function AdminInvitationsPage() {
 
               <SelectDropdown
                 label="Approved Insurer / Tenant"
-                value={insurerId}
+                value={insurerId || insurerChoices[0]?.id || ""}
                 onChange={(e) => {
-                  const chosen = insurerChoices.find((c) => c.id === e.target.value);
                   setInsurerId(e.target.value);
-                  if (chosen) setInsurerName(chosen.name);
                 }}
-                options={insurerChoices.map((c) => ({ value: c.id, label: c.name }))}
+                options={
+                  insurerChoices.length > 0
+                    ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                    : [{ value: "", label: "No approved insurance companies yet" }]
+                }
               />
 
               <TextInput
@@ -592,16 +631,6 @@ export default function AdminInvitationsPage() {
                 <div>
                   Current Status: <StatusBadge status={historyTarget.status} showDot />
                 </div>
-                {historyTarget.demoToken &&
-                  (historyTarget.status === "Pending" || historyTarget.status === "Resent") && (
-                    <Link
-                      href={`/invite/accept?token=${encodeURIComponent(historyTarget.demoToken)}`}
-                      target="_blank"
-                      className="font-semibold text-primary underline"
-                    >
-                      Open Demo Acceptance Page
-                    </Link>
-                  )}
               </div>
 
               <ul className="space-y-2.5">
@@ -679,5 +708,13 @@ export default function AdminInvitationsPage() {
         )}
       </AppShell>
     </RoleGuard>
+  );
+}
+
+export default function AdminInvitationsPage() {
+  return (
+    <Suspense fallback={<PageLoader label="Loading invitations…" />}>
+      <AdminInvitationsContent />
+    </Suspense>
   );
 }

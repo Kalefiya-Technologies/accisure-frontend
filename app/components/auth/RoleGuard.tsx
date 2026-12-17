@@ -9,6 +9,7 @@ import { PageLoader } from "@/app/components/ui";
 
 export interface RoleGuardProps {
   requiredPermission?: Permission;
+  signInPath?: string;
   children: React.ReactNode;
 }
 
@@ -19,7 +20,11 @@ export interface RoleGuardProps {
  * - Pending / Unverified -> /verify-otp or /account-pending
  * - Missing permission -> /403
  */
-export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
+export function RoleGuard({
+  requiredPermission,
+  signInPath = "/login",
+  children,
+}: RoleGuardProps) {
   const router = useRouter();
   const { currentUser, isHydrated, hasPermission } = useAuth();
   const access = isHydrated && currentUser
@@ -27,8 +32,10 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
     : null;
   const accessAllowed = access?.ok;
   const accessRedirect =
-    access?.redirectTo === "/login" && currentUser?.status === "Suspended"
-      ? "/login?state=suspended"
+    access?.redirectTo === "/login"
+      ? currentUser?.status === "Suspended"
+        ? `${signInPath}?state=suspended`
+        : signInPath
       : access?.redirectTo;
   const hasRequiredPermission =
     !requiredPermission ||
@@ -38,7 +45,7 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
     if (!isHydrated) return;
 
     if (!currentUser) {
-      router.replace("/login");
+      router.replace(signInPath);
       return;
     }
 
@@ -59,12 +66,13 @@ export function RoleGuard({ requiredPermission, children }: RoleGuardProps) {
     accessRedirect,
     hasRequiredPermission,
     router,
+    signInPath,
   ]);
 
   if (!isHydrated) {
     return (
       <div className="mx-auto max-w-5xl p-6">
-        <PageLoader label="Initializing AcciSure portal..." />
+        <PageLoader label="Initializing the AcciSure platform..." />
       </div>
     );
   }

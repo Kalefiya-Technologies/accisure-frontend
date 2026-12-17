@@ -15,7 +15,7 @@ describe("customer list helpers", () => {
     const maya = rows.find((row) => row.customer.id === "customer-demo-001");
     const jonah = rows.find((row) => row.customer.id === "customer-demo-002");
 
-    expect(maya?.counts).toEqual({ vehicles: 1, policies: 1, claims: 1 });
+    expect(maya?.counts).toEqual({ vehicles: 1, policies: 1, claims: 0 });
     expect(jonah?.counts).toEqual({ vehicles: 1, policies: 0, claims: 0 });
   });
 

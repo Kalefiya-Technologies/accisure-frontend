@@ -54,11 +54,18 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "premium:record-payment",
   "premium:waive",
   "premium:cancel",
+  "premium-rule:manage",
   "accident:view",
+  "accident:create",
+  "accident:edit",
+  "accident:review",
   "claim:view",
   "claim:create",
+  "claim:edit",
+  "claim:evaluate",
   "claim:review",
   "claim:approve",
+  "claim:assign",
   "assessment:view",
   "assessment:review",
   "investigation:view",
@@ -68,12 +75,25 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "quotation:manage",
   "payment:view",
   "payment:process",
+  "settlement:approve",
+  "recovery:view",
+  "recovery:manage",
+  "tender:view",
+  "tender:manage",
+  "analytics:view",
   "notification:view",
   "report:view",
   "user:manage",
   "role:manage",
   "audit:view",
   "profile:password",
+  "platform:view",
+  "insurer-application:view",
+  "insurer-application:edit",
+  "police:view",
+  "police:refer",
+  "police:investigate",
+  "police:record-report",
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -82,8 +102,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "policy:view",
     "accident:view",
     "claim:view",
-    "claim:create",
     "notification:view",
+    "profile:password",
+  ],
+  "Insurer Applicant": [
+    "insurer-application:view",
+    "insurer-application:edit",
     "profile:password",
   ],
   "Insurance Officer": [
@@ -108,46 +132,40 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "premium:waive",
     "premium:cancel",
     "accident:view",
+    "accident:create",
+    "accident:edit",
+    "accident:review",
+    "police:view",
+    "police:refer",
     "claim:view",
+    "claim:create",
+    "claim:edit",
+    "claim:evaluate",
     "claim:review",
     "claim:approve",
+    "claim:assign",
+    "assessment:view",
+    "investigation:view",
+    "investigation:manage",
+    "repair:manage",
     "notification:view",
     "report:view",
     "profile:password",
   ],
-  "Insurance Staff": [
+  Surveyor: [
     "dashboard:view",
-    "customer:view",
-    "customer:create",
-    "customer:edit",
-    "customer:verify",
-    "vehicle:view",
-    "vehicle:create",
-    "vehicle:edit",
-    "policy:view",
-    "policy:create",
-    "policy:edit",
-    "premium:view",
     "accident:view",
     "claim:view",
-    "claim:review",
-    "claim:approve",
-    "notification:view",
-    "report:view",
-    "profile:password",
-  ],
-  "Damage Assessor": [
-    "dashboard:view",
-    "accident:view",
+    "claim:evaluate",
     "assessment:view",
     "assessment:review",
     "notification:view",
-    "report:view",
     "profile:password",
   ],
-  "Fraud Investigator": [
+  "Claims Fraud Investigator": [
     "dashboard:view",
     "accident:view",
+    "claim:view",
     "investigation:view",
     "investigation:manage",
     "notification:view",
@@ -174,35 +192,158 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "report:view",
     "profile:password",
   ],
+  "Platform Administrator": [
+    "platform:view",
+    "user:manage",
+    "role:manage",
+    "notification:view",
+    "profile:password",
+  ],
   "System Administrator": [
+    "platform:view",
+    "user:manage",
+    "role:manage",
+    "notification:view",
+    "profile:password",
+  ],
+  Underwriter: [
     "dashboard:view",
     "customer:view",
-    "customer:create",
-    "customer:edit",
-    "customer:verify",
-    "customer:manage-status",
     "vehicle:view",
-    "vehicle:create",
-    "vehicle:edit",
-    "vehicle:verify",
     "policy:view",
     "policy:create",
     "policy:edit",
     "policy:activate",
     "policy:cancel",
-    "premium:view",
-    "premium:create",
-    "premium:record-payment",
-    "premium:waive",
-    "premium:cancel",
-    "user:manage",
-    "role:manage",
-    "audit:view",
+    "premium-rule:manage",
     "notification:view",
     "report:view",
     "profile:password",
   ],
+  "Settlement Approver": [
+    "dashboard:view",
+    "claim:view",
+    "claim:review",
+    "claim:approve",
+    "assessment:view",
+    "investigation:view",
+    "payment:view",
+    "settlement:approve",
+    "notification:view",
+    "report:view",
+    "profile:password",
+  ],
+  "Recovery Officer": [
+    "dashboard:view",
+    "accident:view",
+    "claim:view",
+    "recovery:view",
+    "recovery:manage",
+    "payment:view",
+    "notification:view",
+    "report:view",
+    "profile:password",
+  ],
+  "Tender Officer": [
+    "dashboard:view",
+    "accident:view",
+    "claim:view",
+    "assessment:view",
+    "garage:view",
+    "tender:view",
+    "tender:manage",
+    "notification:view",
+    "report:view",
+    "profile:password",
+  ],
+  "Customer Service": [
+    "dashboard:view",
+    "customer:view",
+    "vehicle:view",
+    "policy:view",
+    "accident:view",
+    "accident:create",
+    "accident:edit",
+    "claim:view",
+    "claim:create",
+    "notification:view",
+    "profile:password",
+  ],
+  Auditor: [
+    "dashboard:view",
+    "customer:view",
+    "vehicle:view",
+    "policy:view",
+    "premium:view",
+    "accident:view",
+    "claim:view",
+    "assessment:view",
+    "investigation:view",
+    "garage:view",
+    "payment:view",
+    "recovery:view",
+    "tender:view",
+    "audit:view",
+    "report:view",
+    "notification:view",
+    "profile:password",
+  ],
+  Management: [
+    "dashboard:view",
+    "customer:view",
+    "vehicle:view",
+    "policy:view",
+    "premium:view",
+    "accident:view",
+    "claim:view",
+    "assessment:view",
+    "investigation:view",
+    "garage:view",
+    "payment:view",
+    "recovery:view",
+    "tender:view",
+    "audit:view",
+    "report:view",
+    "analytics:view",
+    "notification:view",
+    "profile:password",
+  ],
+  "Traffic Police": [
+    "dashboard:view",
+    "accident:view",
+    "police:view",
+    "police:investigate",
+    "police:record-report",
+    "notification:view",
+    "profile:password",
+  ],
 };
+
+/** Role-specific landing path after a successful sign-in. */
+export function homePathForRoles(roles: UserRole[]): string {
+  if (roles.includes("Traffic Police")) return "/police";
+  if (roles.includes("Surveyor")) return "/operations/assessments";
+  if (roles.includes("Claims Fraud Investigator"))
+    return "/operations/investigations";
+  if (roles.includes("Garage Manager")) return "/garage";
+  if (roles.includes("Payment Administrator")) return "/operations/finance";
+  if (roles.includes("Recovery Officer")) return "/operations/recovery";
+  if (roles.includes("Tender Officer")) return "/tenders";
+  if (roles.includes("Settlement Approver")) return "/operations/settlements";
+  if (roles.includes("Underwriter")) return "/operations/premium-rules";
+  if (roles.includes("Auditor")) return "/operations/audit";
+  if (roles.includes("Management")) return "/operations/analytics";
+  if (
+    (roles.includes("Platform Administrator") || roles.includes("System Administrator")) &&
+    !roles.some(isInsurerWorkspaceRole)
+  ) {
+    return "/platform";
+  }
+  if (roles.includes("Insurer Applicant") && !roles.some(isStaffRole)) {
+    return "/insurer-application";
+  }
+  return "/dashboard";
+}
 
 export function normalizePermission(permission: Permission): Permission {
   return PERMISSION_ALIASES[permission] ?? permission;
@@ -223,7 +364,86 @@ export function resolveEffectivePermissions(
   for (const customPermission of account.customPermissions ?? []) {
     merged.add(normalizePermission(customPermission));
   }
+  const assigned = account.roles && account.roles.length > 0 ? account.roles : [account.role];
+  if (assigned.length > 0 && assigned.every(isPlatformRole)) {
+    const allowed = new Set<Permission>(PLATFORM_ADMIN_PERMISSIONS);
+    return Array.from(merged).filter((permission) => allowed.has(permission));
+  }
   return Array.from(merged);
+}
+
+export const PLATFORM_ADMIN_ROLE = "Platform Administrator" as const;
+
+export const PLATFORM_ADMIN_PERMISSIONS: Permission[] = [
+  "platform:view",
+  "user:manage",
+  "role:manage",
+  "notification:view",
+  "profile:password",
+];
+
+const INSURER_WORKSPACE_ROLES = new Set<UserRole>([
+  "Insurance Officer",
+  "Underwriter",
+  "Surveyor",
+  "Claims Fraud Investigator",
+  "Settlement Approver",
+  "Garage Manager",
+  "Payment Administrator",
+  "Recovery Officer",
+  "Tender Officer",
+  "Customer Service",
+  "Auditor",
+  "Management",
+  "Traffic Police",
+]);
+
+export function isInsurerWorkspaceRole(role: UserRole): boolean {
+  return INSURER_WORKSPACE_ROLES.has(role);
+}
+
+export function isPlatformRole(role: UserRole): boolean {
+  return role === "Platform Administrator" || role === "System Administrator";
+}
+
+export function loginEntryForRoles(roles: UserRole[]): "platform" | "public" {
+  const migrated = roles.map(migrateLegacyPlatformRole);
+  if (
+    migrated.includes("Platform Administrator") &&
+    !migrated.some(isInsurerWorkspaceRole)
+  ) {
+    return "platform";
+  }
+  return "public";
+}
+
+export function migrateLegacyPlatformRole(role: UserRole | string): UserRole {
+  if (role === "System Administrator") return "Platform Administrator";
+  if (role === "Damage Assessor") return "Surveyor";
+  if (role === "Fraud Investigator") return "Claims Fraud Investigator";
+  return role as UserRole;
+}
+
+export function platformAccessChangeAllowed(
+  nextRoles: UserRole[],
+  nextCustomPermissions: Permission[]
+): { ok: true } | { ok: false; error: string } {
+  const roles = nextRoles.map(migrateLegacyPlatformRole);
+  if (!roles.includes("Platform Administrator")) return { ok: true };
+  if (roles.some((role) => role !== "Platform Administrator")) {
+    return {
+      ok: false,
+      error: "A Platform Administrator cannot receive insurer workspace access.",
+    };
+  }
+  const allowed = new Set<Permission>(PLATFORM_ADMIN_PERMISSIONS);
+  if (nextCustomPermissions.some((permission) => !allowed.has(normalizePermission(permission)))) {
+    return {
+      ok: false,
+      error: "A Platform Administrator cannot receive insurer operational permissions.",
+    };
+  }
+  return { ok: true };
 }
 
 export function isValidEmail(email: string): boolean {
@@ -263,6 +483,29 @@ export function isValidEthiopianPhone(raw: string): boolean {
   return normalizeEthiopianPhone(raw) !== null;
 }
 
+/**
+ * Normalizes phone numbers to E.164 when possible.
+ * Ethiopian local formats still resolve via normalizeEthiopianPhone;
+ * other numbers must already include an international country code.
+ */
+export function normalizePhoneNumber(raw: string): string | null {
+  const ethiopian = normalizeEthiopianPhone(raw);
+  if (ethiopian) return ethiopian;
+
+  const compact = raw.trim().replace(/[\s\-().]/g, "");
+  if (!compact) return null;
+
+  let digits = compact;
+  if (digits.startsWith("00")) digits = `+${digits.slice(2)}`;
+  if (!digits.startsWith("+")) return null;
+  if (!/^\+[1-9]\d{7,14}$/.test(digits)) return null;
+  return digits;
+}
+
+export function isValidPhoneNumber(raw: string): boolean {
+  return normalizePhoneNumber(raw) !== null;
+}
+
 export function normalizeAuthIdentifier(
   raw: string
 ): { kind: "phone" | "email"; value: string } | null {
@@ -278,8 +521,41 @@ export function normalizeAuthIdentifier(
   return null;
 }
 
+const NON_STAFF_ROLES = new Set<UserRole>(["Vehicle Owner", "Insurer Applicant"]);
+
 export function isStaffRole(role: UserRole): boolean {
-  return role !== "Vehicle Owner";
+  return !NON_STAFF_ROLES.has(role);
+}
+
+export function applicantRoleChangeAllowed(
+  currentRoles: UserRole[],
+  nextRoles: UserRole[],
+  nextCustomPermissions: Permission[]
+): { ok: true } | { ok: false; error: string } {
+  const nextHasApplicant = nextRoles.includes("Insurer Applicant");
+  const currentHasApplicant = currentRoles.includes("Insurer Applicant");
+  if (!nextHasApplicant && !currentHasApplicant) return { ok: true };
+  if (!currentHasApplicant && nextHasApplicant) {
+    return {
+      ok: false,
+      error: "Insurer applicant accounts are created only through insurer registration.",
+    };
+  }
+  if (nextRoles.some((role) => role !== "Insurer Applicant")) {
+    return {
+      ok: false,
+      error:
+        "An applicant account cannot receive insurer workspace access. Approval and activation are separate steps.",
+    };
+  }
+  const allowed = new Set<Permission>(ROLE_PERMISSIONS["Insurer Applicant"]);
+  if (nextCustomPermissions.some((permission) => !allowed.has(normalizePermission(permission)))) {
+    return {
+      ok: false,
+      error: "An applicant account cannot receive insurer workspace permissions.",
+    };
+  }
+  return { ok: true };
 }
 
 export function isStaffAccount(

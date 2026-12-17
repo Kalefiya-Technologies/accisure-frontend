@@ -3,7 +3,7 @@
 import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Building2, MailCheck, ShieldCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
+import { Building2, MailCheck, SlidersHorizontal, UserPlus, X } from "lucide-react";
 import {
   ALL_GRANULAR_PERMISSIONS,
   AccountStatus,
@@ -12,8 +12,14 @@ import {
   UserRole,
   useAuth,
 } from "@/app/context/AuthContext";
-import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import {
+  isInsurerWorkspaceRole,
+  isPlatformRole,
+  normalizeEthiopianPhone,
+} from "@/app/lib/auth-core";
+import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
+import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -36,11 +42,19 @@ import {
 const ALL_ROLES: UserRole[] = [
   "Vehicle Owner",
   "Insurance Officer",
-  "Damage Assessor",
-  "Fraud Investigator",
+  "Underwriter",
+  "Surveyor",
+  "Claims Fraud Investigator",
+  "Settlement Approver",
   "Garage Manager",
   "Payment Administrator",
-  "System Administrator",
+  "Recovery Officer",
+  "Tender Officer",
+  "Customer Service",
+  "Auditor",
+  "Management",
+  "Traffic Police",
+  "Platform Administrator",
 ];
 
 const ROLE_OPTIONS = [
@@ -67,12 +81,39 @@ function AdminUsersContent() {
     createAccountByAdmin,
   } = useAuth();
   const { emitSystemNotification } = useNotifications();
+  const { state: opsState } = useInsuranceOps();
+  const { state: onboardingState } = usePlatformOnboarding();
   const { showToast } = useToast();
+
+  const insurerChoices = useMemo(() => {
+    const combined = new Map<string, string>();
+    for (const c of opsState.insuranceCompanies) combined.set(c.id, c.name);
+    for (const app of onboardingState.applications) {
+      if (app.status === "Approved" && app.approvedInsurerId) {
+        combined.set(app.approvedInsurerId, app.companyName);
+      }
+    }
+    return Array.from(combined.entries()).map(([id, name]) => ({ id, name }));
+  }, [opsState.insuranceCompanies, onboardingState.applications]);
+
+  const insurerNameById = useMemo(
+    () => new Map(insurerChoices.map((c) => [c.id, c.name])),
+    [insurerChoices]
+  );
 
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
+
+  const directoryMode = useMemo(() => {
+    const roles = currentUser?.roles?.length
+      ? currentUser.roles
+      : currentUser
+        ? [currentUser.role]
+        : [];
+    return roles.length > 0 && roles.every(isPlatformRole);
+  }, [currentUser]);
 
   const [statusChangeTarget, setStatusChangeTarget] = useState<{
     account: UserAccount;
@@ -83,28 +124,35 @@ function AdminUsersContent() {
   const [accessTarget, setAccessTarget] = useState<UserAccount | null>(null);
   const [draftRoles, setDraftRoles] = useState<UserRole[]>([]);
   const [draftPerms, setDraftPerms] = useState<Permission[]>([]);
+  const [draftInsurerId, setDraftInsurerId] = useState<string>("");
   const [accessError, setAccessError] = useState<string | null>(null);
 
   // Staff / User creation modal
   const [inviteOpen, setInviteOpen] = useState(
-    () => searchParams.get("action") === "create-user",
+    () => !directoryMode && searchParams.get("action") === "create-user",
   );
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<UserRole>("Insurance Officer");
+  const [selectedInsurerId, setSelectedInsurerId] = useState<string>("");
   const [password, setPassword] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
 
-  const nonSeedAccounts = useMemo(
-    () => accounts.filter((a) => !a.isSeed),
-    [accounts],
-  );
+  const directoryAccounts = useMemo(() => {
+    const liveAccounts = accounts.filter((a) => !a.isSeed);
+    if (!directoryMode) return liveAccounts;
+    return liveAccounts.filter((a) => {
+      const roles = a.roles?.length ? a.roles : [a.role];
+      if (roles.every(isPlatformRole)) return false;
+      return Boolean(a.insurerId) || roles.some(isInsurerWorkspaceRole);
+    });
+  }, [accounts, directoryMode]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return nonSeedAccounts.filter((a) => {
+    return directoryAccounts.filter((a) => {
       const matchesRole =
         roleFilter === "All" || a.roles.includes(roleFilter as UserRole);
       const matchesStatus =
@@ -114,10 +162,14 @@ function AdminUsersContent() {
         a.id.toLowerCase().includes(q) ||
         a.firstName.toLowerCase().includes(q) ||
         a.lastName.toLowerCase().includes(q) ||
-        a.email.toLowerCase().includes(q);
+        a.email.toLowerCase().includes(q) ||
+        (a.insurerId &&
+          (insurerNameById.get(a.insurerId) ?? a.insurerId)
+            .toLowerCase()
+            .includes(q));
       return matchesRole && matchesStatus && matchesQuery;
     });
-  }, [nonSeedAccounts, query, roleFilter, statusFilter]);
+  }, [directoryAccounts, insurerNameById, query, roleFilter, statusFilter]);
 
   const pageSize = 6;
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -126,6 +178,7 @@ function AdminUsersContent() {
     setAccessTarget(account);
     setDraftRoles(account.roles.length > 0 ? account.roles : [account.role]);
     setDraftPerms(account.customPermissions ?? []);
+    setDraftInsurerId(account.insurerId ?? insurerChoices[0]?.id ?? "");
     setAccessError(null);
   }
 
@@ -147,7 +200,20 @@ function AdminUsersContent() {
     e.preventDefault();
     if (!accessTarget) return;
     setAccessError(null);
-    const res = updateAccountAccess(accessTarget.id, draftRoles, draftPerms);
+    const needsInsurer = draftRoles.some(isInsurerWorkspaceRole);
+    const resolvedInsurerId = needsInsurer
+      ? (draftInsurerId || insurerChoices[0]?.id || "").trim()
+      : undefined;
+    if (needsInsurer && !resolvedInsurerId) {
+      setAccessError("Select an approved insurance company workspace for insurer staff roles.");
+      return;
+    }
+    const res = updateAccountAccess(
+      accessTarget.id,
+      draftRoles,
+      draftPerms,
+      resolvedInsurerId
+    );
     if (!res.ok) {
       setAccessError(res.error ?? "Unable to update access.");
       return;
@@ -217,6 +283,14 @@ function AdminUsersContent() {
       setInviteError("Temporary password must be at least 8 characters.");
       return;
     }
+    const needsInsurer = isInsurerWorkspaceRole(role);
+    const resolvedInsurerId = needsInsurer
+      ? (selectedInsurerId || insurerChoices[0]?.id || "").trim()
+      : undefined;
+    if (needsInsurer && !resolvedInsurerId) {
+      setInviteError("Approve an insurance company before creating insurer workspace staff.");
+      return;
+    }
 
     const res = createAccountByAdmin({
       firstName,
@@ -225,6 +299,7 @@ function AdminUsersContent() {
       phone: normalizedPhone,
       password,
       role,
+      insurerId: resolvedInsurerId,
     });
 
     if (!res.ok) {
@@ -280,6 +355,11 @@ function AdminUsersContent() {
             {a.lastName}
           </p>
           <p className="text-xs text-navy/65">{a.email}</p>
+          {a.insurerId && (
+            <p className="text-[11px] font-medium text-primary">
+              {insurerNameById.get(a.insurerId) ?? a.insurerId}
+            </p>
+          )}
         </div>
       ),
     },
@@ -324,6 +404,11 @@ function AdminUsersContent() {
       header: "Actions",
       align: "right",
       render: (a) => {
+        if (directoryMode) {
+          return (
+            <span className="text-xs font-medium text-navy/55">View only</span>
+          );
+        }
         const isSelf = currentUser?.id === a.id;
         return (
           <div className="flex items-center justify-end gap-1.5">
@@ -339,6 +424,7 @@ function AdminUsersContent() {
               <ActionButton
                 intent="approve"
                 size="xs"
+                disabled={isSelf}
                 onClick={() =>
                   setStatusChangeTarget({ account: a, nextStatus: "Active" })
                 }
@@ -365,39 +451,59 @@ function AdminUsersContent() {
   ];
 
   return (
-    <RoleGuard requiredPermission="user:manage">
-      <AppShell breadcrumbs={[{ label: "Administration" }]}>
+    <RoleGuard
+      requiredPermission="user:manage"
+      signInPath={directoryMode ? "/platform/login" : "/login"}
+    >
+      <AppShell breadcrumbs={[{ label: directoryMode ? "Employee Directory" : "Administration" }]}>
         <div className="space-y-5">
           <PageHeader
-            title="User, Role & Permission Administration"
-            description="Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
-            badge={
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-card">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Administration
-              </span>
+            title={
+              directoryMode
+                ? "Employee Directory"
+                : "User, Role & Permission Administration"
+            }
+            description={
+              directoryMode
+                ? "Read-only view of company staff across insurer workspaces. Platform administrators can view employee, company and status — role assignment stays with the Company Administrator."
+                : "Provision accounts, assign multiple roles or individual permissions, and enforce account activation or suspension."
             }
             actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href="/admin/insurer-applications">
-                  <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
-                    Insurer Applications
+              directoryMode ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href="/platform/companies">
+                    <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
+                      Companies
+                    </Button>
+                  </Link>
+                  <Link href="/admin/invitations">
+                    <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
+                      Invitations
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href="/admin/insurer-applications">
+                    <Button variant="outline" size="md" leftIcon={<Building2 className="h-4 w-4" />}>
+                      Insurer Applications
+                    </Button>
+                  </Link>
+                  <Link href="/admin/invitations">
+                    <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
+                      Invitations
+                    </Button>
+                  </Link>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    leftIcon={<UserPlus className="h-4 w-4" />}
+                    onClick={() => setInviteOpen(true)}
+                  >
+                    Create Staff Account
                   </Button>
-                </Link>
-                <Link href="/admin/invitations">
-                  <Button variant="outline" size="md" leftIcon={<MailCheck className="h-4 w-4" />}>
-                    Invitations
-                  </Button>
-                </Link>
-                <Button
-                  variant="primary"
-                  size="md"
-                  leftIcon={<UserPlus className="h-4 w-4" />}
-                  onClick={() => setInviteOpen(true)}
-                >
-                  Create Staff Account
-                </Button>
-              </div>
+                </div>
+              )
             }
           />
 
@@ -444,13 +550,17 @@ function AdminUsersContent() {
             columns={columns}
             keyExtractor={(a) => a.id}
             emptyTitle={
-              nonSeedAccounts.length === 0
-                ? "No registered user accounts"
+              directoryAccounts.length === 0
+                ? directoryMode
+                  ? "No company employees found"
+                  : "No registered user accounts"
                 : "No matching accounts"
             }
             emptyDescription={
-              nonSeedAccounts.length === 0
-                ? "Accounts created by administrators or registered through the portal will appear here."
+              directoryAccounts.length === 0
+                ? directoryMode
+                  ? "Employees appear here after they are provisioned inside a company workspace."
+                  : "Accounts created by administrators or registered through the portal will appear here."
                 : "Adjust your search or role filters to view user accounts."
             }
           />
@@ -526,6 +636,21 @@ function AdminUsersContent() {
                 </div>
               </div>
 
+              {draftRoles.some(isInsurerWorkspaceRole) && (
+                <div className="space-y-1.5 border-t border-navy/10 pt-3">
+                  <SelectDropdown
+                    label="Insurance Company Workspace"
+                    value={draftInsurerId || insurerChoices[0]?.id || ""}
+                    onChange={(e) => setDraftInsurerId(e.target.value)}
+                    options={
+                      insurerChoices.length > 0
+                        ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                        : [{ value: "", label: "No approved insurance companies yet" }]
+                    }
+                  />
+                </div>
+              )}
+
               <div className="space-y-2 border-t border-navy/10 pt-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-navy/65">
                   Individual Custom Permissions
@@ -569,7 +694,7 @@ function AdminUsersContent() {
         )}
 
         {/* Invite / Provision Staff Account Modal */}
-        {inviteOpen && (
+        {inviteOpen && !directoryMode && (
           <div
             className="fixed inset-0 z-40 flex items-center justify-center bg-navy/45 p-4 backdrop-blur-xs"
             onClick={() => setInviteOpen(false)}
@@ -585,8 +710,9 @@ function AdminUsersContent() {
                     Provision Staff or Partner Account
                   </h2>
                   <p className="text-xs text-navy/65">
-                    Authorized System Administrators can create staff, garage,
-                    or operational accounts directly.
+                    Authorized Platform Administrators can create insurer staff
+                    accounts. This does not give the Platform Administrator
+                    access to insurer claims, customers, or payments.
                   </p>
                 </div>
                 <button
@@ -639,6 +765,20 @@ function AdminUsersContent() {
                   placeholder="+251911000000"
                 />
               </div>
+
+              {isInsurerWorkspaceRole(role) && (
+                <SelectDropdown
+                  label="Insurance Company Workspace"
+                  required
+                  value={selectedInsurerId || insurerChoices[0]?.id || ""}
+                  onChange={(e) => setSelectedInsurerId(e.target.value)}
+                  options={
+                    insurerChoices.length > 0
+                      ? insurerChoices.map((c) => ({ value: c.id, label: c.name }))
+                      : [{ value: "", label: "No approved insurance companies yet" }]
+                  }
+                />
+              )}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectDropdown

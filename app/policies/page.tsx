@@ -20,6 +20,7 @@ import {
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { vehicleDetailHref } from "@/app/vehicles/vehicle-list-core";
 import {
@@ -55,7 +56,8 @@ const PAGE_SIZE = 8;
 function PoliciesPageContent() {
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const { state, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const today = useTodayDateOnly();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");

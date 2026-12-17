@@ -34,10 +34,18 @@ export const DATE_PRESETS: DatePresetOption[] = [
   { key: "last_month", label: "Last Month" },
 ];
 
+/** Operational timezone for Ethiopian insurer workspaces. */
+export const BUSINESS_TIMEZONE = "Africa/Addis_Ababa";
+
 /** Returns the browser IANA timezone, falling back to UTC on SSR. */
 export function getLocalTimeZone(): string {
   if (typeof Intl === "undefined") return "UTC";
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+/** Company operational timezone used by insurer dashboards and date filters. */
+export function getBusinessTimeZone(): string {
+  return BUSINESS_TIMEZONE;
 }
 
 /** Formats a Date object as YYYY-MM-DD in the specified IANA timezone. */

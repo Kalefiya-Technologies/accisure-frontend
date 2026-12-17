@@ -363,7 +363,7 @@ describe("Invitation Lifecycle Recording (Created, Resent, Accepted, Expired)", 
         recipientName: "Tewodros Kassahun",
         email: "ted@accisure-demo.et",
         phone: "+251911332211",
-        role: "Damage Assessor",
+        role: "Surveyor",
         ttlHours: 1,
       },
       "2026-12-09T08:00:00.000Z"

@@ -29,6 +29,7 @@ import {
   getPremiumBalanceRemaining,
 } from "@/app/lib/insurance-ops-core";
 import type { PaymentTransaction } from "@/app/lib/insurance-ops-types";
+import { useScopedOpsState } from "@/app/lib/use-staff-insurer";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import {
   canCloseOpenPremium,
@@ -90,12 +91,13 @@ export function PremiumDetailContent() {
   const router = useRouter();
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
   const {
-    state,
+    state: rawState,
     isHydrated,
     recordPremiumPayment,
     waivePremium,
     cancelPremium,
   } = useInsuranceOps();
+  const state = useScopedOpsState(rawState);
   const { showToast } = useToast();
 
   const today = useTodayDateOnly();
@@ -463,7 +465,7 @@ export function PremiumDetailContent() {
               </dl>
             </section>
 
-            <section className={`${panel} p-5`}>
+            <section id="payment-transactions" className={`${panel} p-5`}>
               <div className="border-b border-border pb-4">
                 <h2 className="text-lg font-semibold text-midnight">
                   Payment transactions

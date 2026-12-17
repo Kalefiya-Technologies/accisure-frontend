@@ -8,6 +8,7 @@ export interface OperationRecord {
   date: string;
   metric: string;
   status: string;
+  href?: string;
 }
 
 export interface OperationsSectionPayload {
@@ -79,13 +80,13 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     section: "assessments",
     title: "Damage Assessment Workspace",
     description:
-      "Assigned vehicle damage assessments, preliminary AI evaluation scores, and pending assessor reviews.",
-    breadcrumb: "Assessment",
+      "Assigned vehicle damage assessments, preliminary AI evaluation scores, and pending surveyor reviews. The Surveyor submits the assessment; an authorized insurance officer decides the claim.",
+    breadcrumb: "Damage Assessments",
     requiredPermission: "assessment:view",
     columns: {
       idLabel: "Assessment ID",
       primaryLabel: "Claim & Vehicle",
-      actorLabel: "Assigned Assessor",
+      actorLabel: "Assigned Surveyor",
       dateLabel: "Assigned Date",
       metricLabel: "AI Match Score",
     },
@@ -93,17 +94,17 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
   },
   investigations: {
     section: "investigations",
-    title: "Fraud Investigation Desk",
+    title: "Claims Fraud Investigation Workspace",
     description:
-      "Flagged claims, triggered risk indicators, active investigation assignments, and submitted reports.",
-    breadcrumb: "Investigation",
+      "Review flagged insurance claims, investigate suspicious activities, analyze risk indicators, document findings, and submit investigation reports. AI risk indicators support investigation and do not declare fraud. Final claim decisions stay with authorized insurance officers.",
+    breadcrumb: "Fraud Investigations",
     requiredPermission: "investigation:view",
     columns: {
       idLabel: "Case ID",
       primaryLabel: "Flagged Claim & Risk Indicator",
-      actorLabel: "Lead Investigator",
+      actorLabel: "Assigned Investigator",
       dateLabel: "Flagged Date",
-      metricLabel: "Risk Score",
+      metricLabel: "Status",
     },
     records: [],
   },
@@ -127,15 +128,15 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     section: "finance",
     title: "Finance & Settlement Payments",
     description:
-      "Approved claim settlements, payment processing queues, completed payouts, and failed retries.",
-    breadcrumb: "Finance",
+      "Prepare and process approved claim settlements. Payment Administrators cannot change an approved settlement amount. Failed payments can be retried safely without creating duplicates.",
+    breadcrumb: "Settlements & Payments",
     requiredPermission: "payment:view",
     columns: {
-      idLabel: "Transaction ID",
-      primaryLabel: "Settlement & Claim",
-      actorLabel: "Recipient",
-      dateLabel: "Processed Date",
-      metricLabel: "Amount",
+      idLabel: "Settlement ID",
+      primaryLabel: "Claim & Customer",
+      actorLabel: "Payment Method",
+      dateLabel: "Payment Date",
+      metricLabel: "Approved Amount",
     },
     records: [],
   },
@@ -168,6 +169,86 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
       actorLabel: "Scope",
       dateLabel: "Generated",
       metricLabel: "Summary",
+    },
+    records: [],
+  },
+  "premium-rules": {
+    section: "premium-rules",
+    title: "Underwriting & Premium Rules",
+    description:
+      "Define motor premium rules for coverage types, base rates, deductibles, and risk loading. Underwriters submit rules for approval; authorized managers activate them. Historical policies keep the premium calculation recorded at issue.",
+    breadcrumb: "Premium Rules",
+    requiredPermission: "premium-rule:manage",
+    columns: {
+      idLabel: "Rule Name",
+      primaryLabel: "Coverage & Vehicle Category",
+      actorLabel: "Base Rate / Deductible",
+      dateLabel: "Effective Date",
+      metricLabel: "Status Detail",
+    },
+    records: [],
+  },
+  settlements: {
+    section: "settlements",
+    title: "Settlement Approvals (Checker)",
+    description:
+      "Maker-checker review queue for approving or returning proposed claim settlements prior to payout.",
+    breadcrumb: "Settlement Approvals",
+    requiredPermission: "settlement:approve",
+    columns: {
+      idLabel: "Settlement ID",
+      primaryLabel: "Claim & Policyholder",
+      actorLabel: "Prepared By",
+      dateLabel: "Submitted Date",
+      metricLabel: "Approved Amount",
+    },
+    records: [],
+  },
+  recovery: {
+    section: "recovery",
+    title: "Subrogation & Recovery Cases",
+    description:
+      "Third-party recovery demands, counterparty insurer references, and subrogation collections.",
+    breadcrumb: "Subrogation & Recovery",
+    requiredPermission: "recovery:view",
+    columns: {
+      idLabel: "Recovery ID",
+      primaryLabel: "Claim & Counterparty",
+      actorLabel: "Recovery Officer",
+      dateLabel: "Opened Date",
+      metricLabel: "Recovery Target",
+    },
+    records: [],
+  },
+  audit: {
+    section: "audit",
+    title: "System Audit Trail",
+    description:
+      "Read-only compliance log of policy, claim, settlement, role, and permission changes.",
+    breadcrumb: "Audit Logs",
+    requiredPermission: "audit:view",
+    columns: {
+      idLabel: "Audit ID",
+      primaryLabel: "Event & Entity",
+      actorLabel: "Actor",
+      dateLabel: "Timestamp",
+      metricLabel: "Module",
+    },
+    records: [],
+  },
+  analytics: {
+    section: "analytics",
+    title: "Management Analytics",
+    description:
+      "Executive loss-ratio trends, claims cycle times, salvage recovery, and insurer KPIs.",
+    breadcrumb: "Management Analytics",
+    requiredPermission: "analytics:view",
+    columns: {
+      idLabel: "Metric ID",
+      primaryLabel: "KPI & Segment",
+      actorLabel: "Owner",
+      dateLabel: "Period",
+      metricLabel: "Value",
     },
     records: [],
   },

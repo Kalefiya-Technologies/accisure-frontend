@@ -20,6 +20,10 @@ vi.mock("@/app/components/customers/CustomerDetailShell", () => ({
     createElement("main", null, children),
 }));
 
+vi.mock("@/app/context/AuthContext", () => ({
+  useAuth: () => ({ currentUser: undefined }),
+}));
+
 vi.mock("@/app/context/InsuranceOpsContext", () => ({
   useInsuranceOps: () => ({
     state: mocks.state,
@@ -34,7 +38,8 @@ beforeEach(() => {
   mocks.state = createInsuranceOpsSeed();
 });
 
-test("shows empty state when customer has no accident refs", async () => {
+test("shows empty state when customer has no accidents", async () => {
+  mocks.state = { ...createInsuranceOpsSeed(), accidents: [] };
   const container = document.createElement("div");
   const root = createRoot(container);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -51,27 +56,7 @@ test("shows empty state when customer has no accident refs", async () => {
   }
 });
 
-test("renders read-only accident rows for the customer", async () => {
-  mocks.state = {
-    ...createInsuranceOpsSeed(),
-    accidentRefs: [
-      {
-        id: "accident-demo-001",
-        customerId: "customer-demo-001",
-        summary: "Side-swipe at junction",
-        date: "2026-10-15",
-        status: "Closed",
-      },
-      {
-        id: "accident-other",
-        customerId: "customer-demo-002",
-        summary: "Other customer incident",
-        date: "2026-09-01",
-        status: "Open",
-      },
-    ],
-  };
-
+test("renders accident rows for the customer only", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -81,10 +66,8 @@ test("renders read-only accident rows for the customer", async () => {
       root.render(createElement(CustomerAccidentsContent));
     });
 
-    expect(container.textContent).toContain("accident-demo-001");
-    expect(container.textContent).toContain("Side-swipe at junction");
-    expect(container.textContent).toContain("Closed");
-    expect(container.textContent).not.toContain("accident-other");
+    expect(container.textContent).toContain("ACC-2026-001");
+    expect(container.textContent).not.toContain("ACC-2026-002");
     expect(container.textContent).not.toContain("No accidents recorded");
   } finally {
     await act(async () => root.unmount());

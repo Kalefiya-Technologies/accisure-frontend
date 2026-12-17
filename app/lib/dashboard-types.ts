@@ -114,6 +114,7 @@ export type NotificationType =
 
 export interface DashboardNotification {
   id: string;
+  insurerId?: string;
   title: string;
   message: string;
   type: NotificationType | string;
@@ -133,6 +134,12 @@ export interface NavigationItemConfig {
   iconKey: string;
   requiredPermission: string;
   badge?: string;
+  /** Hide this item from Platform Administrators. */
+  hideOnPlatform?: boolean;
+  /** If set, user must have at least one of these roles. */
+  requiredRoles?: string[];
+  /** Hide this item when the user has any of these roles. */
+  hideForRoles?: string[];
 }
 
 export interface NavigationGroupConfig {

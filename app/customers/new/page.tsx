@@ -14,7 +14,7 @@ import {
 export default function NewCustomerPage() {
   const router = useRouter();
   const { currentUser, effectivePermissions } = useAuth();
-  const { createCustomer } = useInsuranceOps();
+  const { createCustomer, addCustomerDocument } = useInsuranceOps();
   const { showToast } = useToast();
 
   return (
@@ -38,15 +38,17 @@ export default function NewCustomerPage() {
               if (!currentUser) {
                 return { ok: false, error: "No authenticated user." };
               }
-              return createCustomer(
-                {
-                  accountId: currentUser.id,
-                  name: `${currentUser.firstName} ${currentUser.lastName}`,
-                  permissions: effectivePermissions,
-                },
-                payload,
-                review
-              );
+              const { identificationScan, ...customer } = payload;
+              const actor = {
+                accountId: currentUser.id,
+                name: `${currentUser.firstName} ${currentUser.lastName}`,
+                permissions: effectivePermissions,
+              };
+              const created = createCustomer(actor, customer, review);
+              if (created.ok && created.id && identificationScan) {
+                addCustomerDocument(actor, created.id, identificationScan);
+              }
+              return created;
             }}
             onSuccess={(customerId) => {
               showToast({

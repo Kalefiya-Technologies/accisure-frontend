@@ -4,8 +4,12 @@ import {
   actorHasPermission,
   addCustomerDocument,
   addCalendarMonths,
+  canCallerViewClaim,
+  seesOnlyReferredClaims,
   cancelPolicy,
   cancelPremium,
+  assignClaimOfficer,
+  createClaim,
   createCustomer,
   createPolicy,
   createPremium,
@@ -16,15 +20,21 @@ import {
   derivePolicyStatus,
   derivePremiumStatus,
   findCustomerDuplicates,
+  findOpenClaimsForTriplet,
   getPremiumAmountPaid,
   getPremiumBalanceRemaining,
   hasActiveOwnerConflict,
   hasOverlappingActivePolicy,
   isActiveOwnership,
+  isOpenClaimStatus,
   isPolicyEffective,
   linkPortalAccount,
+  listVisibleClaims,
   normalizePoliciesOnRead,
   normalizeVin,
+  recordClaimDecision,
+  recordClaimEvaluation,
+  recordClaimReview,
   recordPremiumPayment,
   samePhysicalIdentity,
   setCustomerAccountStatus,
@@ -40,6 +50,7 @@ import {
   updateVehicle,
   waivePremium,
 } from "./insurance-ops-core";
+import { createInsuranceOpsSeed } from "./insurance-ops-seed";
 import type {
   Customer,
   InsuranceOpsState,
@@ -450,7 +461,7 @@ describe("premium payment helpers", () => {
 
 describe("delete, transfer, and permission guards", () => {
   const emptyState: InsuranceOpsState = {
-    version: 2,
+    version: 4,
     customers: [],
     vehicles: [],
     policies: [],
@@ -460,8 +471,8 @@ describe("delete, transfer, and permission guards", () => {
     verificationHistory: [],
     activityEvents: [],
     insuranceCompanies: [],
-    accidentRefs: [],
-    claimRefs: [],
+    accidents: [],
+    claims: [],
   };
 
   it("blocks customer deletion for any related collection", () => {
@@ -585,7 +596,7 @@ describe("permission-gated domain mutations", () => {
   };
 
   const emptyState = (): InsuranceOpsState => ({
-    version: 2,
+    version: 4,
     customers: [],
     vehicles: [],
     policies: [],
@@ -595,8 +606,8 @@ describe("permission-gated domain mutations", () => {
     verificationHistory: [],
     activityEvents: [],
     insuranceCompanies: [],
-    accidentRefs: [],
-    claimRefs: [],
+    accidents: [],
+    claims: [],
   });
 
   it("creates only a customer and records acknowledged duplicate ids", () => {
@@ -1107,5 +1118,254 @@ describe("permission-gated domain mutations", () => {
     expect(deleted.state.customers.map((customer) => customer.id)).toEqual([
       "c1",
     ]);
+  });
+});
+
+describe("createClaim and claim visibility", () => {
+  const staff: OpsActor = {
+    accountId: "USR-2001",
+    name: "Elena Rostova",
+    permissions: [
+      "claim:view",
+      "claim:create",
+      "claim:edit",
+      "claim:evaluate",
+      "claim:review",
+      "claim:approve",
+      "claim:assign",
+    ],
+  };
+
+  const ownerViewer: OpsActor = {
+    accountId: "USR-1001",
+    name: "Maya Lin",
+    permissions: ["claim:view"],
+  };
+
+  function validInput() {
+    return {
+      accidentId: "accident-demo-001",
+      policyId: "policy-demo-001",
+      vehicleId: "vehicle-demo-001",
+      submittedAt: "2026-11-22",
+      description: "Rear bumper damage claim after reviewed accident.",
+      damageType: "Rear-End Collision",
+    };
+  }
+
+  it("registers a claim from a Reviewed accident with coverage snapshot", () => {
+    const state = createInsuranceOpsSeed();
+    const beforeAccident = state.accidents.find(
+      (entry) => entry.id === "accident-demo-001"
+    );
+    const result = createClaim(state, staff, validInput());
+
+    expect(result.result.ok).toBe(true);
+    expect(result.state.claims).toHaveLength(1);
+    const claim = result.state.claims[0];
+    expect(claim.referenceNumber).toBe("CLM-2026-001");
+    expect(claim.status).toBe("Submitted");
+    expect(claim.accidentDate).toBe("2026-11-20");
+    expect(claim.customerId).toBe("customer-demo-001");
+    expect(claim.coverageSnapshot.policyNumber).toBe("POL-ACC-1001");
+    expect(claim.coverageSnapshot.insurerName).toBe("Harbor Mutual");
+    expect(claim.decisions).toEqual([
+      expect.objectContaining({
+        action: "registered",
+        fromStatus: null,
+        toStatus: "Submitted",
+        actorAccountId: "USR-2001",
+      }),
+    ]);
+    expect(
+      result.state.activityEvents.filter((event) => event.entityType === "claim")
+    ).toHaveLength(1);
+    expect(
+      result.state.accidents.find((entry) => entry.id === "accident-demo-001")
+        ?.status
+    ).toBe(beforeAccident?.status);
+  });
+
+  it("rejects non-Reviewed accidents and leaves state unchanged", () => {
+    const state = createInsuranceOpsSeed();
+    const result = createClaim(state, staff, {
+      ...validInput(),
+      accidentId: "accident-demo-002",
+    });
+    expect(result.result.ok).toBe(false);
+    expect(result.state).toBe(state);
+    expect(result.state.claims).toEqual([]);
+  });
+
+  it("rejects submission before accident date and compensation without currency", () => {
+    const state = createInsuranceOpsSeed();
+    expect(
+      createClaim(state, staff, {
+        ...validInput(),
+        submittedAt: "2026-11-01",
+      }).result
+    ).toEqual({
+      ok: false,
+      error: "Submission date cannot precede the accident date.",
+    });
+    expect(
+      createClaim(state, staff, {
+        ...validInput(),
+        requestedCompensation: 100,
+      }).result.ok
+    ).toBe(false);
+    expect(
+      createClaim(state, staff, {
+        ...validInput(),
+        requestedCompensation: 0,
+        currency: "USD",
+      }).result.ok
+    ).toBe(true);
+  });
+
+  it("accepts Expired policies when the term covers the accident date", () => {
+    const state = createInsuranceOpsSeed();
+    state.policies[0] = { ...state.policies[0], status: "Expired" };
+    expect(createClaim(state, staff, validInput()).result.ok).toBe(true);
+  });
+
+  it("rejects Cancelled policies and unauthorized callers", () => {
+    const state = createInsuranceOpsSeed();
+    state.policies[0] = { ...state.policies[0], status: "Cancelled" };
+    expect(createClaim(state, staff, validInput()).result.ok).toBe(false);
+    expect(createClaim(state, ownerViewer, validInput()).result.ok).toBe(false);
+  });
+
+  it("scopes Vehicle Owner visibility to linked customer claims", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    const claim = created.state.claims[0];
+
+    expect(canCallerViewClaim(created.state, claim, staff)).toBe(true);
+    expect(canCallerViewClaim(created.state, claim, ownerViewer)).toBe(true);
+    expect(
+      canCallerViewClaim(created.state, claim, {
+        accountId: "USR-OTHER",
+        name: "Other Owner",
+        permissions: ["claim:view"],
+      })
+    ).toBe(false);
+    expect(listVisibleClaims(created.state, ownerViewer)).toHaveLength(1);
+    const investigator = {
+      accountId: "USR-FRAUD",
+      name: "Claims Fraud Investigator",
+      permissions: ["claim:view", "investigation:view", "investigation:manage"],
+    };
+    expect(seesOnlyReferredClaims(investigator.permissions)).toBe(true);
+    expect(canCallerViewClaim(created.state, claim, investigator)).toBe(false);
+    const referred = {
+      ...created.state,
+      claims: [{ ...claim, status: "Investigation Pending" as const }],
+    };
+    expect(canCallerViewClaim(referred, referred.claims[0], investigator)).toBe(true);
+    const assigned = {
+      ...created.state,
+      claims: [{ ...claim, assignedOfficerAccountId: investigator.accountId }],
+    };
+    expect(canCallerViewClaim(assigned, assigned.claims[0], investigator)).toBe(true);
+    expect(isOpenClaimStatus("Submitted")).toBe(true);
+    expect(isOpenClaimStatus("Closed")).toBe(false);
+    expect(
+      findOpenClaimsForTriplet(
+        created.state,
+        "accident-demo-001",
+        "policy-demo-001",
+        "vehicle-demo-001"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("evaluates, assigns, reviews, and decides without changing accident status", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    const claimId = created.state.claims[0].id;
+    const accidentStatus = created.state.accidents.find(
+      (entry) => entry.id === "accident-demo-001"
+    )?.status;
+
+    const evaluated = recordClaimEvaluation(
+      created.state,
+      staff,
+      claimId,
+      "evaluation_under_review",
+      "Package complete enough to continue.",
+      created.state.claims[0].updatedAt
+    );
+    expect(evaluated.result.ok).toBe(true);
+    expect(evaluated.state.claims[0].status).toBe("Under Review");
+
+    const assigned = assignClaimOfficer(
+      evaluated.state,
+      staff,
+      claimId,
+      "USR-2001",
+      "Assign to officer.",
+      evaluated.state.claims[0].updatedAt,
+      ["claim:evaluate"]
+    );
+    expect(assigned.result.ok).toBe(true);
+    expect(assigned.state.claims[0].status).toBe("Under Review");
+    expect(assigned.state.claims[0].assignedOfficerAccountId).toBe("USR-2001");
+
+    const reviewed = recordClaimReview(
+      assigned.state,
+      staff,
+      claimId,
+      "review_accepted",
+      "Ready for decision.",
+      assigned.state.claims[0].updatedAt
+    );
+    expect(reviewed.result.ok).toBe(false);
+
+    const approved = recordClaimDecision(assigned.state, staff, claimId, {
+      action: "decision_approved",
+      note: "Coverage applies.",
+      expectedUpdatedAt: assigned.state.claims[0].updatedAt,
+    });
+    expect(approved.result.ok).toBe(true);
+    expect(approved.state.claims[0].status).toBe("Approved");
+    expect(
+      approved.state.accidents.find((entry) => entry.id === "accident-demo-001")
+        ?.status
+    ).toBe(accidentStatus);
+
+    const pending = recordClaimDecision(approved.state, staff, claimId, {
+      action: "decision_settlement_pending",
+      note: "Send to settlement.",
+      expectedUpdatedAt: approved.state.claims[0].updatedAt,
+    });
+    expect(pending.result.ok).toBe(true);
+    expect(pending.state.claims[0].status).toBe("Settlement Pending");
+    expect(pending.state.claims[0].decisions[1].approvedAmount).toBeUndefined();
+  });
+
+  it("rejects fraud concern without a completed investigation for this claim", () => {
+    const seeded = createInsuranceOpsSeed();
+    const created = createClaim(seeded, staff, validInput());
+    const result = recordClaimDecision(created.state, staff, created.state.claims[0].id, {
+      action: "decision_rejected",
+      note: "Flagged only.",
+      reasonCode: "Fraud concern after investigation",
+      investigationCompletedForClaim: false,
+      expectedUpdatedAt: created.state.claims[0].updatedAt,
+    });
+    expect(result.result.ok).toBe(false);
+    expect(result.state).toBe(created.state);
+  });
+
+  it("ignores client-supplied relationships by deriving them from accident and policy", () => {
+    const state = createInsuranceOpsSeed();
+    const result = createClaim(state, staff, validInput());
+    const claim = result.state.claims[0];
+    expect(claim.customerId).toBe(
+      state.accidents.find((entry) => entry.id === "accident-demo-001")
+        ?.reportingCustomerId
+    );
+    expect(claim.accidentDate).toBe("2026-11-20");
   });
 });

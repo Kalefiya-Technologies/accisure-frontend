@@ -47,6 +47,38 @@ const duplicates: Customer[] = [
   },
 ];
 
+test("offers a front-of-ID scan that can fill National ID, passport, or other identification", async () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+  try {
+    await act(async () => {
+      root.render(
+        createElement(CustomerForm, {
+          mode: "create",
+          initialValues: values,
+          cancelHref: "/customers",
+          submit: vi.fn(),
+          onSuccess: vi.fn(),
+        })
+      );
+    });
+
+    const labels = Array.from(container.querySelectorAll("button")).map(
+      (button) => button.textContent
+    );
+    expect(labels.some((label) => label?.includes("Scan ID"))).toBe(true);
+    expect(labels.some((label) => label?.includes("Upload photo"))).toBe(true);
+    expect(container.textContent).toContain("National ID");
+    expect(container.textContent).toContain("passport");
+    expect(container.textContent).toContain("you do not need the back of the card");
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 test("shows duplicate links before confirmation and acknowledges every detected duplicate", async () => {
   const duplicateResult: OpsActionResult = {
     ok: false,

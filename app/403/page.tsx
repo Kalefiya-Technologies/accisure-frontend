@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, LayoutDashboard, ShieldX } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { homePathForRoles } from "@/app/lib/auth-core";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 
 export default function AccessDeniedPage() {
@@ -24,8 +25,8 @@ export default function AccessDeniedPage() {
         </h1>
 
         <p className="mt-3 max-w-lg text-sm leading-relaxed text-navy/70">
-          Pages in AcciSure depend on your role: vehicle owner, insurance staff,
-          garage manager, or administrator.
+          Pages in AcciSure depend on your role: vehicle owner, insurer staff,
+          or platform administrator.
           {isHydrated && currentUser && (
             <>
               {" "}
@@ -41,11 +42,15 @@ export default function AccessDeniedPage() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           {isHydrated && currentUser ? (
             <Link
-              href="/dashboard"
+              href={homePathForRoles(currentUser.roles)}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
             >
               <LayoutDashboard className="h-4 w-4" />
-              Back to dashboard
+              {homePathForRoles(currentUser.roles) === "/platform"
+                ? "Back to system control"
+                : homePathForRoles(currentUser.roles) === "/insurer-application"
+                  ? "Back to application"
+                  : "Back to your workspace"}
             </Link>
           ) : (
             <Link

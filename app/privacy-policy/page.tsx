@@ -15,7 +15,7 @@ const SECTIONS = [
   {
     id: "role-access",
     title: "3. Role-Based Access & Security Controls",
-    body: "AcciSure enforces strict role-based permissions across Vehicle Owners, Insurance Staff, Garage Managers, and System Administrators. Authorized repair partners only access claim repair details assigned to their workshop.",
+    body: "AcciSure enforces strict role-based permissions across Vehicle Owners, Insurance Officers, Garage Managers, and Platform Administrators. Platform Administrators manage the platform and do not receive insurer claims, customer records, or settlement payments. Authorized repair partners only access claim repair details assigned to their workshop.",
   },
   {
     id: "retention",
@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
           Effective December 1, 2026 &middot; Document ACC-LEG-PRIV-02
         </p>
         <p className="mt-6 max-w-2xl text-base leading-relaxed text-navy/75">
-          AcciSure Motor Assurance Technologies Inc. is committed to protecting policyholder privacy and maintaining transparent data governance.
+          AcciSure is a platform for independent insurers. It is committed to protecting privacy and maintaining transparent data governance.
         </p>
       </section>
 
