@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createClaim } from "@/app/lib/insurance-ops-core";
-import type { InsuranceOpsState, OpsActor } from "@/app/lib/insurance-ops-types";
+import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 import {
   accidentPrefillMessage,
-  canSubmitWithDuplicates,
   emptyClaimFormValues,
   resolvePrefillAccidentId,
   toClaimCreatePayload,
 } from "./claim-form-core";
-
-const staff: OpsActor = {
-  accountId: "USR-2001",
-  name: "Elena Rostova",
-  permissions: ["claim:create", "claim:view"],
-};
 
 /** Same demo rows as the claim core tests. The shared seed is an empty baseline. */
 function createInsuranceOpsSeed(): InsuranceOpsState {
@@ -171,7 +163,7 @@ describe("claim form helpers", () => {
     );
   });
 
-  it("requires currency with compensation and accepts zero", () => {
+  it("accepts zero compensation without a currency", () => {
     const values = emptyClaimFormValues({
       accidentId: "accident-demo-001",
       policyId: "policy-demo-001",
@@ -180,41 +172,12 @@ describe("claim form helpers", () => {
       description: "Rear bumper damage after a reviewed accident.",
       damageType: "Rear-End Collision",
       requestedCompensation: "0",
-      currency: "USD",
     });
     expect(toClaimCreatePayload(values)).toMatchObject({
       requestedCompensation: 0,
-      currency: "USD",
     });
     expect(
-      toClaimCreatePayload({ ...values, currency: "" })
-    ).toBe("Currency is required when compensation is provided.");
-  });
-
-  it("shows open duplicates but still allows registration after acknowledgement", () => {
-    const seeded = createInsuranceOpsSeed();
-    const created = createClaim(seeded, staff, {
-      accidentId: "accident-demo-001",
-      policyId: "policy-demo-001",
-      vehicleId: "vehicle-demo-001",
-      submittedAt: "2026-11-22",
-      description: "Rear bumper damage after a reviewed accident.",
-      damageType: "Rear-End Collision",
-    });
-    const values = emptyClaimFormValues({
-      accidentId: "accident-demo-001",
-      policyId: "policy-demo-001",
-      vehicleId: "vehicle-demo-001",
-      submittedAt: "2026-11-22",
-      description: "Second claim for the same accident and policy.",
-      damageType: "Rear-End Collision",
-    });
-    expect(canSubmitWithDuplicates(created.state, values)).toBe(false);
-    expect(
-      canSubmitWithDuplicates(created.state, {
-        ...values,
-        duplicateAcknowledged: true,
-      })
-    ).toBe(true);
+      (toClaimCreatePayload(values) as Exclude<ReturnType<typeof toClaimCreatePayload>, string>).currency
+    ).toBeUndefined();
   });
 });

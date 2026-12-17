@@ -12,10 +12,7 @@ import {
 } from "@/app/components/ui";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
-import {
-  CLAIM_CURRENCIES,
-  CLAIM_REJECT_REASONS,
-} from "@/app/lib/insurance-ops-core";
+import { CLAIM_REJECT_REASONS } from "@/app/lib/insurance-ops-core";
 
 function ClaimDecisionPageContent() {
   const { id } = useParams<{ id: string }>();
@@ -23,7 +20,6 @@ function ClaimDecisionPageContent() {
   const { state, recordClaimDecision } = useInsuranceOps();
   const claim = state.claims.find((entry) => entry.id === id);
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("");
   const [reason, setReason] = useState("");
 
   const preDecision = [
@@ -46,6 +42,11 @@ function ClaimDecisionPageContent() {
   }
 
   const amountValue = amount.trim() ? Number(amount) : undefined;
+  const snapshotCurrency = claim?.coverageSnapshot.currency ?? claim?.currency ?? "ETB";
+  const maxApproved = Math.max(
+    0,
+    (claim?.coverageSnapshot.sumInsured ?? 0) - (claim?.coverageSnapshot.deductible ?? 0)
+  );
 
   if (!claim) {
     return <ClaimDetailShell claimId={id} requiredPermission="claim:approve">{null}</ClaimDetailShell>;
@@ -65,7 +66,6 @@ function ClaimDecisionPageContent() {
             note,
             expectedUpdatedAt: claim.updatedAt,
             approvedAmount: amountValue,
-            currency: currency ? (currency as "USD" | "ETB" | "EUR") : undefined,
           }),
       },
       {
@@ -76,7 +76,6 @@ function ClaimDecisionPageContent() {
             note,
             expectedUpdatedAt: claim.updatedAt,
             approvedAmount: amountValue,
-            currency: currency ? (currency as "USD" | "ETB" | "EUR") : undefined,
           }),
       },
       {
@@ -87,7 +86,6 @@ function ClaimDecisionPageContent() {
             note,
             expectedUpdatedAt: claim.updatedAt,
             reasonCode: reason,
-            investigationCompletedForClaim: false,
           }),
       }
     );
@@ -154,15 +152,13 @@ function ClaimDecisionPageContent() {
                   inputMode="decimal"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
+                  helperText={`At most ${maxApproved.toFixed(2)} ${snapshotCurrency} (sum insured minus deductible).`}
                 />
-                <SelectDropdown
+                <TextInput
                   label="Currency"
-                  value={currency}
-                  options={[
-                    { value: "", label: "Select currency" },
-                    ...CLAIM_CURRENCIES.map((value) => ({ value, label: value })),
-                  ]}
-                  onChange={(event) => setCurrency(event.target.value)}
+                  value={snapshotCurrency}
+                  readOnly
+                  disabled
                 />
                 <SelectDropdown
                   label="Rejection reason"
@@ -175,6 +171,11 @@ function ClaimDecisionPageContent() {
                     })),
                   ]}
                   onChange={(event) => setReason(event.target.value)}
+                  helperText={
+                    reason === "Fraud concern after investigation"
+                      ? "Allowed only when this claim has already been referred to investigation."
+                      : undefined
+                  }
                 />
               </div>
             ) : null

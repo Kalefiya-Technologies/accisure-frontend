@@ -25,7 +25,7 @@ export function ClaimNoteActions({
   extraFields?: ReactNode;
   actions: {
     label: string;
-    run: (note: string) => OpsActionResult;
+    run: (note: string) => OpsActionResult | Promise<OpsActionResult>;
   }[];
 }) {
   const { showToast } = useToast();
@@ -74,19 +74,21 @@ export function ClaimNoteActions({
             disabled={busy}
             onClick={() => {
               if (busy) return;
-              setBusy(true);
-              const result = action.run(note);
-              if (!result.ok) {
-                setError(result.error);
+              void (async () => {
+                setBusy(true);
+                const result = await action.run(note);
+                if (!result.ok) {
+                  setError(result.error);
+                  setBusy(false);
+                  return;
+                }
+                showToast({
+                  type: "success",
+                  title: "Claim updated",
+                  message: action.label,
+                });
                 setBusy(false);
-                return;
-              }
-              showToast({
-                type: "success",
-                title: "Claim updated",
-                message: action.label,
-              });
-              setBusy(false);
+              })();
             }}
           >
             {action.label}

@@ -22,6 +22,7 @@ export default function ClaimAppealPage() {
   const claim = state.claims.find((entry) => entry.id === id);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const actor = currentUser
     ? {
         accountId: currentUser.id,
@@ -32,12 +33,19 @@ export default function ClaimAppealPage() {
   const canAppeal =
     claim && actor ? canAppealRejectedClaim(state, claim, actor) : false;
 
-  function handleSubmit() {
+  async function handleSubmit() {
     setError(null);
-    if (!actor || !claim) return;
-    const result = appealRejectedClaim(actor, claim.id, note);
+    if (!actor || !claim || saving) return;
+    setSaving(true);
+    const result = await appealRejectedClaim(
+      actor,
+      claim.id,
+      note,
+      claim.updatedAt
+    );
     if (!result.ok) {
       setError(result.error ?? "Unable to submit the appeal.");
+      setSaving(false);
       return;
     }
     showToast({
@@ -46,6 +54,7 @@ export default function ClaimAppealPage() {
       message: "The claim returned to Under Review. This was the one allowed appeal.",
     });
     setNote("");
+    setSaving(false);
   }
 
   return (
@@ -79,7 +88,11 @@ export default function ClaimAppealPage() {
               value={note}
               onChange={(event) => setNote(event.target.value)}
             />
-            <Button variant="primary" onClick={handleSubmit}>
+            <Button
+              variant="primary"
+              disabled={saving}
+              onClick={() => void handleSubmit()}
+            >
               Submit appeal
             </Button>
           </>

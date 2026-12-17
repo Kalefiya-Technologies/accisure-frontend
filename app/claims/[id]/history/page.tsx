@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Activity } from "lucide-react";
 import { ClaimDetailShell } from "@/app/components/claims/ClaimDetailShell";
@@ -7,6 +8,8 @@ import { EmptyState, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { fetchClaimHistory } from "@/app/lib/claims-api";
+import type { ActivityEvent } from "@/app/lib/insurance-ops-types";
 import {
   formatDecisionAction,
   formatDecisionFromStatus,
@@ -16,16 +19,23 @@ import {
 export default function ClaimHistoryPage() {
   const { id } = useParams<{ id: string }>();
   const { accounts } = useAuth();
-  const { state } = useInsuranceOps();
+  const { state, apiMode } = useInsuranceOps();
   const claim = state.claims.find((entry) => entry.id === id);
   const decisions = claim ? sortClaimDecisions(claim.decisions) : [];
-  const activityEvents = state.activityEvents
-    .filter((event) => event.entityType === "claim" && event.entityId === id)
-    .slice()
-    .sort(
-      (a, b) =>
-        b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)
-    );
+  const [serverHistory, setServerHistory] = useState<ActivityEvent[] | null>(null);
+  useEffect(() => {
+    if (!apiMode) return;
+    void fetchClaimHistory(id).then(setServerHistory).catch(() => setServerHistory([]));
+  }, [apiMode, id, claim?.updatedAt]);
+  const activityEvents = apiMode
+    ? (serverHistory ?? [])
+    : state.activityEvents
+        .filter((event) => event.entityType === "claim" && event.entityId === id)
+        .slice()
+        .sort(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)
+        );
 
   function actorLabel(accountId: string, fallbackName?: string) {
     const account = accounts.find((entry) => entry.id === accountId);
