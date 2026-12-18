@@ -98,6 +98,7 @@ AI  (NVIDIA API — assistive only)
 
 ## 5. Related checklists
 
+- Implementation roadmap / production readiness: `docs/IMPLEMENTATION-ROADMAP.md`
 - Product gap list: `docs/MISSING.md`
 - Backend AI / files: `docs/backend-srs/06-assessments-investigations/`, `docs/backend-srs/11-integrations/`
 - Mobile location intake: `docs/mobile-srs/05-accidents/`
