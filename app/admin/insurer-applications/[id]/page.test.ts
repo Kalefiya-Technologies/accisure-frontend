@@ -46,6 +46,10 @@ vi.mock("@/app/context/NotificationContext", () => ({
   useNotifications: () => ({ emitSystemNotification: vi.fn() }),
 }));
 
+vi.mock("@/app/lib/backend-auth", () => ({
+  isBackendAuthConfigured: () => true,
+}));
+
 vi.mock("@/app/context/PlatformOnboardingContext", () => ({
   usePlatformOnboarding: () => ({
     state: mocks.state,
@@ -53,6 +57,7 @@ vi.mock("@/app/context/PlatformOnboardingContext", () => ({
     requestMoreDocuments: mocks.requestMoreDocuments,
     verifyLicenceManually: mocks.verifyLicenceManually,
     decideApplication: mocks.decideApplication,
+    inviteApprovedCompany: vi.fn(),
   }),
 }));
 
@@ -84,6 +89,7 @@ test("displays manual-only distinction and disables Approve until Verified check
   );
   expect(approveBtn).toBeDefined();
   expect(approveBtn?.disabled).toBe(true);
+  expect(container.textContent).toContain("Approve & Invite");
 
   await act(async () => root.unmount());
   vi.unstubAllGlobals();

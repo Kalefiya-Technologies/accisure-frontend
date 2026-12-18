@@ -35,7 +35,11 @@ import {
   EMPTY_WORKFLOW,
   readWorkflow,
   subscribeWorkflow,
+  syncAssessmentsFromServer,
+  syncGaragesFromServer,
+  syncInvestigationsFromServer,
   syncPremiumRulesFromServer,
+  syncRecoveriesFromServer,
   syncSettlementsFromServer,
 } from "@/app/lib/staff-workflow-store";
 import {
@@ -174,6 +178,26 @@ export function OperationsSectionClient({ section }: { section: string }) {
     }
     if (section === "settlements" || section === "finance") {
       void syncSettlementsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "recovery") {
+      void syncRecoveriesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "assessments") {
+      void syncAssessmentsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "garages") {
+      void syncGaragesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "investigations") {
+      void syncInvestigationsFromServer().then((synced) => {
         if (!synced.ok) setError(synced.error);
       });
     }

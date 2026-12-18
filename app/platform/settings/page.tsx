@@ -6,6 +6,13 @@ import { AppShell } from "@/app/components/layout/AppShell";
 import { Button, CheckboxField, PageHeader, TextInput, useToast } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
+  nestPlatformSettings,
+  nestUpdateCommunicationSettings,
+  nestUpdateSecuritySettings,
+} from "@/app/lib/platform-ops-api";
 import {
   readAdminGovernance,
   updateCommunicationSettings,
@@ -17,14 +24,30 @@ import {
 export default function PlatformSettingsPage() {
   const { currentUser } = useAuth();
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [security, setSecurity] = useState<SystemSecuritySettings | null>(null);
   const [communication, setCommunication] = useState<CommunicationSettings | null>(null);
 
   useEffect(() => {
+    if (nestOn) {
+      void nestPlatformSettings()
+        .then((payload) => {
+          setSecurity(payload.security);
+          setCommunication(payload.communication);
+        })
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to load settings",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     const state = readAdminGovernance();
     setSecurity(state.securitySettings);
     setCommunication(state.communicationSettings);
-  }, []);
+  }, [nestOn, showToast]);
 
   const actorName = currentUser
     ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
@@ -33,6 +56,26 @@ export default function PlatformSettingsPage() {
   function saveSecurity(event: FormEvent) {
     event.preventDefault();
     if (!security) return;
+    if (nestOn) {
+      void nestUpdateSecuritySettings(security)
+        .then((payload) => {
+          setSecurity(payload.security);
+          setCommunication(payload.communication);
+          showToast({
+            type: "success",
+            title: "Security settings saved",
+            message: "Global platform security rules were updated.",
+          });
+        })
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to save settings",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     const next = updateSecuritySettings(
       {
         minPasswordLength: security.minPasswordLength,
@@ -54,6 +97,26 @@ export default function PlatformSettingsPage() {
   function saveCommunication(event: FormEvent) {
     event.preventDefault();
     if (!communication) return;
+    if (nestOn) {
+      void nestUpdateCommunicationSettings(communication)
+        .then((payload) => {
+          setSecurity(payload.security);
+          setCommunication(payload.communication);
+          showToast({
+            type: "success",
+            title: "Communication settings saved",
+            message: "Notification preferences were updated.",
+          });
+        })
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to save settings",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     const next = updateCommunicationSettings(
       {
         inAppAlertsEnabled: communication.inAppAlertsEnabled,

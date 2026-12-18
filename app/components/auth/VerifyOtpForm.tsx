@@ -22,6 +22,7 @@ import {
 import {
   nestConfirmApplicationOtp,
   nestResendApplicationOtp,
+  pendingCompanyTrackHref,
   PENDING_APPLICATION_REFERENCE_KEY,
   tenantErrorMessage,
 } from "@/app/lib/tenants-api";
@@ -91,9 +92,16 @@ export function VerifyOtpForm() {
   const [applicationReference, setApplicationReference] = useState("");
 
   useEffect(() => {
-    const stored = window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY);
-    if (stored) setApplicationReference(stored);
-  }, []);
+    const fromQuery = searchParams.get("reference")?.trim() ?? "";
+    const stored =
+      window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY)?.trim() ??
+      "";
+    const next = fromQuery || stored;
+    if (next) {
+      setApplicationReference(next);
+      window.sessionStorage.setItem(PENDING_APPLICATION_REFERENCE_KEY, next);
+    }
+  }, [searchParams]);
   const [rememberMe, setRememberMe] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [awaitingTotp, setAwaitingTotp] = useState(Boolean(pendingTotpIdentifier));
@@ -681,7 +689,10 @@ export function VerifyOtpForm() {
           </div>
           {applicationReference ? (
             <Link
-              href={`/insurer-apply?tab=status&reference=${encodeURIComponent(applicationReference)}&email=${encodeURIComponent(identifier)}`}
+              href={pendingCompanyTrackHref({
+                reference: applicationReference,
+                email: identifier,
+              })}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card shadow-xs transition hover:bg-primary/90"
             >
               Track application status

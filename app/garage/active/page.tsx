@@ -43,10 +43,10 @@ export default function GarageActivePage() {
 
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0];
 
-  function onProgress(event: FormEvent) {
+  async function onProgress(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
-    const result = saveRepairProgress(selected.id, note);
+    const result = await saveRepairProgress(selected.id, note);
     if (!result.ok) {
       showToast({ type: "error", title: "Update failed", message: result.error });
       return;
@@ -55,10 +55,10 @@ export default function GarageActivePage() {
     showToast({ type: "success", title: "Progress updated", message: selected.id });
   }
 
-  function onComplete(event: FormEvent) {
+  async function onComplete(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
-    const result = finishRepair(selected.id, {
+    const result = await finishRepair(selected.id, {
       completionReport,
       finalInvoice,
       supportingEvidence,

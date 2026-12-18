@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Fingerprint,
   KeyRound,
+  ShieldAlert,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
@@ -32,6 +33,10 @@ import {
   isPasskeySupported,
   startPasskeyAuthentication,
 } from "@/app/lib/webauthn-browser";
+import {
+  pendingCompanyTrackHref,
+  readPendingCompanyRegistration,
+} from "@/app/lib/tenants-api";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { LoginEcosystemHero } from "@/app/components/auth/LoginEcosystemHero";
 import {
@@ -92,7 +97,9 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     () => false
   );
 
-  const [accountState, setAccountState] = useState<"Locked" | "Suspended" | null>(
+  const [accountState, setAccountState] = useState<
+    "Locked" | "Suspended" | "Pending" | null
+  >(
     initialStateParam === "suspended" ? "Suspended" : null
   );
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
@@ -106,6 +113,11 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     identifier?: string;
     password?: string;
   }>({});
+  const [statusHref, setStatusHref] = useState("/insurer-apply?tab=status");
+
+  useEffect(() => {
+    setStatusHref(pendingCompanyTrackHref(readPendingCompanyRegistration()));
+  }, []);
 
   useEffect(() => {
     if (!lockedUntil) return;
@@ -203,6 +215,11 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       }
       if (error.code === "AUTH_ACCOUNT_SUSPENDED") {
         setAccountState("Suspended");
+        setFormError(error.message);
+        return;
+      }
+      if (error.code === "AUTH_ACCOUNT_PENDING") {
+        setAccountState("Pending");
         setFormError(error.message);
         return;
       }
@@ -332,7 +349,9 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
                 ? "Account suspended"
                 : accountState === "Locked"
                   ? "Account locked"
-                  : "Unable to sign in"
+                  : accountState === "Pending"
+                    ? "Sign in is not open yet"
+                    : "Unable to sign in"
             }
             message={formError}
             onDismiss={() => setFormError(null)}
@@ -430,11 +449,18 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
               Register your company
             </Link>
             <Link
-              href="/insurer-apply?tab=status"
+              href={statusHref}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
               <ClipboardList className="h-4 w-4 text-primary" />
               Check application status
+            </Link>
+            <Link
+              href="/guest-report"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+            >
+              <ShieldAlert className="h-4 w-4 text-primary" />
+              Report an accident without an account
             </Link>
           </section>
         </>

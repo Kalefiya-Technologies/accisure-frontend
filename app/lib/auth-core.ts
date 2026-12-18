@@ -85,8 +85,15 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "settlement:reverse",
   "recovery:view",
   "recovery:manage",
+  "recovery:create",
+  "recovery:notice",
+  "recovery:collect",
+  "recovery:write_off",
+  "recovery:close",
   "tender:view",
   "tender:manage",
+  "tender:create",
+  "tender:bid",
   "analytics:view",
   "notification:view",
   "report:view",
@@ -189,6 +196,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "notification:view",
     "profile:password",
   ],
+  "Salvage Buyer": [
+    "dashboard:view",
+    "tender:view",
+    "tender:bid",
+    "notification:view",
+    "profile:password",
+  ],
   "Payment Administrator": [
     "dashboard:view",
     "customer:view",
@@ -253,6 +267,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "claim:view",
     "recovery:view",
     "recovery:manage",
+    "recovery:create",
+    "recovery:notice",
+    "recovery:collect",
+    "recovery:close",
     "payment:view",
     "notification:view",
     "report:view",
@@ -266,6 +284,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "garage:view",
     "tender:view",
     "tender:manage",
+    "tender:create",
     "notification:view",
     "report:view",
     "profile:password",
@@ -342,6 +361,7 @@ export function homePathForRoles(roles: UserRole[]): string {
   if (roles.includes("Claims Fraud Investigator"))
     return "/operations/investigations";
   if (roles.includes("Garage Manager")) return "/garage";
+  if (roles.includes("Salvage Buyer")) return "/buyer";
   if (roles.includes("Payment Administrator")) return "/operations/finance";
   if (roles.includes("Recovery Officer")) return "/operations/recovery";
   if (roles.includes("Tender Officer")) return "/tenders";

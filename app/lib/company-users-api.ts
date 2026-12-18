@@ -10,6 +10,9 @@ export const COMPANY_STAFF_ROLES = [
   { code: "CUSTOMER_SERVICE", label: "Customer Service" },
   { code: "AUDITOR", label: "Auditor" },
   { code: "MANAGEMENT", label: "Management" },
+  { code: "RECOVERY_OFFICER", label: "Recovery Officer" },
+  { code: "TENDER_OFFICER", label: "Tender Officer" },
+  { code: "TRAFFIC_POLICE", label: "Traffic Police" },
   { code: "COMPANY_ADMIN", label: "Company Administrator" },
 ] as const;
 

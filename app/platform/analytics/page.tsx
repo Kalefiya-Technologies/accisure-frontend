@@ -5,7 +5,15 @@ import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
+  APPLICATION_STATUS_LABEL,
+  nestPlatformAnalytics,
+  SUBSCRIPTION_ANALYTICS_LABEL,
+  type NestPlatformAnalytics,
+} from "@/app/lib/platform-ops-api";
 import { readSupportRequests } from "@/app/lib/platform-support";
 import {
   platformWorkspaceSummary,
@@ -16,49 +24,82 @@ import {
 
 export default function PlatformAnalyticsPage() {
   const { state } = usePlatformOnboarding();
+  const nestOn = isBackendAuthConfigured();
   const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
   const [supportCount, setSupportCount] = useState(0);
+  const [analytics, setAnalytics] = useState<NestPlatformAnalytics | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (nestOn) {
+      void nestPlatformAnalytics()
+        .then(setAnalytics)
+        .catch((err) => setError(nestErrorMessage(err)));
+      return;
+    }
     setWorkspaces(readPlatformWorkspaces());
     setSupportCount(readSupportRequests().filter((request) => request.status !== "Closed").length);
-  }, []);
+  }, [nestOn]);
 
   const summary = platformWorkspaceSummary(workspaces);
   const applicationsByStatus = useMemo(() => {
+    if (analytics) {
+      return Object.entries(analytics.applications).map(
+        ([status, count]) =>
+          [APPLICATION_STATUS_LABEL[status] ?? status, count] as [string, number]
+      );
+    }
     const counts = new Map<string, number>();
     for (const app of state.applications) counts.set(app.status, (counts.get(app.status) ?? 0) + 1);
     return Array.from(counts.entries());
-  }, [state.applications]);
+  }, [analytics, state.applications]);
   const subscriptions = useMemo(() => {
+    if (analytics) {
+      return Object.entries(analytics.subscriptions).map(
+        ([status, count]) =>
+          [SUBSCRIPTION_ANALYTICS_LABEL[status] ?? status, count] as [string, number]
+      );
+    }
     const counts = new Map<string, number>();
     for (const company of workspaces) {
       const status = displaySubscriptionStatus(company);
       counts.set(status, (counts.get(status) ?? 0) + 1);
     }
     return Array.from(counts.entries());
-  }, [workspaces]);
+  }, [analytics, workspaces]);
 
   const sections = [
     { title: "Application trends", rows: applicationsByStatus },
     { title: "Subscription trends", rows: subscriptions },
     {
       title: "Activation trends",
-      rows: [
-        ["Activated workspaces", workspaces.filter((company) => company.activatedAt).length],
-        ["Pending activation", summary.invitationPending + summary.activationIncomplete],
-      ] as [string, number][],
+      rows: analytics
+        ? ([
+            ["Activated workspaces", analytics.activation.activated],
+            ["Invitation pending", analytics.activation.invitationPending],
+          ] as [string, number][])
+        : ([
+            ["Activated workspaces", workspaces.filter((company) => company.activatedAt).length],
+            ["Pending activation", summary.invitationPending + summary.activationIncomplete],
+          ] as [string, number][]),
     },
     {
       title: "Company growth",
-      rows: [
-        ["Active companies", summary.activeCompanies],
-        ["Suspended companies", summary.suspendedCompanies],
-      ] as [string, number][],
+      rows: analytics
+        ? ([
+            ["Active companies", analytics.companies.active],
+            ["Suspended companies", analytics.companies.suspended],
+          ] as [string, number][])
+        : ([
+            ["Active companies", summary.activeCompanies],
+            ["Suspended companies", summary.suspendedCompanies],
+          ] as [string, number][]),
     },
     {
       title: "Support statistics",
-      rows: [["Open support cases", supportCount]] as [string, number][],
+      rows: [
+        ["Open support cases", analytics ? analytics.openSupportTickets : supportCount],
+      ] as [string, number][],
     },
   ];
 
@@ -70,6 +111,7 @@ export default function PlatformAnalyticsPage() {
             title="Platform Analytics"
             description="Platform-level reporting only. These reports do not include customer records, policies, claims or settlements."
           />
+          {error && <p className={`${panel} p-4 text-sm text-error`}>{error}</p>}
           <section className="grid gap-4 lg:grid-cols-2">
             {sections.map((section) => (
               <article key={section.title} className={`${panel} p-5`}>

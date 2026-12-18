@@ -1,4 +1,5 @@
 import type { DashboardConfigResponse } from "./dashboard-types";
+import { isCompanyApiSession, nestFetch } from "./nest-fetch";
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
   /\/$/,
@@ -15,20 +16,78 @@ export interface DashboardFetchParams {
   timezone?: string;
 }
 
+const companyDashboardInflight = new Map<
+  string,
+  Promise<DashboardConfigResponse>
+>();
+
+function companyDashboardPath(params: DashboardFetchParams): string {
+  const search = new URLSearchParams();
+  if (params.from) search.set("from", params.from);
+  if (params.to) search.set("to", params.to);
+  if (params.timezone) search.set("timezone", params.timezone);
+  const query = search.toString();
+  return `/api/v1/dashboard${query ? `?${query}` : ""}`;
+}
+
+function withCallerAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
 /**
- * Fetches the user's authorized dashboard configuration, widgets, and navigation groups
- * from the configured backend (`NEXT_PUBLIC_API_BASE_URL`) or Next.js `/api/dashboard`.
+ * Company Nest sessions load GET /api/v1/dashboard (JWT). Demo / no-session
+ * still posts to Next `/api/dashboard` or `{API_BASE}/api/dashboard`.
+ *
+ * Overlapping company loads (shell nav, dashboard KPIs, company inbox) share
+ * one in-flight GET for the same query. Aborting one caller does not cancel
+ * the shared request.
  */
 export async function fetchAuthorizedDashboard(
   params: DashboardFetchParams,
   signal?: AbortSignal
 ): Promise<DashboardConfigResponse> {
+  if (isCompanyApiSession()) {
+    const path = companyDashboardPath(params);
+    let pending = companyDashboardInflight.get(path);
+    if (!pending) {
+      pending = nestFetch<DashboardConfigResponse>(path).finally(() => {
+        if (companyDashboardInflight.get(path) === pending) {
+          companyDashboardInflight.delete(path);
+        }
+      });
+      companyDashboardInflight.set(path, pending);
+    }
+    return withCallerAbort(pending, signal);
+  }
+
   const search = new URLSearchParams();
   if (params.from) search.set("from", params.from);
   if (params.to) search.set("to", params.to);
   if (params.timezone) search.set("timezone", params.timezone);
-
   const query = search.toString();
+
   const endpoint = `${API_BASE_URL}/api/dashboard${query ? `?${query}` : ""}`;
 
   const response = await fetch(endpoint, {
@@ -47,7 +106,6 @@ export async function fetchAuthorizedDashboard(
       timezone: params.timezone ?? "UTC",
     }),
     cache: "no-store",
-    signal,
   });
 
   if (!response.ok) {

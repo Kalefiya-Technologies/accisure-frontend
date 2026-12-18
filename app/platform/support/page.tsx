@@ -1,10 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { Button, PageHeader, StatusBadge, useToast } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import {
+  nestListPlatformTickets,
+  nestReplyPlatformTicket,
+  ticketStatusLabel,
+  TICKET_STATUS_API,
+  type NestSupportTicket,
+} from "@/app/lib/billing-api";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
 import {
   readSupportRequests,
   updateSupportRequest,
@@ -20,23 +29,79 @@ const NEXT_STATUS: Record<SupportRequestStatus, SupportRequestStatus | null> = {
   Closed: null,
 };
 
+function asRequest(ticket: NestSupportTicket): SupportRequest {
+  return {
+    id: ticket.id,
+    companyId: ticket.companyId,
+    companyName: ticket.companyName,
+    subject: ticket.subject,
+    status: (ticketStatusLabel(ticket.status) as SupportRequestStatus) ?? "Open",
+    updatedAt: ticket.updatedAt,
+    thread: ticket.messages.map((message) => ({
+      at: message.createdAt,
+      author: message.authorName,
+      message: message.body,
+    })),
+  };
+}
+
 export default function PlatformSupportPage() {
   const { showToast } = useToast();
-  const [requests, setRequests] = useState<SupportRequest[]>(() => readSupportRequests());
-  const [activeId, setActiveId] = useState(requests[0]?.id ?? "");
+  const nestOn = isBackendAuthConfigured();
+  const [requests, setRequests] = useState<SupportRequest[]>([]);
+  const [activeId, setActiveId] = useState("");
   const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
   const active = requests.find((request) => request.id === activeId) ?? requests[0];
 
-  function apply(status: SupportRequestStatus, message: string) {
-    if (!active) return;
-    const next = updateSupportRequest(active.id, status, message);
-    setRequests(next);
-    setReply("");
-    showToast({
-      type: "success",
-      title: `${active.id} updated`,
-      message: `Status is now ${status}.`,
+  const refresh = useCallback(async () => {
+    if (!nestOn) {
+      const rows = readSupportRequests();
+      setRequests(rows);
+      setActiveId((current) => current || rows[0]?.id || "");
+      return;
+    }
+    const rows = (await nestListPlatformTickets()).map(asRequest);
+    setRequests(rows);
+    setActiveId((current) => current || rows[0]?.id || "");
+  }, [nestOn]);
+
+  useEffect(() => {
+    void refresh().catch((error) => {
+      showToast({
+        type: "error",
+        title: "Unable to load support tickets",
+        message: nestErrorMessage(error),
+      });
     });
+  }, [refresh, showToast]);
+
+  async function apply(status: SupportRequestStatus, message: string) {
+    if (!active) return;
+    setBusy(true);
+    try {
+      if (nestOn) {
+        await nestReplyPlatformTicket(active.id, message, TICKET_STATUS_API[status]);
+        await refresh();
+      } else {
+        const next = updateSupportRequest(active.id, status, message);
+        setRequests(next);
+      }
+      setReply("");
+      showToast({
+        type: "success",
+        title: `${active.companyName} updated`,
+        message: `Status is now ${status}.`,
+      });
+    } catch (error) {
+      showToast({
+        type: "error",
+        title: "Unable to update ticket",
+        message: nestErrorMessage(error),
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -109,9 +174,9 @@ export default function PlatformSupportPage() {
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={!reply.trim()}
+                    disabled={busy || !reply.trim()}
                     onClick={() =>
-                      apply(
+                      void apply(
                         active.status === "Open" ? "In Progress" : active.status,
                         reply.trim()
                       )
@@ -123,8 +188,9 @@ export default function PlatformSupportPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={busy}
                       onClick={() =>
-                        apply(
+                        void apply(
                           NEXT_STATUS[active.status]!,
                           reply.trim() || `Status moved to ${NEXT_STATUS[active.status]}.`
                         )
@@ -137,8 +203,12 @@ export default function PlatformSupportPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={busy}
                       onClick={() =>
-                        apply("In Progress", reply.trim() || "Case escalated to platform operations.")
+                        void apply(
+                          "In Progress",
+                          reply.trim() || "Case escalated to platform operations."
+                        )
                       }
                     >
                       Escalate
@@ -148,7 +218,8 @@ export default function PlatformSupportPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => apply("Closed", reply.trim() || "Case closed.")}
+                      disabled={busy}
+                      onClick={() => void apply("Closed", reply.trim() || "Case closed.")}
                     >
                       Close case
                     </Button>

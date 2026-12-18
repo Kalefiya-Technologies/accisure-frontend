@@ -61,6 +61,12 @@ export default function GarageOpportunitiesPage() {
         <div>
           <p className="font-semibold text-navy">{row.vehicle}</p>
           <p className="text-xs text-navy/65">{row.damageSummary}</p>
+          {"competingQuoteCount" in row && typeof row.competingQuoteCount === "number" ? (
+            <p className="text-xs text-navy/55">
+              {row.competingQuoteCount} other quotation
+              {row.competingQuoteCount === 1 ? "" : "s"} received
+            </p>
+          ) : null}
         </div>
       ),
     },
@@ -77,7 +83,7 @@ export default function GarageOpportunitiesPage() {
     },
   ];
 
-  function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!currentUser || !garage || !selected) return;
     if (garage.status !== "Approved") {
@@ -88,7 +94,7 @@ export default function GarageOpportunitiesPage() {
       });
       return;
     }
-    const result = submitRepairQuote(currentUser.id, {
+    const result = await submitRepairQuote(currentUser.id, {
       repairId: selected.id,
       garageId: garage.id,
       ...quote,

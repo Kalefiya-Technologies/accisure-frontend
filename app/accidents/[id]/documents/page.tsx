@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
 import { Download } from "lucide-react";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
@@ -29,7 +29,9 @@ import type {
   AccidentAttachment,
   InsuranceOpsState,
 } from "@/app/lib/insurance-ops-types";
-import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import { listEvidenceReviews } from "@/app/lib/assessments-api";
+import type { EvidenceReview } from "@/app/lib/staff-workflow-core";
 import {
   recordEvidenceReview,
   readWorkflow,
@@ -118,8 +120,19 @@ export default function AccidentDocumentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
+  const [remoteReviews, setRemoteReviews] = useState<EvidenceReview[]>([]);
+  const nestEvidence = isCompanyApiSession();
 
-  const reviews = workflow.evidenceReviews.filter(
+  useEffect(() => {
+    if (!nestEvidence || !id) return;
+    void listEvidenceReviews(id)
+      .then((rows) => setRemoteReviews(rows))
+      .catch(() => setRemoteReviews([]));
+  }, [id, nestEvidence]);
+
+  const reviews = (
+    nestEvidence ? remoteReviews : workflow.evidenceReviews
+  ).filter(
     (entry) => entry.accidentId === id
   );
 
@@ -223,12 +236,12 @@ export default function AccidentDocumentsPage() {
     setFiles([]);
   }
 
-  function reviewAttachment(
+  async function reviewAttachment(
     attachmentId: string,
     decision: "Accepted" | "Rejected" | "Clarification requested"
   ) {
     if (!currentUser) return;
-    const result = recordEvidenceReview(currentUser.id, {
+    const result = await recordEvidenceReview(currentUser.id, {
       accidentId: id,
       attachmentId,
       decision,
@@ -238,6 +251,10 @@ export default function AccidentDocumentsPage() {
     if (!result.ok) {
       setError(result.error ?? "Unable to record the evidence decision.");
       return;
+    }
+    if (nestEvidence) {
+      const rows = await listEvidenceReviews(id);
+      setRemoteReviews(rows);
     }
     showToast({
       type: "success",

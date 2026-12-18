@@ -139,7 +139,7 @@ body {
 }
 
 .accisure-map {
-  height: 16rem;
+  height: 22rem;
   width: 100%;
   border-radius: 0.5rem;
   overflow: hidden;
@@ -147,9 +147,28 @@ body {
   border: 1px solid var(--accisure-border);
 }
 
+.accisure-map .leaflet-container {
+  height: 100%;
+  width: 100%;
+  font: inherit;
+}
+
+.accisure-map img.leaflet-tile,
+.accisure-map img.leaflet-marker-icon,
+.accisure-map img.leaflet-marker-shadow {
+  max-width: none !important;
+  max-height: none !important;
+}
+
 .accisure-map-pin {
   width: 16px;
   height: 16px;
+  background: #00385c;
+  border: 2px solid #56c8e8;
+  border-radius: 50%;
+}
+
+.leaflet-div-icon.accisure-map-pin {
   background: #00385c;
   border: 2px solid #56c8e8;
   border-radius: 50%;

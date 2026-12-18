@@ -40,6 +40,11 @@ export function PublicFooter() {
                   Contact
                 </Link>
               </li>
+              <li>
+                <Link href="/guest-report" className="transition hover:text-card">
+                  Report an accident
+                </Link>
+              </li>
             </ul>
           </div>
 

@@ -33,6 +33,8 @@ export interface OfficialPoliceReport {
 
 export interface PoliceInvestigation {
   id: string;
+  /** Set on server records: the API already limited this record to what the viewer may see. */
+  access?: "FULL" | "OPERATIONAL" | "PERMITTED";
   referenceNumber: string;
   accidentId: string;
   accidentReference: string;
@@ -168,6 +170,7 @@ export function presentPoliceInvestigation(
   record: PoliceInvestigation,
   actor: PoliceActor
 ): PoliceInvestigation | undefined {
+  if (record.access) return record;
   const operationalOnly =
     hasPermission(actor, "police:view") &&
     !hasPermission(actor, "police:investigate") &&

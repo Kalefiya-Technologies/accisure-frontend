@@ -46,6 +46,8 @@ import {
   startRepairEvaluation,
   submitRepairQuote,
   subscribeWorkflow,
+  syncGaragesFromServer,
+  syncRepairsFromServer,
 } from "@/app/lib/staff-workflow-store";
 import {
   scopeWorkflowForInsurer,
@@ -113,7 +115,7 @@ export function RepairQueueClient() {
   const { showToast } = useToast();
   const { currentUser, hasPermission } = useAuth();
   const insurerScope = useStaffInsurerScope();
-  const { state: rawOps } = useInsuranceOps();
+  const { state: rawOps, apiMode } = useInsuranceOps();
   const ops = useScopedOpsState(rawOps);
   const rawWorkflow = useSyncExternalStore(
     subscribeWorkflow,
@@ -135,6 +137,12 @@ export function RepairQueueClient() {
   );
   const [section, setSection] = useState<RepairQueueSectionId>("requests");
   const activeSection = REPAIR_QUEUE_SECTIONS.find((item) => item.id === section)!;
+
+  useEffect(() => {
+    if (!apiMode) return;
+    void syncGaragesFromServer();
+    void syncRepairsFromServer();
+  }, [apiMode]);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("section");
@@ -225,10 +233,10 @@ export function RepairQueueClient() {
     return true;
   }
 
-  function createRequest(event: React.FormEvent) {
+  async function createRequest(event: React.FormEvent) {
     event.preventDefault();
     if (!currentUser) return;
-    const result = saveRepairRequest(currentUser.id, {
+    const result = await saveRepairRequest(currentUser.id, {
       claimId,
       assessmentId,
       vehicle,
@@ -287,10 +295,10 @@ export function RepairQueueClient() {
     setRepairApproach(quote.repairApproach);
   }
 
-  function submitQuote(event: React.FormEvent) {
+  async function submitQuote(event: React.FormEvent) {
     event.preventDefault();
     if (!currentUser || !quoteRepairId) return;
-    const result = submitRepairQuote(currentUser.id, {
+    const result = await submitRepairQuote(currentUser.id, {
       repairId: quoteRepairId,
       garageId,
       repairCost,
@@ -312,10 +320,10 @@ export function RepairQueueClient() {
     selectSection("quotes");
   }
 
-  function runPending() {
+  async function runPending() {
     if (!pending || !currentUser) return;
     if (pending.type === "publish") {
-      const result = openRepairTender(pending.repairId, currentUser.id);
+      const result = await openRepairTender(pending.repairId, currentUser.id);
       if (!notify(result, "Tender published", "Approved garages can now submit quotations.")) {
         setPending(null);
         return;
@@ -325,7 +333,7 @@ export function RepairQueueClient() {
       return;
     }
     if (pending.type === "evaluate") {
-      const result = startRepairEvaluation(pending.repairId);
+      const result = await startRepairEvaluation(pending.repairId);
       if (!notify(result, "Evaluation started", "Compare the quotations and approve one garage.")) {
         setPending(null);
         return;
@@ -335,7 +343,7 @@ export function RepairQueueClient() {
       return;
     }
     if (pending.type === "award") {
-      const result = approveRepairGarage(pending.repairId, pending.quoteId, currentUser.id);
+      const result = await approveRepairGarage(pending.repairId, pending.quoteId, currentUser.id);
       if (
         !notify(
           result,
@@ -351,7 +359,7 @@ export function RepairQueueClient() {
       return;
     }
     const draft = completionDraft[pending.repairId] ?? blankCompletion();
-    const result = finishRepair(pending.repairId, {
+    const result = await finishRepair(pending.repairId, {
       completionReport: draft.report,
       finalInvoice: draft.invoice,
       supportingEvidence: draft.evidence,
@@ -532,8 +540,8 @@ export function RepairQueueClient() {
       align: "right",
       render: (repair) =>
         canQuote ? (
-          <ActionButton intent="approve" size="xs" onClick={() => {
-            const result = beginAssignedRepair(repair.id);
+          <ActionButton intent="approve" size="xs" onClick={async () => {
+            const result = await beginAssignedRepair(repair.id);
             if (!notify(result, "Repair started", "Progress updates now belong on Active Repairs.")) return;
             selectSection("active");
           }}>
@@ -1012,8 +1020,8 @@ export function RepairQueueClient() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => {
-                                const result = saveRepairProgress(
+                              onClick={async () => {
+                                const result = await saveRepairProgress(
                                   repair.id,
                                   progressDraft[repair.id] ?? ""
                                 );

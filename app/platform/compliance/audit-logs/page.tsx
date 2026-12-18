@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { DataTable, type DataTableColumn, PageHeader } from "@/app/components/ui";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestPlatformAudit } from "@/app/lib/platform-ops-api";
 
 interface AuditRow {
   id: string;
@@ -16,8 +19,18 @@ interface AuditRow {
 
 export default function ComplianceAuditLogsPage() {
   const { state } = usePlatformOnboarding();
+  const nestOn = isBackendAuthConfigured();
+  const [remoteRows, setRemoteRows] = useState<AuditRow[]>([]);
+  const [error, setError] = useState("");
 
-  const rows = useMemo<AuditRow[]>(() => {
+  useEffect(() => {
+    if (!nestOn) return;
+    void nestPlatformAudit()
+      .then(setRemoteRows)
+      .catch((err) => setError(nestErrorMessage(err)));
+  }, [nestOn]);
+
+  const localRows = useMemo<AuditRow[]>(() => {
     const reviews = state.reviewHistory.map((entry) => ({
       id: entry.id,
       occurredAt: entry.occurredAt,
@@ -36,6 +49,7 @@ export default function ComplianceAuditLogsPage() {
       b.occurredAt.localeCompare(a.occurredAt)
     );
   }, [state.invitationEvents, state.reviewHistory]);
+  const rows = nestOn ? remoteRows : localRows;
 
   const columns: DataTableColumn<AuditRow>[] = [
     {
@@ -77,6 +91,7 @@ export default function ComplianceAuditLogsPage() {
             title="Audit Logs"
             description="Application reviews, activations, suspensions and invitation events. Company claim and policy activity is not included."
           />
+          {error && <p className="text-sm text-error">{error}</p>}
           <DataTable
             data={rows}
             columns={columns}

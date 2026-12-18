@@ -1,5 +1,8 @@
 "use client";
 
+import { BACKEND_SESSION_EVENT } from "@/app/lib/backend-session";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import * as policeApi from "@/app/lib/police-api";
 import {
   EMPTY_POLICE,
   assignPoliceInvestigation,
@@ -21,6 +24,9 @@ const KEY = "accisure_police_v1";
 const listeners = new Set<() => void>();
 let cached = "";
 let state = EMPTY_POLICE;
+/** Server records for a Nest company session; never written to browser storage. */
+let remote: PoliceState | null = null;
+let remoteLoad = 0;
 
 function normalize(raw: unknown): PoliceState {
   const value = raw as Partial<PoliceState> | null;
@@ -43,12 +49,24 @@ function read(): PoliceState {
   }
 }
 
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
 function write(next: PoliceState) {
   if (typeof window === "undefined") return;
   cached = JSON.stringify(next);
   state = next;
   window.localStorage.setItem(KEY, cached);
-  listeners.forEach((listener) => listener());
+  notify();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(BACKEND_SESSION_EVENT, () => {
+    remote = null;
+    remoteLoad += 1;
+    notify();
+  });
 }
 
 export function subscribePolice(listener: () => void) {
@@ -56,21 +74,83 @@ export function subscribePolice(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/** Stable references matter: `useSyncExternalStore` compares snapshots by identity. */
 export function readPolice() {
+  if (isCompanyApiSession()) return remote ?? EMPTY_POLICE;
   return read();
 }
 
-export function savePoliceInvestigation(actor: PoliceActor, input: PoliceCreateInput) {
-  const result = createPoliceInvestigation(read(), actor, input, new Date().toISOString());
-  if (!result.error) write(result.state);
-  return result;
+export type PoliceSyncResult = { ok: true } | { ok: false; error: string };
+
+/** Loads the investigations this user may see; a no-op outside a Nest company session. */
+export async function syncPoliceFromServer(): Promise<PoliceSyncResult> {
+  if (!isCompanyApiSession()) return { ok: true };
+  const load = ++remoteLoad;
+  try {
+    const investigations = await policeApi.listInvestigations();
+    if (load === remoteLoad) {
+      remote = { investigations };
+      notify();
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: nestErrorMessage(error) };
+  }
 }
 
-export function setPoliceAssignment(
+/** Runs a server call, reloads the list, and returns an error message when it fails. */
+async function changeRemote(
+  call: () => Promise<unknown>
+): Promise<string | undefined> {
+  try {
+    await call();
+  } catch (error) {
+    return nestErrorMessage(error);
+  }
+  await syncPoliceFromServer();
+  return undefined;
+}
+
+export async function savePoliceInvestigation(
+  actor: PoliceActor,
+  input: PoliceCreateInput
+): Promise<{ id?: string; error?: string }> {
+  if (!isCompanyApiSession()) {
+    const result = createPoliceInvestigation(
+      read(),
+      actor,
+      input,
+      new Date().toISOString()
+    );
+    if (!result.error) write(result.state);
+    return { id: result.id, error: result.error };
+  }
+  const checked = createPoliceInvestigation(
+    EMPTY_POLICE,
+    actor,
+    input,
+    new Date().toISOString()
+  );
+  if (checked.error) return { error: checked.error };
+  try {
+    const created = await policeApi.referInvestigation(input);
+    await syncPoliceFromServer();
+    return { id: created.id };
+  } catch (error) {
+    return { error: nestErrorMessage(error) };
+  }
+}
+
+export async function setPoliceAssignment(
   actor: PoliceActor,
   id: string,
   assignment: { officerAccountId: string; officerName: string }
-) {
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    const officerId = assignment.officerAccountId.trim();
+    if (!officerId) return "Assigned officer is required.";
+    return changeRemote(() => policeApi.assignInvestigationOfficer(id, officerId));
+  }
   const result = assignPoliceInvestigation(
     read(),
     actor,
@@ -82,11 +162,14 @@ export function setPoliceAssignment(
   return result.error;
 }
 
-export function setPoliceStatus(
+export async function setPoliceStatus(
   actor: PoliceActor,
   id: string,
   status: PoliceInvestigationStatus
-) {
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    return changeRemote(() => policeApi.changeInvestigationStatus(id, status));
+  }
   const result = updatePoliceInvestigationStatus(
     read(),
     actor,
@@ -98,13 +181,23 @@ export function setPoliceStatus(
   return result.error;
 }
 
-export function setPoliceFindings(actor: PoliceActor, id: string, findings: string) {
+export async function setPoliceFindings(
+  actor: PoliceActor,
+  id: string,
+  findings: string
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    if (findings.trim().length < 10) {
+      return "Findings must be at least 10 characters.";
+    }
+    return changeRemote(() => policeApi.saveInvestigationFindings(id, findings));
+  }
   const result = updatePoliceFindings(read(), actor, id, findings, new Date().toISOString());
   if (!result.error) write(result.state);
   return result.error;
 }
 
-export function saveOfficialPoliceReport(
+export async function saveOfficialPoliceReport(
   actor: PoliceActor,
   id: string,
   input: {
@@ -113,7 +206,18 @@ export function saveOfficialPoliceReport(
     issueDate: string;
     documentRef: string;
   }
-) {
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    if (
+      !input.reportNumber.trim() ||
+      !input.issuingAuthority.trim() ||
+      !input.issueDate.trim() ||
+      !input.documentRef.trim()
+    ) {
+      return "Official report number, issuing authority, issue date, and document are required.";
+    }
+    return changeRemote(() => policeApi.saveInvestigationReport(id, input));
+  }
   const result = recordOfficialPoliceReport(
     read(),
     actor,
@@ -125,17 +229,29 @@ export function saveOfficialPoliceReport(
   return result.error;
 }
 
-export function permitPoliceRelease(
+export async function permitPoliceRelease(
   actor: PoliceActor,
   id: string,
   input: { findings?: boolean; report?: boolean }
-) {
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    if (!input.findings && !input.report) {
+      return "Choose findings or the official report to permit.";
+    }
+    return changeRemote(() => policeApi.permitInvestigationMaterials(id, input));
+  }
   const result = permitPoliceMaterials(read(), actor, id, input, new Date().toISOString());
   if (!result.error) write(result.state);
   return result.error;
 }
 
-export function closePoliceCase(actor: PoliceActor, id: string) {
+export async function closePoliceCase(
+  actor: PoliceActor,
+  id: string
+): Promise<string | undefined> {
+  if (isCompanyApiSession()) {
+    return changeRemote(() => policeApi.changeInvestigationStatus(id, "Closed"));
+  }
   const result = closePoliceInvestigation(read(), actor, id, new Date().toISOString());
   if (!result.error) write(result.state);
   return result.error;

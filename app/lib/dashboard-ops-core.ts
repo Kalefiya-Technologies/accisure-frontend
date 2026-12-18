@@ -5,6 +5,10 @@ import {
   isPolicyEffective,
 } from "@/app/lib/insurance-ops-core";
 import type {
+  DashboardActivityItem,
+  DashboardSummaryCard,
+} from "@/app/lib/dashboard-types";
+import type {
   ActivityEvent,
   InsuranceOpsState,
 } from "@/app/lib/insurance-ops-types";
@@ -47,7 +51,7 @@ export interface StaffDashboardKpis {
 }
 
 export interface StaffDashboardKpiCard {
-  id: StaffDashboardKpiId;
+  id: string;
   label: string;
   value: number;
   tone: "neutral" | "info" | "warning" | "success" | "error";
@@ -59,7 +63,9 @@ export type StaffDashboardQueueKind =
   | "assigned-claim"
   | "flagged-claim"
   | "pending-assessment"
-  | "active-repair";
+  | "active-repair"
+  | "settlement-approval"
+  | "recovery-open";
 
 export interface StaffDashboardWorkQueueItem {
   id: string;
@@ -130,6 +136,8 @@ const QUEUE_PERMISSION: Record<StaffDashboardQueueKind, string> = {
   "flagged-claim": "investigation:view",
   "pending-assessment": "assessment:view",
   "active-repair": "repair:manage",
+  "settlement-approval": "settlement:approve",
+  "recovery-open": "recovery:view",
 };
 
 function activityDateOnly(createdAt: string): string {
@@ -531,6 +539,122 @@ export function deriveStaffDashboard(
     kpiCards: buildKpiCards(kpis, permissions),
     workQueues,
     claimReferenceItems,
+    recentAccidents,
+    activity,
+  };
+}
+
+const KPI_TONES = new Set<StaffDashboardKpiCard["tone"]>([
+  "neutral",
+  "info",
+  "warning",
+  "success",
+  "error",
+]);
+
+const QUEUE_KINDS = new Set<StaffDashboardQueueKind>(
+  Object.keys(QUEUE_PERMISSION) as StaffDashboardQueueKind[]
+);
+
+const ACTIVITY_ENTITY_TYPES = new Set<ActivityEvent["entityType"]>([
+  "customer",
+  "vehicle",
+  "policy",
+  "premium",
+  "payment",
+  "accident",
+  "claim",
+  "premium-rule",
+]);
+
+function cardTone(value: string | undefined): StaffDashboardKpiCard["tone"] {
+  return value && KPI_TONES.has(value as StaffDashboardKpiCard["tone"])
+    ? (value as StaffDashboardKpiCard["tone"])
+    : "neutral";
+}
+
+function queueKind(value: string | undefined): StaffDashboardQueueKind {
+  return value && QUEUE_KINDS.has(value as StaffDashboardQueueKind)
+    ? (value as StaffDashboardQueueKind)
+    : "assigned-claim";
+}
+
+function activityEntityType(value: string | undefined): ActivityEvent["entityType"] {
+  const key = (value ?? "").toLowerCase() as ActivityEvent["entityType"];
+  return ACTIVITY_ENTITY_TYPES.has(key) ? key : "claim";
+}
+
+export type CompanyApiDashboardPayload = {
+  summaryCards?: DashboardSummaryCard[];
+  workQueues?: Array<{
+    id: string;
+    kind: string;
+    label: string;
+    href: string;
+    status?: string;
+    detail?: string;
+  }>;
+  recentAccidents?: StaffDashboardAccidentItem[];
+  recentActivities?: DashboardActivityItem[];
+  kpis?: Partial<StaffDashboardKpis>;
+};
+
+/** Maps Nest GET /api/v1/dashboard onto the staff dashboard view model. */
+export function staffDashboardFromCompanyApi(
+  payload: CompanyApiDashboardPayload
+): StaffDashboardModel {
+  const kpiCards = (payload.summaryCards ?? []).map((card) => ({
+    id: card.id,
+    label: card.label,
+    value: typeof card.value === "number" ? card.value : Number(card.value) || 0,
+    tone: cardTone(card.tone),
+  }));
+
+  const workQueues: StaffDashboardWorkQueueItem[] = (payload.workQueues ?? []).map(
+    (item) => ({
+      id: item.id,
+      kind: queueKind(item.kind),
+      label: item.label,
+      href: item.href,
+      status: item.status,
+      detail: item.detail,
+    })
+  );
+
+  const recentAccidents = payload.recentAccidents ?? [];
+  const activity: ActivityEvent[] = (payload.recentActivities ?? []).map((event) => ({
+    id: event.id,
+    entityType: activityEntityType(event.module),
+    entityId: event.relatedRecord,
+    action: event.activityType,
+    summary: event.description,
+    actorAccountId: event.actor ?? "",
+    actorName: event.actor ?? "",
+    createdAt: event.occurredAt,
+  }));
+
+  return {
+    kpis: {
+      customers: 0,
+      pendingVerification: 0,
+      moreInfoRequested: 0,
+      activeOwnerships: 0,
+      effectivePolicies: 0,
+      premiumsDue: 0,
+      premiumsOverdue: 0,
+      openClaimRefs: 0,
+      claimsPending: 0,
+      claimsApproved: 0,
+      claimsRejected: 0,
+      openAccidents: 0,
+      flaggedClaims: 0,
+      pendingAssessments: 0,
+      activeRepairs: 0,
+      ...payload.kpis,
+    },
+    kpiCards,
+    workQueues,
+    claimReferenceItems: [],
     recentAccidents,
     activity,
   };

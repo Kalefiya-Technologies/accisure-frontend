@@ -146,6 +146,17 @@ describe("nestFetch", () => {
     expect(new Headers(fetchMock.mock.calls[0][1].headers).has("Content-Type")).toBe(false);
   });
 
+  it("maps a failed fetch to a network NestApiError", async () => {
+    const { client } = await setup();
+    fetchMock.mockRejectedValue(new TypeError("NetworkError when attempting to fetch resource."));
+
+    await expect(client.nestFetch("/api/v1/dashboard")).rejects.toMatchObject({
+      name: "NestApiError",
+      code: "NETWORK",
+      status: 0,
+    });
+  });
+
   it("is a company API session only for company tokens", async () => {
     const { client, session } = await setup();
     expect(client.isCompanyApiSession()).toBe(true);

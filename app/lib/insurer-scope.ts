@@ -19,6 +19,7 @@ const EXTERNAL_ROLES = new Set([
   "Vehicle Owner",
   "Insurer Applicant",
   "Garage Manager",
+  "Salvage Buyer",
   "Traffic Police",
   "Authority",
 ]);

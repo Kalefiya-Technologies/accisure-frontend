@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -15,7 +15,12 @@ import {
   DateRangeValue,
   getBusinessTimeZone,
 } from "@/app/lib/date-utils";
-import { deriveStaffDashboard } from "@/app/lib/dashboard-ops-core";
+import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
+import {
+  deriveStaffDashboard,
+  staffDashboardFromCompanyApi,
+  type StaffDashboardModel,
+} from "@/app/lib/dashboard-ops-core";
 import {
   EMPTY_WORKFLOW,
   readWorkflow,
@@ -43,7 +48,7 @@ function useWorkflow() {
 
 export default function DashboardPage() {
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
-  const { state: rawState, isHydrated } = useInsuranceOps();
+  const { state: rawState, isHydrated, apiMode } = useInsuranceOps();
   const state = useScopedOpsState(rawState);
   const insurerScope = useStaffInsurerScope();
   const rawWorkflow = useWorkflow();
@@ -68,7 +73,7 @@ export default function DashboardPage() {
     });
   }, []);
 
-  const dashboard = useMemo(
+  const derived = useMemo(
     () =>
       deriveStaffDashboard(state, {
         today,
@@ -90,6 +95,52 @@ export default function DashboardPage() {
       effectivePermissions,
     ]
   );
+
+  const [remote, setRemote] = useState<StaffDashboardModel | null>(null);
+
+  useEffect(() => {
+    if (!apiMode || !currentUser) {
+      setRemote(null);
+      return;
+    }
+    let cancelled = false;
+    const ranged = Boolean(dateRange.from || dateRange.to);
+    fetchAuthorizedDashboard({
+      userId: currentUser.id,
+      fullName: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
+      roles: currentUser.roles ?? [],
+      permissions: [...effectivePermissions],
+      ...(ranged
+        ? {
+            from: dateRange.from || undefined,
+            to: dateRange.to || undefined,
+            timezone: businessTimezone,
+          }
+        : {}),
+    })
+      .then((payload) => {
+        if (!cancelled) {
+          setRemote(staffDashboardFromCompanyApi(payload));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRemote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    apiMode,
+    currentUser,
+    effectivePermissions,
+    dateRange.from,
+    dateRange.to,
+    businessTimezone,
+  ]);
+
+  const dashboard = remote
+    ? { ...remote, claimReferenceItems: derived.claimReferenceItems }
+    : derived;
 
   const quickActions = useMemo(
     () =>

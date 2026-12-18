@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
 import { loadBackendTokens } from "@/app/lib/backend-session";
 import {
+  EMPTY_PLATFORM_WORKSPACES,
+  platformWorkspacesEqual,
   readPlatformWorkspaces,
   replacePlatformWorkspaces,
   subscribePlatformWorkspaces,
@@ -11,13 +13,11 @@ import {
 } from "@/app/lib/platform-workspace";
 import { nestListCompanies } from "@/app/lib/tenants-api";
 
-const EMPTY: PlatformCompanyWorkspace[] = [];
-
 export function usePlatformWorkspaces(): PlatformCompanyWorkspace[] {
   const workspaces = useSyncExternalStore(
     subscribePlatformWorkspaces,
     readPlatformWorkspaces,
-    () => EMPTY
+    () => EMPTY_PLATFORM_WORKSPACES
   );
 
   useEffect(() => {
@@ -26,6 +26,7 @@ export function usePlatformWorkspaces(): PlatformCompanyWorkspace[] {
     }
     void nestListCompanies()
       .then((rows) => {
+        if (platformWorkspacesEqual(readPlatformWorkspaces(), rows)) return;
         replacePlatformWorkspaces(rows);
       })
       .catch(() => undefined);

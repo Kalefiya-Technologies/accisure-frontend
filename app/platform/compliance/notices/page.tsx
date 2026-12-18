@@ -14,6 +14,9 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestComplianceState, nestUpsertNotice } from "@/app/lib/platform-ops-api";
 import {
   readPlatformCompliance,
   upsertComplianceNotice,
@@ -22,6 +25,7 @@ import {
 
 export default function ComplianceNoticesPage() {
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [notices, setNotices] = useState<ComplianceNotice[]>([]);
   const [form, setForm] = useState({
     title: "",
@@ -31,8 +35,20 @@ export default function ComplianceNoticesPage() {
   });
 
   useEffect(() => {
+    if (nestOn) {
+      void nestComplianceState()
+        .then((state) => setNotices(state.notices))
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to load notices",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     setNotices(readPlatformCompliance().notices);
-  }, []);
+  }, [nestOn, showToast]);
 
   const columns: DataTableColumn<ComplianceNotice>[] = [
     {
@@ -69,6 +85,30 @@ export default function ComplianceNoticesPage() {
           size="xs"
           disabled={row.status === "Published"}
           onClick={() => {
+            if (nestOn) {
+              void nestUpsertNotice({
+                id: row.id,
+                title: row.title,
+                audience: row.audience,
+                status: "Published",
+                effectiveAt: row.effectiveAt,
+                body: row.body,
+                publish: true,
+              })
+                .then(() => nestComplianceState())
+                .then((state) => setNotices(state.notices))
+                .then(() =>
+                  showToast({ type: "success", title: "Notice published", message: row.title })
+                )
+                .catch((error) =>
+                  showToast({
+                    type: "error",
+                    title: "Unable to publish notice",
+                    message: nestErrorMessage(error),
+                  })
+                );
+              return;
+            }
             setNotices(
               upsertComplianceNotice({
                 id: row.id,
@@ -91,6 +131,34 @@ export default function ComplianceNoticesPage() {
 
   function onCreate(event: FormEvent) {
     event.preventDefault();
+    if (nestOn) {
+      void nestUpsertNotice({
+        title: form.title,
+        audience: form.audience,
+        status: "Draft",
+        effectiveAt: form.effectiveAt || new Date().toISOString(),
+        body: form.body,
+        publish: false,
+      })
+        .then(() => nestComplianceState())
+        .then((state) => {
+          setNotices(state.notices);
+          setForm({ title: "", audience: "", effectiveAt: "", body: "" });
+          showToast({
+            type: "success",
+            title: "Draft notice created",
+            message: "Publish when the directive is ready.",
+          });
+        })
+        .catch((error) =>
+          showToast({
+            type: "error",
+            title: "Unable to save notice",
+            message: nestErrorMessage(error),
+          })
+        );
+      return;
+    }
     const next = upsertComplianceNotice({
       title: form.title,
       audience: form.audience,

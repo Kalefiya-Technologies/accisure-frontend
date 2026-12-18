@@ -158,6 +158,11 @@ const NEST_ROLE_TO_FRONTEND: Record<string, UserRole> = {
   AUDITOR: "Auditor",
   MANAGEMENT: "Management",
   VEHICLE_OWNER: "Vehicle Owner",
+  RECOVERY_OFFICER: "Recovery Officer",
+  TENDER_OFFICER: "Tender Officer",
+  TRAFFIC_POLICE: "Traffic Police",
+  GARAGE_MANAGER: "Garage Manager",
+  SALVAGE_BUYER: "Salvage Buyer",
 };
 
 /** Map Nest Prisma roles → frontend display roles used by navigation. */
@@ -195,6 +200,19 @@ export function frontendPermissionsFromClaims(
     add("payment:view");
     add("settlement:view");
   }
+  if (
+    [
+      "recovery:create",
+      "recovery:notice",
+      "recovery:collect",
+      "recovery:write_off",
+      "recovery:close",
+    ].some((permission) => permissions.includes(permission as Permission))
+  ) {
+    add("recovery:manage");
+  }
+  if (permissions.includes("tender:create")) add("tender:view");
+  if (permissions.includes("tender:bid")) add("tender:view");
   return permissions;
 }
 
@@ -203,6 +221,9 @@ export function redirectForBackendPortal(
   frontendRoles: UserRole[]
 ): string {
   if (portal === "PLATFORM") return "/platform";
+  if (portal === "GARAGE") return "/garage";
+  if (portal === "BUYER") return "/buyer";
+  if (portal === "CUSTOMER") return "/portal";
   if (frontendRoles.includes("Management")) return "/dashboard";
   return "/dashboard";
 }

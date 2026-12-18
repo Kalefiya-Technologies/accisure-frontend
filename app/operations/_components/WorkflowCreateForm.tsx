@@ -16,7 +16,9 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import type { Permission } from "@/app/lib/auth-types";
+import { ASSESSMENT_SEVERITIES } from "@/app/lib/assessments-api";
 import { fetchAiProviderStatus, suggestDamage, suggestFraud } from "@/app/lib/ai-api";
+import { listEligibleInvestigators } from "@/app/lib/investigations-api";
 import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
 import { isRealInsurerScope } from "@/app/lib/insurer-scope";
 import {
@@ -81,6 +83,16 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const [saving, setSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [remoteInvestigators, setRemoteInvestigators] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
+
+  useEffect(() => {
+    if (section !== "investigations" || !isCompanyApiSession()) return;
+    void listEligibleInvestigators()
+      .then((rows) => setRemoteInvestigators(rows))
+      .catch(() => setRemoteInvestigators([]));
+  }, [section]);
 
   useEffect(() => {
     if (!isCompanyApiSession()) {
@@ -101,7 +113,12 @@ export function WorkflowCreateForm({ section }: { section: string }) {
           rateType: "Percentage",
           deductibleType: "Fixed amount",
         } satisfies Record<string, string>)
-      : ({} as Record<string, string>)
+      : section === "assessments"
+        ? ({
+            severity: "Moderate",
+            confidence: "80",
+          } satisfies Record<string, string>)
+        : ({} as Record<string, string>)
   );
 
   const claimOptions = useMemo(
@@ -118,17 +135,21 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const investigatorOptions = useMemo(
     () => [
       { value: "", label: "Assign later" },
-      ...accounts
-        .filter((account) =>
-          (account.roles ?? [account.role]).includes("Claims Fraud Investigator")
-        )
-        .filter((account) => account.id !== currentUser?.id)
-        .map((account) => ({
-          value: account.id,
-          label: `${account.firstName} ${account.lastName}`,
-        })),
+      ...(isCompanyApiSession()
+        ? remoteInvestigators.map((row) => ({ value: row.id, label: row.name }))
+        : accounts
+            .filter((account) =>
+              (account.roles ?? [account.role]).includes(
+                "Claims Fraud Investigator"
+              )
+            )
+            .filter((account) => account.id !== currentUser?.id)
+            .map((account) => ({
+              value: account.id,
+              label: `${account.firstName} ${account.lastName}`,
+            }))),
     ],
-    [accounts, currentUser?.id]
+    [accounts, currentUser?.id, remoteInvestigators]
   );
 
   if (!meta) {
@@ -172,9 +193,13 @@ export function WorkflowCreateForm({ section }: { section: string }) {
     }
     setSuggesting(true);
     try {
+      const photo = accident?.attachments.find((attachment) =>
+        attachment.fileType === "image/jpeg" || attachment.fileType === "image/png"
+      );
       const suggestion = await suggestDamage({
         description,
         notes: values.explanation?.trim() || undefined,
+        ...(photo ? { attachmentId: photo.id } : {}),
       });
       setValues((current) => ({
         ...current,
@@ -245,21 +270,26 @@ export function WorkflowCreateForm({ section }: { section: string }) {
       : undefined;
 
     if (section === "garages") {
-      result = saveGarage(currentUser.id, {
+      setSaving(true);
+      result = await saveGarage(currentUser.id, {
         name: values.name ?? "",
         city: values.city ?? "",
         region: values.region ?? "",
         phone: values.phone ?? "",
         serviceCategories: values.serviceCategories ?? "",
+        managerEmail: values.managerEmail ?? "",
       });
+      setSaving(false);
     } else if (section === "recovery") {
-      result = saveRecoveryCase(currentUser.id, {
+      setSaving(true);
+      result = await saveRecoveryCase(currentUser.id, {
         claimId: values.claimId ?? "",
         thirdParty: values.thirdParty ?? "",
         amountToRecover: Number(values.amountToRecover),
         correspondence: values.correspondence,
         insurerId: scopedInsurer,
       });
+      setSaving(false);
     } else if (section === "settlements") {
       setSaving(true);
       result = await saveSettlement(currentUser.id, {
@@ -298,16 +328,18 @@ export function WorkflowCreateForm({ section }: { section: string }) {
       });
       setSaving(false);
     } else if (section === "assessments") {
-      result = saveAiAssessment(currentUser.id, {
+      setSaving(true);
+      result = await saveAiAssessment(currentUser.id, {
         claimId: values.claimId ?? "",
         accidentId: values.accidentId ?? "",
         suggestedParts: values.suggestedParts ?? "",
         damageTypes: values.damageTypes ?? "",
-        severity: values.severity ?? "",
-        confidence: values.confidence ?? "",
+        severity: values.severity ?? "Moderate",
+        confidence: values.confidence ?? "80",
         explanation: values.explanation ?? "",
         insurerId: scopedInsurer,
       });
+      setSaving(false);
     } else if (section === "investigations") {
       if (
         (currentUser.roles ?? [currentUser.role]).includes(
@@ -319,7 +351,8 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         );
         return;
       }
-      result = saveFraudCase(currentUser.id, {
+      setSaving(true);
+      result = await saveFraudCase(currentUser.id, {
         claimId: values.claimId ?? "",
         reasons: values.reasons ?? "",
         notes: values.notes ?? "",
@@ -327,6 +360,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
         assignedInvestigatorId: values.assignedInvestigatorId ?? "",
         insurerId: scopedInsurer,
       });
+      setSaving(false);
     }
 
     if (!result.ok) {
@@ -407,6 +441,15 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                 onChange={(event) =>
                   setField("serviceCategories", event.target.value)
                 }
+              />
+              <TextInput
+                label="Garage manager email"
+                type="email"
+                value={values.managerEmail ?? ""}
+                onChange={(event) =>
+                  setField("managerEmail", event.target.value)
+                }
+                helperText="Required in company server mode so the manager can claim this workshop."
               />
             </>
           ) : null}
@@ -686,9 +729,14 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                 value={values.damageTypes ?? ""}
                 onChange={(event) => setField("damageTypes", event.target.value)}
               />
-              <TextInput
+              <SelectDropdown
                 label="Severity"
-                value={values.severity ?? ""}
+                required
+                value={values.severity ?? "Moderate"}
+                options={ASSESSMENT_SEVERITIES.map((value) => ({
+                  value,
+                  label: value,
+                }))}
                 onChange={(event) => setField("severity", event.target.value)}
               />
               <TextInput

@@ -36,8 +36,13 @@ import {
   submitInvestigationReport,
   submitPremiumRuleForApproval,
   subscribeWorkflow,
+  syncAssessmentsFromServer,
+  syncGaragesFromServer,
+  syncInvestigationsFromServer,
   syncPremiumRulesFromServer,
+  syncRecoveriesFromServer,
   syncSettlementsFromServer,
+  verifyGarageRecord,
 } from "@/app/lib/staff-workflow-store";
 import type { InvestigationStatus } from "@/app/lib/staff-workflow-core";
 import {
@@ -45,6 +50,8 @@ import {
   outstandingRecovery,
   scopeWorkflowForInsurer,
 } from "@/app/lib/staff-workflow-core";
+import { listEligibleInvestigators, type FraudCaseView } from "@/app/lib/investigations-api";
+import { isCompanyApiSession } from "@/app/lib/nest-fetch";
 import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 
 function WorkflowDetailPageContent() {
@@ -67,8 +74,12 @@ function WorkflowDetailPageContent() {
   const [note, setNote] = useState("");
   const [findings, setFindings] = useState("");
   const [amount, setAmount] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
   const [investigatorId, setInvestigatorId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [remoteInvestigators, setRemoteInvestigators] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
 
   const garage = workflow.garages.find((entry) => entry.id === id);
   const settlement = workflow.settlements.find((entry) => entry.id === id);
@@ -93,17 +104,21 @@ function WorkflowDetailPageContent() {
   const investigatorOptions = useMemo(
     () => [
       { value: "", label: "Select investigator" },
-      ...accounts
-        .filter((account) =>
-          (account.roles ?? [account.role]).includes("Claims Fraud Investigator")
-        )
-        .filter((account) => account.id !== currentUser?.id)
-        .map((account) => ({
-          value: account.id,
-          label: `${account.firstName} ${account.lastName}`,
-        })),
+      ...(isCompanyApiSession()
+        ? remoteInvestigators.map((row) => ({ value: row.id, label: row.name }))
+        : accounts
+            .filter((account) =>
+              (account.roles ?? [account.role]).includes(
+                "Claims Fraud Investigator"
+              )
+            )
+            .filter((account) => account.id !== currentUser?.id)
+            .map((account) => ({
+              value: account.id,
+              label: `${account.firstName} ${account.lastName}`,
+            }))),
     ],
-    [accounts, currentUser?.id]
+    [accounts, currentUser?.id, remoteInvestigators]
   );
   const assignedInvestigator = accounts.find(
     (account) => account.id === fraud?.assignedInvestigatorId
@@ -121,6 +136,31 @@ function WorkflowDetailPageContent() {
         if (!synced.ok) setError(synced.error);
       });
     }
+    if (section === "recovery") {
+      void syncRecoveriesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "assessments") {
+      void syncAssessmentsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "garages") {
+      void syncGaragesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "investigations") {
+      void syncInvestigationsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+      if (canAssignInvestigation) {
+        void listEligibleInvestigators()
+          .then((rows) => setRemoteInvestigators(rows))
+          .catch(() => setRemoteInvestigators([]));
+      }
+    }
   }, [apiMode, section]);
 
   async function done(
@@ -132,9 +172,11 @@ function WorkflowDetailPageContent() {
     const result = await pending;
     if (!result.ok) {
       setError(result.error ?? "Unable to save.");
-      return;
+      return false;
     }
+    setError(null);
     showToast({ type: "success", title: "Updated", message });
+    return true;
   }
 
   return (
@@ -177,6 +219,41 @@ function WorkflowDetailPageContent() {
                   Deactivate
                 </Button>
               </div>
+              {apiMode ? (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <TextInput
+                    label="Verification note"
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        done(
+                          verifyGarageRecord(id, "VERIFIED", note),
+                          "Garage verified."
+                        )
+                      }
+                    >
+                      Verify garage
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        done(
+                          verifyGarageRecord(id, "REJECTED", note),
+                          "Garage verification rejected."
+                        )
+                      }
+                    >
+                      Reject verification
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </>
           ) : null}
 
@@ -410,14 +487,35 @@ function WorkflowDetailPageContent() {
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
               />
+              {apiMode ? (
+                <TextInput
+                  label="Payment reference"
+                  value={paymentReference}
+                  onChange={(event) => setPaymentReference(event.target.value)}
+                />
+              ) : null}
               <Button
                 size="sm"
-                onClick={() =>
-                  done(addRecoveryPayment(id, Number(amount)), "Payment recorded.")
-                }
+                onClick={async () => {
+                  const saved = await done(
+                    addRecoveryPayment(id, Number(amount), paymentReference),
+                    "Payment recorded."
+                  );
+                  if (saved) {
+                    setAmount("");
+                    setPaymentReference("");
+                  }
+                }}
               >
                 Record payment
               </Button>
+              {apiMode ? (
+                <TextInput
+                  label="Reason or note (required to write off)"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              ) : null}
               <SelectDropdown
                 label="Case status"
                 value={recovery.status}
@@ -433,7 +531,8 @@ function WorkflowDetailPageContent() {
                   done(
                     changeRecoveryStatus(
                       id,
-                      event.target.value as typeof recovery.status
+                      event.target.value as typeof recovery.status,
+                      note
                     ),
                     "Recovery status updated."
                   )
@@ -483,7 +582,9 @@ function WorkflowDetailPageContent() {
                   </span>
                   {assignedInvestigator
                     ? `${assignedInvestigator.firstName} ${assignedInvestigator.lastName}`
-                    : "Unassigned — Claims Officer must assign"}
+                    : (fraud as FraudCaseView).assignedInvestigatorName
+                      ? (fraud as FraudCaseView).assignedInvestigatorName
+                      : "Unassigned — Claims Officer must assign"}
                 </p>
                 {fraud.findings ? (
                   <p>

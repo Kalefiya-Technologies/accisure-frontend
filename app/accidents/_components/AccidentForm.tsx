@@ -189,7 +189,7 @@ export function AccidentForm({
             label="Latitude"
             value={values.latitude}
             onChange={(event) => setField("latitude", event.target.value)}
-            helperText="Optional. Pin on OpenStreetMap, or type GPS."
+            helperText="Required. Search or pin the place on OpenStreetMap."
           />
           <TextInput
             label="Longitude"
@@ -203,6 +203,8 @@ export function AccidentForm({
             <AccidentLocationMap
               point={pointFromStrings(values.latitude, values.longitude)}
               interactive
+              searchSeed={values.location}
+              onPlaceLabel={(label) => setField("location", label)}
               onPick={(point) => {
                 setValues((current) => ({
                   ...current,
@@ -212,8 +214,8 @@ export function AccidentForm({
               }}
             />
             <p className="text-xs text-navy/60">
-              Click the map to drop a pin. Tiles are OpenStreetMap, not Google
-              Maps or Mapbox.
+              Search, use My Current Location, or drag the pin. Latitude and
+              longitude are saved with the report.
             </p>
           </div>
           <TextArea

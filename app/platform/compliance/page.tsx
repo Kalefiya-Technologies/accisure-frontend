@@ -6,6 +6,12 @@ import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
+  nestComplianceOverview,
+  type NestComplianceOverview,
+} from "@/app/lib/platform-ops-api";
 import {
   complianceOverviewCounts,
   readPlatformCompliance,
@@ -51,13 +57,22 @@ const MODULES = [
 ] as const;
 
 export default function ComplianceOverviewPage() {
+  const nestOn = isBackendAuthConfigured();
   const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
   const [compliance, setCompliance] = useState<PlatformComplianceState | null>(null);
+  const [overview, setOverview] = useState<NestComplianceOverview | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (nestOn) {
+      void nestComplianceOverview()
+        .then(setOverview)
+        .catch((err) => setError(nestErrorMessage(err)));
+      return;
+    }
     setWorkspaces(readPlatformWorkspaces());
     setCompliance(readPlatformCompliance());
-  }, []);
+  }, [nestOn]);
 
   const counts = useMemo(
     () =>
@@ -67,18 +82,28 @@ export default function ComplianceOverviewPage() {
     [compliance]
   );
 
-  const actionRequiredCompanies = workspaces.filter(
-    (company) =>
-      company.compliance.licenseVerification === "Action Required" ||
-      company.compliance.documentReview === "Action Required" ||
-      company.compliance.regulatoryStatus === "Action Required"
-  ).length;
+  const actionRequiredCompanies = overview
+    ? overview.actionRequired
+    : workspaces.filter(
+        (company) =>
+          company.compliance.licenseVerification === "Action Required" ||
+          company.compliance.documentReview === "Action Required" ||
+          company.compliance.regulatoryStatus === "Action Required"
+      ).length;
 
   const kpis = [
-    { label: "Companies monitored", value: workspaces.length, href: "/platform/compliance/companies" },
+    {
+      label: "Companies monitored",
+      value: overview?.companiesMonitored ?? workspaces.length,
+      href: "/platform/compliance/companies",
+    },
     { label: "Action required", value: actionRequiredCompanies, href: "/platform/compliance/companies" },
-    { label: "Open issues", value: counts.openIssues, href: "/platform/compliance/issues" },
-    { label: "Open corrective actions", value: counts.openActions, href: "/platform/compliance/corrective-actions" },
+    { label: "Open issues", value: overview?.openIssues ?? counts.openIssues, href: "/platform/compliance/issues" },
+    {
+      label: "Open corrective actions",
+      value: overview?.openActions ?? counts.openActions,
+      href: "/platform/compliance/corrective-actions",
+    },
   ];
 
   return (
@@ -89,6 +114,7 @@ export default function ComplianceOverviewPage() {
             title="Compliance Overview"
             description="Platform governance only: company licence posture, issues, notices, corrective actions and audit history. Company claims and policies are not shown here."
           />
+          {error && <p className="text-sm text-error">{error}</p>}
 
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {kpis.map((kpi) => (

@@ -59,7 +59,23 @@ export interface PlatformCompanyWorkspace {
 
 export const PLATFORM_WORKSPACE_STORAGE_KEY = "accisure.platformWorkspaces.v3";
 
+export const EMPTY_PLATFORM_WORKSPACES: PlatformCompanyWorkspace[] = [];
+const FALLBACK_ISO = "1970-01-01T00:00:00.000Z";
+
 const DEFAULT_WORKSPACES: PlatformCompanyWorkspace[] = [];
+
+/** Stable references matter: `useSyncExternalStore` compares snapshots by identity. */
+let cachedRaw: string | null | undefined;
+let cachedSnapshot: PlatformCompanyWorkspace[] = EMPTY_PLATFORM_WORKSPACES;
+
+function cacheSnapshot(
+  raw: string | null,
+  snapshot: PlatformCompanyWorkspace[]
+): PlatformCompanyWorkspace[] {
+  cachedRaw = raw;
+  cachedSnapshot = snapshot;
+  return snapshot;
+}
 
 function normalizeCompliance(raw: Partial<CompanyCompliance> | undefined): CompanyCompliance {
   const allowed: ComplianceCheckStatus[] = [
@@ -144,16 +160,16 @@ function normalizeWorkspace(
       : [
           {
             id: `${workspace.id}-opened`,
-            at: String(workspace.createdAt ?? new Date().toISOString()),
+            at: String(workspace.createdAt ?? FALLBACK_ISO),
             summary: "Subscription opened",
           },
         ],
     employeeCount: Number.isFinite(workspace.employeeCount)
       ? Number(workspace.employeeCount)
       : 0,
-    createdAt: String(workspace.createdAt ?? workspace.updatedAt ?? new Date().toISOString()),
+    createdAt: String(workspace.createdAt ?? workspace.updatedAt ?? FALLBACK_ISO),
     activatedAt: workspace.activatedAt ? String(workspace.activatedAt) : undefined,
-    updatedAt: String(workspace.updatedAt ?? new Date().toISOString()),
+    updatedAt: String(workspace.updatedAt ?? workspace.createdAt ?? FALLBACK_ISO),
     applicationId: workspace.applicationId ? String(workspace.applicationId) : undefined,
     compliance: normalizeCompliance(workspace.compliance),
   };
@@ -166,27 +182,54 @@ export function createPlatformWorkspaceSeed(): PlatformCompanyWorkspace[] {
 }
 
 export function readPlatformWorkspaces(): PlatformCompanyWorkspace[] {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return EMPTY_PLATFORM_WORKSPACES;
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(PLATFORM_WORKSPACE_STORAGE_KEY);
-    if (!raw) return [];
+    raw = window.localStorage.getItem(PLATFORM_WORKSPACE_STORAGE_KEY);
+    if (cachedRaw !== undefined && raw === cachedRaw) return cachedSnapshot;
+    if (!raw) return cacheSnapshot(raw, EMPTY_PLATFORM_WORKSPACES);
     const parsed = JSON.parse(raw) as PlatformCompanyWorkspace[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
+    if (!Array.isArray(parsed)) return cacheSnapshot(raw, EMPTY_PLATFORM_WORKSPACES);
+    const workspaces = parsed
       .map((workspace) => normalizeWorkspace(workspace))
       .filter((workspace): workspace is PlatformCompanyWorkspace => Boolean(workspace));
+    return cacheSnapshot(
+      raw,
+      workspaces.length === 0 ? EMPTY_PLATFORM_WORKSPACES : workspaces
+    );
   } catch {
-    return [];
+    return cacheSnapshot(raw, EMPTY_PLATFORM_WORKSPACES);
   }
 }
 
 function writePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(
-    PLATFORM_WORKSPACE_STORAGE_KEY,
-    JSON.stringify(workspaces)
-  );
+  const raw = JSON.stringify(workspaces);
+  if (window.localStorage.getItem(PLATFORM_WORKSPACE_STORAGE_KEY) === raw) {
+    if (cachedRaw !== raw) cacheSnapshot(raw, readNormalizedSnapshot(workspaces));
+    return;
+  }
+  window.localStorage.setItem(PLATFORM_WORKSPACE_STORAGE_KEY, raw);
+  cacheSnapshot(raw, readNormalizedSnapshot(workspaces));
   window.dispatchEvent(new Event(WORKSPACE_CHANGE_EVENT));
+}
+
+function readNormalizedSnapshot(
+  workspaces: PlatformCompanyWorkspace[]
+): PlatformCompanyWorkspace[] {
+  const normalized = workspaces
+    .map((workspace) => normalizeWorkspace(workspace))
+    .filter((workspace): workspace is PlatformCompanyWorkspace => Boolean(workspace));
+  return normalized.length === 0 ? EMPTY_PLATFORM_WORKSPACES : normalized;
+}
+
+/** Compare workspaces after the same normalization used by `readPlatformWorkspaces`. */
+export function platformWorkspacesEqual(
+  left: PlatformCompanyWorkspace[],
+  right: PlatformCompanyWorkspace[]
+): boolean {
+  if (left === right) return true;
+  return JSON.stringify(readNormalizedSnapshot(left)) === JSON.stringify(readNormalizedSnapshot(right));
 }
 
 export function replacePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {

@@ -1,0 +1,1 @@
+{"userId":"USR-1007","permissions":["dashboard:view","customer:view","policy:view","premium:view","premium:record-payment","payment:view","payment:process","notification:view","report:view","profile:password"],"roles":["Payment Administrator"],"from":"2026-01-01","to":"2026-12-31","timezone":"UTC"}

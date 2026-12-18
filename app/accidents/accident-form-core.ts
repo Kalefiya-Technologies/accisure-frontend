@@ -134,6 +134,9 @@ export function toAccidentCreatePayload(
   if (typeof longitude === "number" && (longitude < -180 || longitude > 180)) {
     return "Longitude must be between -180 and 180.";
   }
+  if (typeof latitude !== "number" || typeof longitude !== "number") {
+    return "Pin the accident location on the map so latitude and longitude are saved.";
+  }
 
   return {
     reportingCustomerId: values.reportingCustomerId,

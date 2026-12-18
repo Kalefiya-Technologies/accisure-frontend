@@ -16,6 +16,7 @@ import {
   type InsurerApplicationDetails,
   type InsurerApplicantGate,
 } from "@/app/lib/insurer-application-core";
+import { PENDING_COMPANY_REGISTRATION_KEY } from "@/app/lib/tenants-api";
 
 const STORAGE_KEY = "accisure_insurer_applications_v1";
 const EMPTY_APPLICATIONS: InsurerApplication[] = [];
@@ -120,7 +121,7 @@ export function InsurerApplicationProvider({ children }: { children: ReactNode }
         if (typeof window !== "undefined") {
           try {
             pending = JSON.parse(
-              window.localStorage.getItem("accisure_pending_company_registration_v1") ?? ""
+              window.localStorage.getItem(PENDING_COMPANY_REGISTRATION_KEY) ?? ""
             );
           } catch {
             pending = null;
@@ -149,7 +150,7 @@ export function InsurerApplicationProvider({ children }: { children: ReactNode }
           })
         );
         if (result.ok && sameCompany && typeof window !== "undefined") {
-          window.localStorage.removeItem("accisure_pending_company_registration_v1");
+          window.localStorage.removeItem(PENDING_COMPANY_REGISTRATION_KEY);
         }
         return result;
       },

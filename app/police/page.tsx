@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
@@ -24,7 +24,12 @@ import {
   presentPoliceInvestigation,
   type PoliceInvestigation,
 } from "@/app/police/police-core";
-import { EMPTY_POLICE, readPolice, subscribePolice } from "@/app/police/police-store";
+import {
+  EMPTY_POLICE,
+  readPolice,
+  subscribePolice,
+  syncPoliceFromServer,
+} from "@/app/police/police-store";
 
 const PAGE_SIZE = 8;
 
@@ -39,6 +44,10 @@ export default function PoliceInvestigationsPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    void syncPoliceFromServer();
+  }, []);
 
   const actor = useMemo(
     () =>

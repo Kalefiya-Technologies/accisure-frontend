@@ -10,6 +10,7 @@ import type {
   DashboardSummaryCard,
   NavigationGroupConfig,
 } from "@/app/lib/dashboard-types";
+import { filterPlatformDemoNavigation } from "@/app/lib/platform-nav";
 
 interface DashboardRequestBody {
   userId?: string;
@@ -392,6 +393,20 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
     ],
   },
   {
+    id: "buyer-portal",
+    label: "Salvage buyer",
+    items: [
+      {
+        id: "nav-buyer-lots",
+        label: "Open salvage lots",
+        href: "/buyer",
+        iconKey: "tenders",
+        requiredPermission: "tender:view",
+        requiredRoles: ["Salvage Buyer"],
+      },
+    ],
+  },
+  {
     id: "finance",
     label: "Finance",
     items: [
@@ -436,6 +451,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/tenders",
         iconKey: "tenders",
         requiredPermission: "tender:view",
+        hideForRoles: ["Salvage Buyer"],
       },
     ],
   },
@@ -490,6 +506,22 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/admin/users",
         iconKey: "users",
         requiredPermission: "user:manage",
+        hideOnPlatform: true,
+      },
+      {
+        id: "nav-company-billing",
+        label: "Subscription & Usage",
+        href: "/admin/billing",
+        iconKey: "finance",
+        requiredPermission: "user:manage",
+        hideOnPlatform: true,
+      },
+      {
+        id: "nav-company-support",
+        label: "Support",
+        href: "/admin/support",
+        iconKey: "support",
+        requiredPermission: "dashboard:view",
         hideOnPlatform: true,
       },
       {
@@ -567,7 +599,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "info",
     iconKey: "claims",
     requiredPermission: "claim:view",
-    href: "/claims",
+    href: "/claims/list",
     targetPermission: "claim:view",
   },
   {
@@ -578,7 +610,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "accent",
     iconKey: "file-plus",
     requiredPermission: "claim:review",
-    href: "/claims",
+    href: "/claims/list",
     targetPermission: "claim:view",
   },
   {
@@ -589,7 +621,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "warning",
     iconKey: "clock",
     requiredPermission: "claim:review",
-    href: "/claims",
+    href: "/claims/list",
     targetPermission: "claim:view",
   },
   {
@@ -600,7 +632,7 @@ const SUMMARY_CARD_DEFINITIONS: DashboardSummaryCard[] = [
     tone: "success",
     iconKey: "check",
     requiredPermission: "claim:approve",
-    href: "/claims",
+    href: "/claims/list",
     targetPermission: "claim:view",
   },
 
@@ -980,7 +1012,7 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
     id: "qa-view-claims",
     label: "View Claims",
     description: "Open the claims queue and inspect claim records",
-    href: "/claims",
+    href: "/claims/list",
     iconKey: "claims",
     tone: "success",
     requiredPermission: "claim:view",
@@ -989,7 +1021,7 @@ const QUICK_ACTION_DEFINITIONS: DashboardQuickAction[] = [
     id: "qa-review-pending-claims",
     label: "Review Pending Claims",
     description: "Filter claims awaiting review or approval decisions",
-    href: "/claims?status=Under%20Review",
+    href: "/claims/list?status=Under%20Review",
     iconKey: "clock",
     tone: "warning",
     requiredPermission: "claim:review",
@@ -1142,7 +1174,7 @@ const RECORDS_SECTION_DEFINITIONS: Omit<DashboardRecordsSection, "records">[] =
     {
       id: "records-claims",
       title: "Recent Claims",
-      viewAllHref: "/claims",
+      viewAllHref: "/claims/list",
       viewAllLabel: "View all claims",
       requiredPermission: "claim:view",
       emptyTitle: "No recent claims",
@@ -1212,27 +1244,29 @@ function buildAuthorizedDashboardShell(
 
   const roles = body.roles ?? [];
   const investigatorDesk = seesOnlyReferredClaims(body.permissions ?? []);
-  const navigationGroups = ALL_NAVIGATION_GROUPS.map((group) => ({
-    ...group,
-    items: group.items
-      .filter((item) => hasPerm(item.requiredPermission))
-      .filter((item) => !(hasPerm("platform:view") && item.hideOnPlatform))
-      .filter(
-        (item) =>
-          !item.requiredRoles?.length ||
-          item.requiredRoles.some((role) => roles.includes(role))
-      )
-      .filter(
-        (item) =>
-          !item.hideForRoles?.some((role) => roles.includes(role))
-      )
-      .map((item) => {
-        if (!investigatorDesk) return item;
-        if (item.id === "nav-claims") return { ...item, label: "Assigned Claims" };
-        if (item.id === "nav-reports") return { ...item, label: "Investigation Reports" };
-        return item;
-      }),
-  })).filter((group) => group.items.length > 0);
+  const navigationGroups = filterPlatformDemoNavigation(
+    ALL_NAVIGATION_GROUPS.map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => hasPerm(item.requiredPermission))
+        .filter((item) => !(hasPerm("platform:view") && item.hideOnPlatform))
+        .filter(
+          (item) =>
+            !item.requiredRoles?.length ||
+            item.requiredRoles.some((role) => roles.includes(role))
+        )
+        .filter(
+          (item) =>
+            !item.hideForRoles?.some((role) => roles.includes(role))
+        )
+        .map((item) => {
+          if (!investigatorDesk) return item;
+          if (item.id === "nav-claims") return { ...item, label: "Assigned Claims" };
+          if (item.id === "nav-reports") return { ...item, label: "Investigation Reports" };
+          return item;
+        }),
+    })).filter((group) => group.items.length > 0)
+  );
 
   const summaryCards = SUMMARY_CARD_DEFINITIONS.filter((card) =>
     hasPerm(card.requiredPermission)
@@ -1325,23 +1359,27 @@ export async function POST(request: NextRequest) {
 
   const externalBackend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
   if (externalBackend) {
-    const upstream = await fetch(`${externalBackend}/api/dashboard`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-User-Id": body.userId,
-      },
-      body: JSON.stringify(body),
-      cache: "no-store",
-    });
-    const text = await upstream.text();
-    return new Response(text, {
-      status: upstream.status,
-      headers: {
-        "Content-Type":
-          upstream.headers.get("Content-Type") ?? "application/json",
-      },
-    });
+    try {
+      const upstream = await fetch(`${externalBackend}/api/dashboard`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-User-Id": body.userId,
+        },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+      const contentType = upstream.headers.get("Content-Type") ?? "";
+      if (upstream.ok && contentType.includes("application/json")) {
+        const text = await upstream.text();
+        return new Response(text, {
+          status: upstream.status,
+          headers: { "Content-Type": contentType },
+        });
+      }
+    } catch {
+      // Nest serves GET /api/v1/dashboard, not this legacy BFF path.
+    }
   }
 
   return Response.json(buildAuthorizedDashboardShell(body));

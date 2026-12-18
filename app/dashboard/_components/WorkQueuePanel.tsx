@@ -10,6 +10,8 @@ const KIND_LABEL: Record<StaffDashboardWorkQueueItem["kind"], string> = {
   "flagged-claim": "Flagged claim",
   "pending-assessment": "Pending assessment",
   "active-repair": "Active repair",
+  "settlement-approval": "Settlement approval",
+  "recovery-open": "Open recovery",
 };
 
 export interface WorkQueuePanelProps {

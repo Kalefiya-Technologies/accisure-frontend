@@ -15,6 +15,13 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
+  nestComplianceState,
+  nestSetCorrectiveActionStatus,
+  nestUpsertCorrectiveAction,
+} from "@/app/lib/platform-ops-api";
 import {
   readPlatformCompliance,
   setCorrectiveActionStatus,
@@ -32,6 +39,7 @@ const STATUSES: CorrectiveActionStatus[] = [
 
 export default function CorrectiveActionsPage() {
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [actions, setActions] = useState<CorrectiveAction[]>([]);
   const [issueOptions, setIssueOptions] = useState<{ value: string; label: string }[]>([]);
   const [form, setForm] = useState({
@@ -44,22 +52,36 @@ export default function CorrectiveActionsPage() {
   });
 
   useEffect(() => {
-    const state = readPlatformCompliance();
-    setActions(state.correctiveActions);
-    setIssueOptions(
-      state.issues.map((issue) => ({
-        value: issue.id,
-        label: `${issue.id} · ${issue.companyName}`,
-      }))
-    );
-    if (state.issues[0]) {
-      setForm((prev) => ({
-        ...prev,
-        issueId: state.issues[0].id,
-        companyName: state.issues[0].companyName,
-      }));
+    const apply = (state: ReturnType<typeof readPlatformCompliance>) => {
+      setActions(state.correctiveActions);
+      setIssueOptions(
+        state.issues.map((issue) => ({
+          value: issue.id,
+          label: `${issue.id} · ${issue.companyName}`,
+        }))
+      );
+      if (state.issues[0]) {
+        setForm((prev) => ({
+          ...prev,
+          issueId: state.issues[0].id,
+          companyName: state.issues[0].companyName,
+        }));
+      }
+    };
+    if (nestOn) {
+      void nestComplianceState()
+        .then(apply)
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to load corrective actions",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
     }
-  }, []);
+    apply(readPlatformCompliance());
+  }, [nestOn, showToast]);
 
   const columns: DataTableColumn<CorrectiveAction>[] = [
     {
@@ -102,6 +124,22 @@ export default function CorrectiveActionsPage() {
           value={row.status}
           onChange={(event) => {
             const status = event.target.value as CorrectiveActionStatus;
+            if (nestOn) {
+              void nestSetCorrectiveActionStatus(row.id, status)
+                .then(() => nestComplianceState())
+                .then((state) => setActions(state.correctiveActions))
+                .then(() =>
+                  showToast({ type: "success", title: "Action updated", message: row.id })
+                )
+                .catch((error) =>
+                  showToast({
+                    type: "error",
+                    title: "Unable to update action",
+                    message: nestErrorMessage(error),
+                  })
+                );
+              return;
+            }
             setActions(setCorrectiveActionStatus(row.id, status).correctiveActions);
             showToast({ type: "success", title: "Action updated", message: row.id });
           }}
@@ -113,6 +151,34 @@ export default function CorrectiveActionsPage() {
 
   function onCreate(event: FormEvent) {
     event.preventDefault();
+    if (nestOn) {
+      void nestUpsertCorrectiveAction({
+        issueId: form.issueId,
+        title: form.title,
+        status: "Pending",
+        owner: form.owner,
+        dueAt: form.dueAt || new Date().toISOString(),
+        notes: form.notes,
+      })
+        .then(() => nestComplianceState())
+        .then((state) => {
+          setActions(state.correctiveActions);
+          setForm((prev) => ({ ...prev, title: "", notes: "", dueAt: "" }));
+          showToast({
+            type: "success",
+            title: "Corrective action created",
+            message: "Tracked against the selected issue.",
+          });
+        })
+        .catch((error) =>
+          showToast({
+            type: "error",
+            title: "Unable to create action",
+            message: nestErrorMessage(error),
+          })
+        );
+      return;
+    }
     const next = upsertCorrectiveAction({
       issueId: form.issueId || "UNASSIGNED",
       companyName: form.companyName,
