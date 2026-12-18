@@ -43,7 +43,28 @@ describe("accident form payload", () => {
     ).toBe("At least one vehicle registration number is required.");
   });
 
-  it("parses optional GPS coordinates", () => {
+  it("requires pinned GPS coordinates with the accident location", () => {
+    expect(
+      toAccidentCreatePayload(
+        emptyAccidentFormValues({
+          reportingCustomerId: "c1",
+          accidentDate: "2026-12-01",
+          accidentTime: "09:30",
+          location: "Bole Road",
+          region: "Addis Ababa",
+          city: "Addis Ababa",
+          accidentType: "Rear-End Collision",
+          description: "Rear bumper damage after a stop at the junction.",
+          driverName: "Ada Lemma",
+          vehicleRegistration: "AA-1234",
+        })
+      )
+    ).toBe(
+      "Pin the accident location on the map so latitude and longitude are saved."
+    );
+  });
+
+  it("saves pinned GPS coordinates with the accident location", () => {
     expect(parseOptionalCoord("")).toBeUndefined();
     expect(parseOptionalCoord("9.03")).toBe(9.03);
     expect(parseOptionalCoord("east")).toBe("invalid");
@@ -115,6 +136,8 @@ describe("accident form edits and categories", () => {
       { registrationNumber: "AA-2-22222", notes: "Rear door" },
     ],
     anotherPartyInvolved: true,
+    latitude: 9.03,
+    longitude: 38.74,
     status: "Submitted",
     attachments: [],
     createdBy: "u-1",

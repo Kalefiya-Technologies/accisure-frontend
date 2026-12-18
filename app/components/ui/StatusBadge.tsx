@@ -42,6 +42,9 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Expired: { tone: "neutral", icon: Clock },
   Withdrawn: { tone: "neutral", icon: XCircle },
   Cancelled: { tone: "neutral", icon: XCircle },
+  Canceled: { tone: "neutral", icon: XCircle },
+  Monthly: { tone: "neutral", icon: Clock },
+  Yearly: { tone: "accent", icon: Clock },
   Due: { tone: "warning", icon: Clock },
   Overdue: { tone: "warning", icon: AlertCircle },
   Waived: { tone: "neutral", icon: CheckCircle2 },
@@ -127,6 +130,14 @@ const STATUS_MAP: Record<string, StatusConfig> = {
   Starter: { tone: "neutral", icon: CheckCircle2 },
   Professional: { tone: "info", icon: CheckCircle2 },
   Enterprise: { tone: "accent", icon: CheckCircle2 },
+  Medium: { tone: "info", icon: AlertCircle },
+  High: { tone: "warning", icon: AlertCircle },
+  Critical: { tone: "error", icon: AlertCircle },
+  Low: { tone: "neutral", icon: Clock },
+  Operational: { tone: "success", icon: CheckCircle2 },
+  Degraded: { tone: "warning", icon: AlertCircle },
+  Down: { tone: "error", icon: XCircle },
+  "Not configured": { tone: "neutral", icon: Clock },
 };
 
 const TONE_CLASSES: Record<

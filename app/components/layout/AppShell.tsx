@@ -15,8 +15,13 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
 import { homePathForRoles, normalizePermission } from "@/app/lib/auth-core";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
 import type { Permission } from "@/app/lib/auth-types";
 import type { DashboardNotification, NavigationGroupConfig } from "@/app/lib/dashboard-types";
+import {
+  filterPlatformDemoNavigation,
+  PLATFORM_NAVIGATION_GROUPS,
+} from "@/app/lib/platform-nav";
 
 export interface BreadcrumbItem {
   label: string;
@@ -77,7 +82,7 @@ function Sidebar({
       className="accisure-staff-sidebar flex h-full flex-col bg-midnight"
       style={{ color: "#ffffff", backgroundColor: "#041322" }}
     >
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/15 px-4">
         <Link
           href={homeHref}
           onNavigate={onNavigate}
@@ -85,8 +90,8 @@ function Sidebar({
           className={`inline-flex items-center rounded-sm ${focusRing}`}
           title="AcciSure"
         >
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-navy text-white ring-1 ring-gold/70">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          <span className="inline-flex size-11 items-center justify-center rounded-md bg-[#041322] text-white ring-1 ring-gold/80">
+            <ShieldCheck className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </span>
         </Link>
         {control}
@@ -208,23 +213,34 @@ function AppWorkspace({
 
   useEffect(() => {
     if (!request) return;
-    const controller = new AbortController();
-    fetchAuthorizedDashboard(request, controller.signal)
+    let cancelled = false;
+    fetchAuthorizedDashboard(request)
       .then(({ navigationGroups }) => {
-        if (!controller.signal.aborted) setFetchedGroups(navigationGroups);
+        if (!cancelled) setFetchedGroups(navigationGroups);
       })
       .catch(() => {
         // Keep the last successful groups for this account on refresh failure.
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [request]);
 
   const permissions = new Set(effectivePermissions);
   const can = (permission: string) => permissions.has(normalizePermission(permission as Permission));
-  const navSource = navigationGroupsOverride ?? fetchedGroups;
-  const groups = navSource
-    .map((group) => ({ ...group, items: group.items.filter((item) => can(item.requiredPermission)) }))
-    .filter(({ items }) => items.length > 0);
+  // Nest company dashboard omits platform groups; use the local platform catalog on /platform.
+  const platformHome = homeHref === "/platform";
+  const navSource =
+    navigationGroupsOverride ??
+    (platformHome ? PLATFORM_NAVIGATION_GROUPS : fetchedGroups);
+  const groups = filterPlatformDemoNavigation(
+    navSource
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => can(item.requiredPermission)),
+      }))
+      .filter(({ items }) => items.length > 0)
+  );
 
   // Preserve the dashboard's fallback to live notifications for an empty override.
   const override = notificationsOverride?.length ? notificationsOverride : undefined;
@@ -297,7 +313,6 @@ function AppWorkspace({
     router.replace(nextLogin);
   }
 
-  const platformHome = homeHref === "/platform";
   const garageHome = homeHref === "/garage";
   const surveyorHome = homeHref === "/operations/assessments";
   const fraudInvestigatorHome = homeHref === "/operations/investigations";
@@ -348,7 +363,7 @@ function AppWorkspace({
       </aside>
 
       <dialog ref={drawer} id={`${id}-drawer`} aria-label="Portal navigation"
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-visible bg-transparent backdrop:bg-midnight/50"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-[85vw] overflow-visible bg-transparent p-0 backdrop:bg-midnight/55"
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
@@ -506,7 +521,9 @@ function AppWorkspace({
             wideContent ? "max-w-[90rem]" : "max-w-7xl"
           }`}
         >
-          {platformHome ? <DemoModeBanner className="mb-4" /> : null}
+          {platformHome && !isBackendAuthConfigured() ? (
+            <DemoModeBanner className="mb-4" />
+          ) : null}
           {children}
         </main>
         <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">

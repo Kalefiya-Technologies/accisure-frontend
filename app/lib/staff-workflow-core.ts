@@ -211,6 +211,11 @@ export interface AiAssessment {
   createdAt: string;
   updatedAt: string;
   createdBy: string;
+  referenceNumber?: string;
+  finalDamageTypes?: string;
+  finalSeverity?: string;
+  finalSuggestedParts?: string;
+  finalExplanation?: string;
 }
 
 export interface EvidenceReview {
@@ -1519,3 +1524,4 @@ export function scopeWorkflowForInsurer(
     ),
   };
 }
+

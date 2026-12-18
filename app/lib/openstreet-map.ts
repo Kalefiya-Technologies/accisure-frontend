@@ -27,10 +27,23 @@ export function pointFromStrings(
   latitude: string,
   longitude: string
 ): MapPoint | null {
-  const lat = Number(latitude.trim());
-  const lng = Number(longitude.trim());
+  const latText = latitude.trim();
+  const lngText = longitude.trim();
+  if (!latText || !lngText) return null;
+  const lat = Number(latText);
+  const lng = Number(lngText);
   if (!isValidLatitude(lat) || !isValidLongitude(lng)) return null;
   return { latitude: lat, longitude: lng };
+}
+
+export const ACCIDENT_POINT_REQUIRED =
+  "Pin the accident location on the map so latitude and longitude are saved.";
+
+export function requireAccidentPoint(
+  latitude: string,
+  longitude: string
+): MapPoint | string {
+  return pointFromStrings(latitude, longitude) ?? ACCIDENT_POINT_REQUIRED;
 }
 
 export function osmTileUrl(zoom: number, x: number, y: number): string {

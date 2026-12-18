@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
@@ -37,6 +37,7 @@ import {
   setPoliceFindings,
   setPoliceStatus,
   subscribePolice,
+  syncPoliceFromServer,
 } from "@/app/police/police-store";
 
 function Field({ label, value }: { label: string; value?: string }) {
@@ -73,6 +74,10 @@ function PoliceInvestigationContent() {
   const [permitFindings, setPermitFindings] = useState(false);
   const [permitReport, setPermitReport] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+
+  useEffect(() => {
+    void syncPoliceFromServer();
+  }, []);
 
   const actor = currentUser
     ? {
@@ -201,7 +206,7 @@ function PoliceInvestigationContent() {
                 <div className="flex items-end gap-2">
                   <Button
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       const current = requireActor();
                       if (!current) return;
                       const officer = officers.find((entry) => entry.id === officerId);
@@ -210,7 +215,7 @@ function PoliceInvestigationContent() {
                         return;
                       }
                       fail(
-                        setPoliceAssignment(current, record.id, {
+                        await setPoliceAssignment(current, record.id, {
                           officerAccountId: officer.id,
                           officerName: `${officer.firstName} ${officer.lastName}`.trim(),
                         })
@@ -221,11 +226,11 @@ function PoliceInvestigationContent() {
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       const current = requireActor();
                       if (!current || !currentUser) return;
                       fail(
-                        setPoliceAssignment(current, record.id, {
+                        await setPoliceAssignment(current, record.id, {
                           officerAccountId: currentUser.id,
                           officerName: current.name ?? currentUser.id,
                         })
@@ -247,11 +252,11 @@ function PoliceInvestigationContent() {
                 <div className="flex items-end">
                   <Button
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       const current = requireActor();
                       if (!current) return;
                       fail(
-                        setPoliceStatus(
+                        await setPoliceStatus(
                           current,
                           record.id,
                           (status || record.status) as (typeof POLICE_INVESTIGATION_STATUSES)[number]
@@ -272,10 +277,10 @@ function PoliceInvestigationContent() {
                 <div className="md:col-span-2">
                   <Button
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       const current = requireActor();
                       if (!current) return;
-                      fail(setPoliceFindings(current, record.id, findings));
+                      fail(await setPoliceFindings(current, record.id, findings));
                     }}
                   >
                     Save findings
@@ -312,11 +317,11 @@ function PoliceInvestigationContent() {
                 <div className="md:col-span-2">
                   <Button
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       const current = requireActor();
                       if (!current) return;
                       fail(
-                        saveOfficialPoliceReport(current, record.id, {
+                        await saveOfficialPoliceReport(current, record.id, {
                           reportNumber,
                           issuingAuthority,
                           issueDate,
@@ -348,11 +353,11 @@ function PoliceInvestigationContent() {
                 />
                 <Button
                   variant="outline"
-                  onClick={() => {
+                  onClick={async () => {
                     const current = requireActor();
                     if (!current) return;
                     fail(
-                      permitPoliceRelease(current, record.id, {
+                      await permitPoliceRelease(current, record.id, {
                         findings: permitFindings,
                         report: permitReport,
                       })
@@ -393,19 +398,21 @@ function PoliceInvestigationContent() {
               confirmLabel="Close investigation"
               onCancel={() => setConfirmClose(false)}
               onConfirm={() => {
-                setConfirmClose(false);
-                const current = requireActor();
-                if (!current) return;
-                const message = closePoliceCase(current, record.id);
-                if (message) {
-                  fail(message);
-                  return;
-                }
-                showToast({
-                  type: "success",
-                  title: "Investigation closed",
-                  message: `${record.referenceNumber} is closed.`,
-                });
+                void (async () => {
+                  setConfirmClose(false);
+                  const current = requireActor();
+                  if (!current) return;
+                  const message = await closePoliceCase(current, record.id);
+                  if (message) {
+                    fail(message);
+                    return;
+                  }
+                  showToast({
+                    type: "success",
+                    title: "Investigation closed",
+                    message: `${record.referenceNumber} is closed.`,
+                  });
+                })();
               }}
             />
           </div>

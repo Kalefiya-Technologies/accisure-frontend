@@ -38,10 +38,10 @@ export default function PlatformOnboardingPage() {
     },
     {
       title: "Invitations",
-      description: "Generate, resend, revoke and track company administrator invitations.",
+      description: "Track emailed company administrator invitations, then resend if needed.",
       href: "/admin/invitations",
       icon: MailCheck,
-      meta: `${state.invitations.length} invitations`,
+      meta: "Emailed invitations",
     },
   ] as const;
 

@@ -15,9 +15,11 @@ import {
   isRealInsurerScope,
   staffInsurerId,
 } from "@/app/lib/insurer-scope";
+import { fetchNestNotifications } from "@/app/lib/notifications-api";
 import { useToast } from "@/app/components/ui";
 
 const STORAGE_KEY = "accisure_notifications_v1";
+const READ_IDS_KEY = "accisure_notification_reads_v1";
 const EMPTY_LIST: DashboardNotification[] = [];
 
 let cachedRaw: string | null = null;
@@ -52,6 +54,37 @@ function writeStoredNotifications(next: DashboardNotification[]) {
   cachedParsed = next;
   window.localStorage.setItem(STORAGE_KEY, serialized);
   emitChange();
+}
+
+function readStoredReadIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(READ_IDS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === "string"))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberReadIds(ids: string[]) {
+  if (typeof window === "undefined" || ids.length === 0) return;
+  const next = readStoredReadIds();
+  for (const id of ids) next.add(id);
+  window.localStorage.setItem(READ_IDS_KEY, JSON.stringify([...next]));
+}
+
+function applyReadState(
+  notifications: DashboardNotification[]
+): DashboardNotification[] {
+  const readIds = readStoredReadIds();
+  if (readIds.size === 0) return notifications;
+  return notifications.map((item) =>
+    readIds.has(item.id) ? { ...item, read: true } : item
+  );
 }
 
 function subscribe(listener: () => void) {
@@ -112,6 +145,17 @@ export function NotificationProvider({
 
   const refreshNotifications = useCallback(async () => {
     if (!currentUser) return;
+
+    try {
+      const nestNotifications = await fetchNestNotifications();
+      if (nestNotifications) {
+        setRemoteNotifications(applyReadState(nestNotifications));
+        return;
+      }
+    } catch {
+      return;
+    }
+
     const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
       /\/$/,
       ""
@@ -131,7 +175,7 @@ export function NotificationProvider({
         notifications?: DashboardNotification[];
       };
       if (Array.isArray(payload.notifications)) {
-        setRemoteNotifications(payload.notifications);
+        setRemoteNotifications(applyReadState(payload.notifications));
       }
     } catch {
       // Preserve existing state if network request fails
@@ -140,34 +184,8 @@ export function NotificationProvider({
 
   useEffect(() => {
     if (!currentUser) return;
-    const controller = new AbortController();
-    const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(
-      /\/$/,
-      ""
-    );
-
-    fetch(`${apiBase}/api/notifications`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        userId: currentUser.id,
-        permissions: effectivePermissions,
-      }),
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload: { notifications?: DashboardNotification[] } | null) => {
-        if (payload && Array.isArray(payload.notifications)) {
-          setRemoteNotifications(payload.notifications);
-        }
-      })
-      .catch(() => {
-        // Ignore aborted requests
-      });
-
-    return () => controller.abort();
-  }, [currentUser, effectivePermissions]);
+    void refreshNotifications();
+  }, [currentUser, refreshNotifications]);
 
   // Real-time WebSocket subscription when NEXT_PUBLIC_WS_URL is configured
   useEffect(() => {
@@ -249,6 +267,7 @@ export function NotificationProvider({
   );
 
   const markAsRead = useCallback((id: string) => {
+    rememberReadIds([id]);
     const current = readStoredNotifications();
     const existsInStored = current.some((n) => n.id === id);
     if (existsInStored) {
@@ -263,11 +282,15 @@ export function NotificationProvider({
 
   const markAllAsRead = useCallback(() => {
     const current = readStoredNotifications();
+    rememberReadIds([
+      ...current.map((n) => n.id),
+      ...remoteNotifications.map((n) => n.id),
+    ]);
     if (current.length > 0) {
       writeStoredNotifications(current.map((n) => ({ ...n, read: true })));
     }
     setRemoteNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }, []);
+  }, [remoteNotifications]);
 
   const emitSystemNotification = useCallback(
     (event: NewSystemNotification) => {

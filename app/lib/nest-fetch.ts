@@ -1,7 +1,8 @@
 import {
-  backendAuthBaseUrl,
   isBackendAuthConfigured,
   isTokenPair,
+  nestApiUrl,
+  portalPath,
   type NestAuthError,
 } from "@/app/lib/backend-auth";
 import {
@@ -41,6 +42,21 @@ export function isCompanyApiSession(): boolean {
   return isBackendAuthConfigured() && loadBackendTokens()?.portal === "COMPANY";
 }
 
+/** A garage manager signed in through Nest: garage portal data lives on the server. */
+export function isGarageApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "GARAGE";
+}
+
+/** A salvage buyer signed in through Nest: salvage lots and bids live on the server. */
+export function isBuyerApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "BUYER";
+}
+
+/** A vehicle owner signed in through Nest: portal data lives on the server. */
+export function isCustomerApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "CUSTOMER";
+}
+
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) return null;
@@ -75,9 +91,9 @@ let refreshing: Promise<string | null> | null = null;
 async function refreshAccessToken(): Promise<string | null> {
   const session = loadBackendTokens();
   if (!session) return null;
-  const portal = session.portal === "PLATFORM" ? "platform" : "company";
+  const portal = portalPath(session.portal);
   const response = await fetch(
-    `${backendAuthBaseUrl()}/api/v1/auth/${portal}/refresh`,
+    nestApiUrl(`/api/v1/auth/${portal}/refresh`),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -106,7 +122,7 @@ function send(path: string, init: RequestInit, accessToken: string) {
   if (typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  return fetch(`${backendAuthBaseUrl()}${path}`, { ...init, headers });
+  return fetch(nestApiUrl(path), { ...init, headers });
 }
 
 async function authorizedFetch(path: string, init: RequestInit): Promise<Response> {
@@ -135,7 +151,19 @@ async function authorizedFetch(path: string, init: RequestInit): Promise<Respons
 }
 
 export async function nestFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await authorizedFetch(path, init);
+  let response: Response;
+  try {
+    response = await authorizedFetch(path, init);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new NestApiError({
+        code: "NETWORK",
+        message: nestErrorMessage(error),
+        status: 0,
+      });
+    }
+    throw error;
+  }
   const body = await readBody(response);
   if (!response.ok) throw toApiError(response.status, body);
   return body as T;

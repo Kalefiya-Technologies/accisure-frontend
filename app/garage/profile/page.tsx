@@ -42,12 +42,12 @@ export default function GarageProfilePage() {
     });
   }, [garage?.id, garage?.name, garage?.city, garage?.region, garage?.phone, garage?.serviceCategories]);
 
-  function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!currentUser) return;
 
     if (garage) {
-      const result = saveGarageProfile(garage.id, form);
+      const result = await saveGarageProfile(garage.id, form);
       if (!result.ok) {
         showToast({ type: "error", title: "Could not save profile", message: result.error });
         return;
@@ -56,7 +56,7 @@ export default function GarageProfilePage() {
       return;
     }
 
-    const result = saveGarage(currentUser.id, {
+    const result = await saveGarage(currentUser.id, {
       ...form,
       managerAccountId: currentUser.id,
       status: "Pending",

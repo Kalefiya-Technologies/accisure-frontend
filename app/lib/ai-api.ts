@@ -15,6 +15,9 @@ export type FraudIndicators = {
 export function suggestDamage(input: {
   description: string;
   notes?: string;
+  attachmentId?: string;
+  imageBase64?: string;
+  imageMimeType?: "image/jpeg" | "image/png";
 }): Promise<DamageSuggestion> {
   return nestFetch<DamageSuggestion>("/api/v1/company/ai/damage-suggestion", {
     method: "POST",

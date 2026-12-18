@@ -7,8 +7,18 @@ import type {
   PlatformOnboardingState,
 } from "@/app/lib/platform-onboarding-types";
 import type { SubmitApplicationInput } from "@/app/lib/platform-onboarding-core";
-import { isBackendAuthConfigured, backendAuthBaseUrl } from "@/app/lib/backend-auth";
-import { loadBackendTokens } from "@/app/lib/backend-session";
+import {
+  isBackendAuthConfigured,
+  isTokenPair,
+  nestApiUrl,
+  portalPath,
+} from "@/app/lib/backend-auth";
+import {
+  backendTokensRemembered,
+  loadBackendTokens,
+  saveBackendTokens,
+} from "@/app/lib/backend-session";
+import { planDisplayName } from "@/app/lib/billing-api";
 import type { PlatformCompanyWorkspace } from "@/app/lib/platform-workspace";
 
 export type NestTenantError = {
@@ -30,8 +40,8 @@ const UI_STATUS: Record<string, InsurerApplicationStatus> = {
   Rejected: "Rejected",
 };
 
-function apiBase(): string {
-  return backendAuthBaseUrl();
+function apiUrl(path: string): string {
+  return nestApiUrl(path);
 }
 
 async function parseJson(response: Response): Promise<unknown> {
@@ -239,6 +249,21 @@ export function mergeApplicationBundles(
   };
 }
 
+async function refreshTenantAccessToken(): Promise<string | null> {
+  const session = loadBackendTokens();
+  if (!session) return null;
+  const response = await fetch(apiUrl(`/api/v1/auth/${portalPath(session.portal)}/refresh`), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken: session.refreshToken }),
+    cache: "no-store",
+  });
+  const body = await parseJson(response);
+  if (!response.ok || !isTokenPair(body)) return null;
+  saveBackendTokens(body, session.portal, backendTokensRemembered());
+  return body.accessToken;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit,
@@ -247,10 +272,22 @@ async function request<T>(
   if (!isBackendAuthConfigured()) {
     throw { code: "CONFIG", message: "Backend API URL is not configured.", status: 0 } satisfies NestTenantError;
   }
-  const response = await fetch(`${apiBase()}${path}`, {
+  let response = await fetch(apiUrl(path), {
     ...init,
     cache: "no-store",
   });
+  if (response.status === 401) {
+    const accessToken = await refreshTenantAccessToken();
+    if (accessToken) {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${accessToken}`);
+      response = await fetch(apiUrl(path), {
+        ...init,
+        headers,
+        cache: "no-store",
+      });
+    }
+  }
   const body = await parseJson(response);
   if (!response.ok) {
     throw asError(response.status, body, fallback);
@@ -260,6 +297,99 @@ async function request<T>(
 
 export const PENDING_APPLICATION_REFERENCE_KEY =
   "accisure.pendingApplicationReference";
+
+export const PENDING_COMPANY_REGISTRATION_KEY =
+  "accisure_pending_company_registration_v1";
+
+export type PendingCompanyRegistration = {
+  email?: string;
+  legalName?: string;
+  phone?: string;
+  representativeTitle?: string;
+  representativeName?: string;
+  reference?: string;
+};
+
+export function parsePendingCompanyRegistration(
+  raw: string | null | undefined
+): PendingCompanyRegistration | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
+    const pending: PendingCompanyRegistration = {};
+    if (typeof record.email === "string") pending.email = record.email;
+    if (typeof record.legalName === "string") pending.legalName = record.legalName;
+    if (typeof record.phone === "string") pending.phone = record.phone;
+    if (typeof record.representativeTitle === "string") {
+      pending.representativeTitle = record.representativeTitle;
+    }
+    if (typeof record.representativeName === "string") {
+      pending.representativeName = record.representativeName;
+    }
+    if (typeof record.reference === "string") pending.reference = record.reference;
+    return pending;
+  } catch {
+    return null;
+  }
+}
+
+export function readPendingCompanyRegistration(): PendingCompanyRegistration | null {
+  if (typeof window === "undefined") return null;
+  const pending = parsePendingCompanyRegistration(
+    window.localStorage.getItem(PENDING_COMPANY_REGISTRATION_KEY)
+  );
+  const sessionRef =
+    window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY)?.trim() || "";
+  if (!pending && !sessionRef) return null;
+  const reference = pending?.reference?.trim() || sessionRef || undefined;
+  if (!pending) {
+    return reference ? { reference } : null;
+  }
+  return reference && reference !== pending.reference
+    ? { ...pending, reference }
+    : pending;
+}
+
+export function writePendingCompanyRegistration(
+  pending: PendingCompanyRegistration
+): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(
+    PENDING_COMPANY_REGISTRATION_KEY,
+    JSON.stringify(pending)
+  );
+  const reference = pending.reference?.trim();
+  if (reference) {
+    window.sessionStorage.setItem(PENDING_APPLICATION_REFERENCE_KEY, reference);
+  }
+}
+
+export function pendingCompanyTrackHref(
+  pending?: PendingCompanyRegistration | null
+): string {
+  const source =
+    pending === undefined ? readPendingCompanyRegistration() : pending;
+  const params = new URLSearchParams({ tab: "status" });
+  const reference = source?.reference?.trim() ?? "";
+  const email = source?.email?.trim() ?? "";
+  if (reference) params.set("reference", reference);
+  if (email) params.set("email", email);
+  return `/insurer-apply?${params.toString()}`;
+}
+
+export function resolveTrackStatusLookup(input: {
+  queryReference?: string | null;
+  queryEmail?: string | null;
+  pending?: PendingCompanyRegistration | null;
+}): { reference: string; email: string } {
+  return {
+    reference:
+      input.queryReference?.trim() || input.pending?.reference?.trim() || "",
+    email: input.queryEmail?.trim() || input.pending?.email?.trim() || "",
+  };
+}
 
 export async function nestRegisterCompany(input: {
   companyLegalName: string;
@@ -467,6 +597,59 @@ export async function nestDecideApplication(
   return { application: mapNestApplication(raw) };
 }
 
+export async function nestInviteApprovedApplication(
+  id: string
+): Promise<{ userId: string; companyId: string }> {
+  return request<{ userId: string; companyId: string }>(
+    `/api/v1/platform/applications/${encodeURIComponent(id)}/invite`,
+    { method: "POST", headers: authHeaders(), body: "{}" },
+    "Unable to send the company invitation."
+  );
+}
+
+export type NestInvitation = {
+  id: string;
+  email: string;
+  recipientName: string;
+  companyId: string | null;
+  companyName: string;
+  applicationReference: string | null;
+  role: string;
+  status: "Pending" | "Accepted" | "Expired";
+  createdAt: string;
+  expiresAt: string;
+  consumedAt: string | null;
+};
+
+export type PlatformInvitationRow = NestInvitation & {
+  role: string;
+};
+
+export function mapNestInvitation(raw: NestInvitation): PlatformInvitationRow {
+  return {
+    id: raw.id,
+    email: raw.email,
+    recipientName: raw.recipientName,
+    companyId: raw.companyId,
+    companyName: raw.companyName,
+    applicationReference: raw.applicationReference,
+    role: raw.role === "COMPANY_ADMIN" ? "Company Administrator" : raw.role,
+    status: raw.status,
+    createdAt: raw.createdAt,
+    expiresAt: raw.expiresAt,
+    consumedAt: raw.consumedAt,
+  };
+}
+
+export async function nestListInvitations(): Promise<PlatformInvitationRow[]> {
+  const raw = await request<NestInvitation[]>(
+    "/api/v1/platform/invitations",
+    { method: "GET", headers: authHeaders() },
+    "Unable to load invitations."
+  );
+  return (Array.isArray(raw) ? raw : []).map(mapNestInvitation);
+}
+
 export type NestCompany = {
   id: string;
   name: string;
@@ -477,6 +660,9 @@ export type NestCompany = {
   applicationReference?: string | null;
   subscriptionStatus?: string;
   planCode?: string;
+  licenceCheckResult?: string | null;
+  applicationStatus?: string | null;
+  documentCount?: number;
   administratorStatus?: string;
   createdAt: string;
   suspendedAt?: string | null;
@@ -495,7 +681,9 @@ export function mapNestCompany(row: NestCompany): PlatformCompanyWorkspace {
       ? "Trial"
       : row.subscriptionStatus === "PAST_DUE"
         ? "Past Due"
-        : "Current";
+        : row.subscriptionStatus === "CANCELED" || row.subscriptionStatus === "Cancelled"
+          ? "Pending"
+          : "Current";
   return {
     id: row.id,
     name: row.name,
@@ -513,7 +701,7 @@ export function mapNestCompany(row: NestCompany): PlatformCompanyWorkspace {
     branches: ["Head office"],
     branchCount: 1,
     employeeCount: 0,
-    plan: row.planCode === "starter" ? "Starter" : "Professional",
+    plan: planDisplayName(row.planCode ?? "starter"),
     renewalDate: "",
     billingHistory: [],
     createdAt: row.createdAt,
@@ -521,9 +709,18 @@ export function mapNestCompany(row: NestCompany): PlatformCompanyWorkspace {
     updatedAt: row.createdAt,
     applicationId: row.applicationReference ?? undefined,
     compliance: {
-      licenseVerification: "Verified",
-      documentReview: "In Review",
-      regulatoryStatus: "Not Started",
+      licenseVerification:
+        row.licenceCheckResult === "VERIFIED"
+          ? "Verified"
+          : row.licenceCheckResult
+            ? "Action Required"
+            : "In Review",
+      documentReview: (row.documentCount ?? 0) > 0 ? "Verified" : "In Review",
+      regulatoryStatus: suspended
+        ? "Action Required"
+        : row.applicationStatus === "APPROVED" || row.status === "ACTIVE"
+          ? "Verified"
+          : "Not Started",
     },
   };
 }

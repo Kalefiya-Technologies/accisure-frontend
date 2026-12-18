@@ -1,6 +1,6 @@
 /** NestJS Identity & Access client (platform / company login + TOTP MFA). */
 
-export type AuthPortal = "PLATFORM" | "COMPANY";
+export type AuthPortal = "PLATFORM" | "COMPANY" | "GARAGE" | "CUSTOMER" | "BUYER";
 
 export type TokenPair = {
   accessToken: string;
@@ -29,15 +29,34 @@ export type NestLoginSuccess =
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
 export function isBackendAuthConfigured(): boolean {
-  return Boolean(API_BASE);
+  return (
+    Boolean(API_BASE) || process.env.NEXT_PUBLIC_USE_NEST_API === "true"
+  );
 }
 
 export function backendAuthBaseUrl(): string {
   return API_BASE;
 }
 
-function portalPath(portal: AuthPortal): string {
-  return portal === "PLATFORM" ? "platform" : "company";
+/** Absolute Nest URL, or a same-origin path when API_BASE is empty. */
+export function nestApiUrl(path: string): string {
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  return `${API_BASE}${suffix}`;
+}
+
+export function portalPath(portal: AuthPortal): string {
+  switch (portal) {
+    case "PLATFORM":
+      return "platform";
+    case "GARAGE":
+      return "garage";
+    case "BUYER":
+      return "buyer";
+    case "CUSTOMER":
+      return "customer";
+    default:
+      return "company";
+  }
 }
 
 async function parseJson(response: Response): Promise<unknown> {
@@ -91,7 +110,7 @@ export async function nestLogin(
   email: string,
   password: string
 ): Promise<NestLoginSuccess> {
-  if (!API_BASE) {
+  if (!isBackendAuthConfigured()) {
     throw {
       code: "CONFIG",
       message: "Backend API URL is not configured.",
@@ -99,15 +118,27 @@ export async function nestLogin(
     } satisfies NestAuthError;
   }
 
-  const response = await fetch(
-    `${API_BASE}/api/v1/auth/${portalPath(portal)}/login`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-      cache: "no-store",
+  let response: Response;
+  try {
+    response = await fetch(
+      nestApiUrl(`/api/v1/auth/${portalPath(portal)}/login`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+        cache: "no-store",
+      }
+    );
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw {
+        code: "NETWORK",
+        message: "Unable to reach the authentication service.",
+        status: 0,
+      } satisfies NestAuthError;
     }
-  );
+    throw error;
+  }
 
   const body = await parseJson(response);
 
@@ -129,7 +160,7 @@ export async function nestLogin(
 }
 
 export async function nestForgotPassword(email: string): Promise<{ ok: true }> {
-  if (!API_BASE) {
+  if (!isBackendAuthConfigured()) {
     throw {
       code: "CONFIG",
       message: "Backend API URL is not configured.",
@@ -137,12 +168,24 @@ export async function nestForgotPassword(email: string): Promise<{ ok: true }> {
     } satisfies NestAuthError;
   }
 
-  const response = await fetch(`${API_BASE}/api/v1/auth/password/forgot`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email }),
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(nestApiUrl("/api/v1/auth/password/forgot"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw {
+        code: "NETWORK",
+        message: "Unable to reach the authentication service.",
+        status: 0,
+      } satisfies NestAuthError;
+    }
+    throw error;
+  }
 
   const body = await parseJson(response);
   if (response.ok) {
@@ -156,7 +199,7 @@ export async function nestResetPassword(input: {
   otpCode: string;
   newPassword: string;
 }): Promise<{ ok: true }> {
-  if (!API_BASE) {
+  if (!isBackendAuthConfigured()) {
     throw {
       code: "CONFIG",
       message: "Backend API URL is not configured.",
@@ -164,12 +207,24 @@ export async function nestResetPassword(input: {
     } satisfies NestAuthError;
   }
 
-  const response = await fetch(`${API_BASE}/api/v1/auth/password/reset`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(nestApiUrl("/api/v1/auth/password/reset"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw {
+        code: "NETWORK",
+        message: "Unable to reach the authentication service.",
+        status: 0,
+      } satisfies NestAuthError;
+    }
+    throw error;
+  }
 
   const body = await parseJson(response);
   if (response.ok) {
@@ -183,7 +238,7 @@ export async function nestCompleteTotp(
   mfaToken: string,
   code: string
 ): Promise<TokenPair> {
-  if (!API_BASE) {
+  if (!isBackendAuthConfigured()) {
     throw {
       code: "CONFIG",
       message: "Backend API URL is not configured.",
@@ -191,15 +246,27 @@ export async function nestCompleteTotp(
     } satisfies NestAuthError;
   }
 
-  const response = await fetch(
-    `${API_BASE}/api/v1/auth/${portalPath(portal)}/mfa/totp`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mfaToken, code }),
-      cache: "no-store",
+  let response: Response;
+  try {
+    response = await fetch(
+      nestApiUrl(`/api/v1/auth/${portalPath(portal)}/mfa/totp`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mfaToken, code }),
+        cache: "no-store",
+      }
+    );
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw {
+        code: "NETWORK",
+        message: "Unable to reach the authentication service.",
+        status: 0,
+      } satisfies NestAuthError;
     }
-  );
+    throw error;
+  }
 
   const body = await parseJson(response);
 

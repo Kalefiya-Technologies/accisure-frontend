@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import {
@@ -15,6 +15,15 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import {
+  nestDeletePlan,
+  nestListPlans,
+  nestSetPlanActive,
+  nestUpsertPlan,
+  type NestBillingPlan,
+} from "@/app/lib/billing-api";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
 import {
   deleteSubscriptionPlan,
   readSubscriptionPlans,
@@ -35,14 +44,41 @@ const EMPTY_FORM = {
   active: true,
 };
 
+function fromNest(row: NestBillingPlan): PlatformSubscriptionPlan {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    description: row.description,
+    monthlyPriceEtb: row.monthlyPriceEtb,
+    yearlyPriceEtb: row.yearlyPriceEtb,
+    companyLimit: row.companyLimit,
+    features: row.features,
+    active: row.active,
+    updatedAt: row.updatedAt,
+  };
+}
+
 export default function PlatformPlansPage() {
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [plans, setPlans] = useState<PlatformSubscriptionPlan[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!nestOn) {
+      setPlans(readSubscriptionPlans());
+      return;
+    }
+    setPlans((await nestListPlans()).map(fromNest));
+  }, [nestOn]);
 
   useEffect(() => {
-    setPlans(readSubscriptionPlans());
-  }, []);
+    void refresh().catch((error) => {
+      showToast({ type: "error", title: "Unable to load plans", message: nestErrorMessage(error) });
+    });
+  }, [refresh, showToast]);
 
   function editPlan(plan: PlatformSubscriptionPlan) {
     setForm({
@@ -58,9 +94,9 @@ export default function PlatformPlansPage() {
     });
   }
 
-  function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const next = upsertSubscriptionPlan({
+    const payload = {
       id: form.id || undefined,
       code: form.code,
       name: form.name,
@@ -70,14 +106,26 @@ export default function PlatformPlansPage() {
       companyLimit: form.companyLimit.trim() ? Number(form.companyLimit) : null,
       features: form.featuresText.split("\n"),
       active: form.active,
-    });
-    setPlans(next);
-    setForm(EMPTY_FORM);
-    showToast({
-      type: "success",
-      title: form.id ? "Plan updated" : "Plan created",
-      message: "Subscription packages are separate from company billing assignments.",
-    });
+    };
+    setBusy(true);
+    try {
+      if (nestOn) {
+        await nestUpsertPlan(payload);
+        await refresh();
+      } else {
+        setPlans(upsertSubscriptionPlan(payload));
+      }
+      setForm(EMPTY_FORM);
+      showToast({
+        type: "success",
+        title: form.id ? "Plan updated" : "Plan created",
+        message: "Subscription packages are separate from company billing assignments.",
+      });
+    } catch (error) {
+      showToast({ type: "error", title: "Unable to save plan", message: nestErrorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
   }
 
   const columns: DataTableColumn<PlatformSubscriptionPlan>[] = [
@@ -117,13 +165,32 @@ export default function PlatformPlansPage() {
           <Button
             variant="outline"
             size="xs"
+            disabled={busy}
             onClick={() => {
-              setPlans(setSubscriptionPlanActive(row.id, !row.active));
-              showToast({
-                type: "success",
-                title: row.active ? "Plan deactivated" : "Plan activated",
-                message: row.name,
-              });
+              void (async () => {
+                setBusy(true);
+                try {
+                  if (nestOn) {
+                    await nestSetPlanActive(row.id, !row.active);
+                    await refresh();
+                  } else {
+                    setPlans(setSubscriptionPlanActive(row.id, !row.active));
+                  }
+                  showToast({
+                    type: "success",
+                    title: row.active ? "Plan deactivated" : "Plan activated",
+                    message: row.name,
+                  });
+                } catch (error) {
+                  showToast({
+                    type: "error",
+                    title: "Unable to update plan",
+                    message: nestErrorMessage(error),
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              })();
             }}
           >
             {row.active ? "Deactivate" : "Activate"}
@@ -131,14 +198,29 @@ export default function PlatformPlansPage() {
           <Button
             variant="outline"
             size="xs"
+            disabled={busy}
             onClick={() => {
-              setPlans(deleteSubscriptionPlan(row.id));
-              if (form.id === row.id) setForm(EMPTY_FORM);
-              showToast({
-                type: "info",
-                title: "Plan removed",
-                message: row.name,
-              });
+              void (async () => {
+                setBusy(true);
+                try {
+                  if (nestOn) {
+                    await nestDeletePlan(row.id);
+                    await refresh();
+                  } else {
+                    setPlans(deleteSubscriptionPlan(row.id));
+                  }
+                  if (form.id === row.id) setForm(EMPTY_FORM);
+                  showToast({ type: "info", title: "Plan removed", message: row.name });
+                } catch (error) {
+                  showToast({
+                    type: "error",
+                    title: "Unable to remove plan",
+                    message: nestErrorMessage(error),
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              })();
             }}
           >
             Remove
@@ -235,7 +317,9 @@ export default function PlatformPlansPage() {
               }
               rows={4}
             />
-            <Button type="submit">{form.id ? "Save package" : "Create package"}</Button>
+            <Button type="submit" disabled={busy}>
+              {form.id ? "Save package" : "Create package"}
+            </Button>
           </form>
 
           <DataTable

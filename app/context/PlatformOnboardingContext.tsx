@@ -38,6 +38,7 @@ import {
   nestApplicationStatus,
   nestDecideApplication,
   nestGetApplication,
+  nestInviteApprovedApplication,
   nestListApplications,
   nestRecordLicenceCheck,
   nestRequestMoreInfo,
@@ -150,6 +151,9 @@ export interface PlatformOnboardingContextValue {
     reason: string,
     initialInviteRole?: UserRole
   ) => Promise<PlatformActionResult<{ application: InsurerApplication; invitation?: Invitation }>>;
+  inviteApprovedCompany: (
+    applicationId: string
+  ) => Promise<PlatformActionResult<null>>;
   setDocumentVerification: (
     actor: PlatformActor | null,
     documentId: string,
@@ -437,11 +441,34 @@ export function PlatformOnboardingProvider({ children }: { children: ReactNode }
           data: { application: application ?? ({} as InsurerApplication) },
           info:
             decision === "Approved"
-              ? "Company workspace created. An activation invite was emailed to the official contact."
+              ? "Application approved. Invitation emailed to the register address. The applicant can activate it, then sign in."
               : "Application updated.",
         };
       } catch (error) {
         return { ok: false, error: tenantErrorMessage(error, "Unable to record the decision.") };
+      }
+    },
+    async inviteApprovedCompany(applicationId) {
+      if (!isBackendAuthConfigured()) {
+        return {
+          ok: false,
+          error: "Invitations in demo mode are issued from the approval action.",
+        };
+      }
+      try {
+        await nestInviteApprovedApplication(applicationId);
+        const refreshed = await nestGetApplication(applicationId).catch(() => null);
+        if (refreshed) upsertBundle(refreshed);
+        return {
+          ok: true,
+          data: null,
+          info: "Invitation emailed. The applicant can activate it, then sign in to the dashboard.",
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          error: tenantErrorMessage(error, "Unable to send the company invitation."),
+        };
       }
     },
     setDocumentVerification(actor, documentId, verificationStatus, reviewerFeedback) {

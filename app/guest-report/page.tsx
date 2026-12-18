@@ -5,7 +5,11 @@ import Link from "next/link";
 import { CheckCircle2, Phone, ShieldAlert } from "lucide-react";
 import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
-import { formatCoord, pointFromStrings } from "@/app/lib/openstreet-map";
+import {
+  formatCoord,
+  pointFromStrings,
+  requireAccidentPoint,
+} from "@/app/lib/openstreet-map";
 import {
   AlertBanner,
   Button,
@@ -14,14 +18,22 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
+import {
+  nestRequestGuestOtp,
+  nestSubmitGuestAccident,
+  nestVerifyGuestOtp,
+  publicErrorMessage,
+} from "@/app/lib/public-api";
 
 export default function GuestReportPage() {
   const { showToast } = useToast();
 
   const [phone, setPhone] = useState("");
-  const [issuedOtp, setIssuedOtp] = useState<string | null>(null);
+  const [otpSent, setOtpSent] = useState(false);
+  const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [otpInput, setOtpInput] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [guestToken, setGuestToken] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const [location, setLocation] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -31,53 +43,97 @@ export default function GuestReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
-  function handleSendOtp(e: React.FormEvent) {
+  async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const normalized = normalizeEthiopianPhone(phone);
-    if (!normalized && phone.trim().length < 7) {
+    if (!normalized) {
       setError("Enter a valid phone number (e.g. 0911223344 or +251911223344).");
       return;
     }
-    const demoCode = String(Math.floor(100000 + Math.random() * 900000));
-    setIssuedOtp(demoCode);
-    setOtpVerified(false);
-    showToast({
-      type: "info",
-      title: "Demo OTP issued",
-      message: `Use verification code ${demoCode} to continue.`,
-    });
+    setBusy(true);
+    try {
+      const issued = await nestRequestGuestOtp(normalized);
+      setOtpSent(true);
+      setPreviewCode(issued.previewCode ?? null);
+      setGuestToken(null);
+      showToast({
+        type: "info",
+        title: issued.delivered ? "Verification code sent" : "Verification code issued",
+        message: issued.delivered
+          ? `A code was sent to ${normalized}.`
+          : issued.previewCode
+            ? `SMS is not connected. Use verification code ${issued.previewCode}.`
+            : "Check the API server log for the verification code.",
+      });
+    } catch (cause) {
+      setError(publicErrorMessage(cause, "Unable to send a verification code."));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleVerifyOtp(e: React.FormEvent) {
+  async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!issuedOtp || otpInput.trim() !== issuedOtp) {
-      setError("Invalid OTP code. Check the simulated OTP banner above.");
+    const normalized = normalizeEthiopianPhone(phone);
+    if (!normalized) {
+      setError("Enter a valid phone number (e.g. 0911223344 or +251911223344).");
       return;
     }
-    setOtpVerified(true);
-    showToast({
-      type: "success",
-      title: "Phone verified",
-      message: "You can now submit your guest accident report.",
-    });
+    setBusy(true);
+    try {
+      const verified = await nestVerifyGuestOtp(normalized, otpInput.trim());
+      setGuestToken(verified.guestToken);
+      showToast({
+        type: "success",
+        title: "Phone verified",
+        message: "You can now submit your guest accident report.",
+      });
+    } catch (cause) {
+      setError(publicErrorMessage(cause, "Invalid OTP code."));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function handleSubmitReport(e: React.FormEvent) {
+  async function handleSubmitReport(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!location.trim() || !summary.trim()) {
-      setError("Location and accident description are required.");
+    if (!guestToken) {
+      setError("Verify your phone before submitting a report.");
       return;
     }
-    const ref = `GST-${Date.now().toString().slice(-6)}`;
-    setSubmittedRef(ref);
-    showToast({
-      type: "success",
-      title: "Guest accident report submitted",
-      message: `Reference ${ref} logged for insurer intake.`,
-    });
+    if (!location.trim() || summary.trim().length < 10) {
+      setError("Location and a short accident description are required.");
+      return;
+    }
+    const pinned = requireAccidentPoint(latitude, longitude);
+    if (typeof pinned === "string") {
+      setError(pinned);
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await nestSubmitGuestAccident({
+        guestToken,
+        location: location.trim(),
+        summary: summary.trim(),
+        plateNumber: plateNumber.trim() || undefined,
+        latitude: pinned.latitude,
+        longitude: pinned.longitude,
+      });
+      setSubmittedRef(saved.referenceNumber);
+      showToast({
+        type: "success",
+        title: "Guest accident report submitted",
+        message: `Reference ${saved.referenceNumber} is saved for insurer intake.`,
+      });
+    } catch (cause) {
+      setError(publicErrorMessage(cause, "Unable to submit the guest accident report."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -92,16 +148,8 @@ export default function GuestReportPage() {
         </h1>
         <p className="text-sm text-navy/65">
           Verify your mobile phone with a one-time code to submit an initial
-          roadside accident report.
+          roadside accident report. You will receive a GST reference number.
         </p>
-      </div>
-
-      <div className="mt-4">
-        <AlertBanner
-          type="warning"
-          title="Demo only — not saved to Nest"
-          message="Guest accident reports are not persisted on the server yet. This flow is hidden from public navigation until a guest accident API ships. Use company sign-in for real accident intake."
-        />
       </div>
 
       {error && (
@@ -128,6 +176,7 @@ export default function GuestReportPage() {
             <span className="font-mono font-semibold">{phone}</span> has been
             recorded under reference{" "}
             <span className="font-mono font-semibold">{submittedRef}</span>.
+            Keep this number for follow-up with an insurance company.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link
@@ -138,7 +187,7 @@ export default function GuestReportPage() {
             </Link>
           </div>
         </div>
-      ) : !otpVerified ? (
+      ) : !guestToken ? (
         <div className="mt-6 space-y-4">
           <form onSubmit={handleSendOtp} className="space-y-4">
             <TextInput
@@ -149,21 +198,29 @@ export default function GuestReportPage() {
               onChange={(e) => setPhone(e.target.value)}
               leftIcon={<Phone className="h-4 w-4" />}
             />
-            <Button type="submit" variant="primary" fullWidth>
-              {issuedOtp ? "Resend Phone OTP" : "Send Phone OTP"}
+            <Button type="submit" variant="primary" fullWidth loading={busy}>
+              {otpSent ? "Resend Phone OTP" : "Send Phone OTP"}
             </Button>
           </form>
 
-          {issuedOtp && (
+          {otpSent && (
             <form
               onSubmit={handleVerifyOtp}
               className="space-y-4 border-t border-border pt-4"
             >
-              <AlertBanner
-                type="info"
-                title="Simulated Demo OTP"
-                message={`No live SMS gateway is connected. Enter code: ${issuedOtp}`}
-              />
+              {previewCode ? (
+                <AlertBanner
+                  type="info"
+                  title="SMS gateway not connected"
+                  message={`Enter the development verification code: ${previewCode}`}
+                />
+              ) : (
+                <AlertBanner
+                  type="info"
+                  title="Code sent"
+                  message="Enter the 6-digit code sent to your mobile phone."
+                />
+              )}
               <TextInput
                 label="6-Digit OTP Code"
                 required
@@ -171,7 +228,7 @@ export default function GuestReportPage() {
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value)}
               />
-              <Button type="submit" variant="primary" fullWidth>
+              <Button type="submit" variant="primary" fullWidth loading={busy}>
                 Verify OTP & Continue
               </Button>
             </form>
@@ -188,18 +245,21 @@ export default function GuestReportPage() {
           />
           <div className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
-              OpenStreetMap (optional)
+              OpenStreetMap
             </p>
             <AccidentLocationMap
               point={pointFromStrings(latitude, longitude)}
               interactive
+              searchSeed={location}
+              onPlaceLabel={setLocation}
               onPick={(point) => {
                 setLatitude(formatCoord(point.latitude));
                 setLongitude(formatCoord(point.longitude));
               }}
             />
             <p className="text-xs text-navy/60">
-              Click to pin the place. Map tiles are OpenStreetMap.
+              Search a place, use My Current Location, or drag the pin. The
+              report saves the map coordinates, not only the address text.
             </p>
           </div>
           <TextInput
@@ -215,7 +275,7 @@ export default function GuestReportPage() {
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
           />
-          <Button type="submit" variant="primary" size="lg" fullWidth>
+          <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
             Submit Guest Accident Report
           </Button>
         </form>

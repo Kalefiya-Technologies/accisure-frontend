@@ -15,6 +15,14 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
+  nestComplianceState,
+  nestSetIssueStatus,
+  nestUpsertIssue,
+} from "@/app/lib/platform-ops-api";
+import { nestListCompanies } from "@/app/lib/tenants-api";
 import {
   readPlatformCompliance,
   setComplianceIssueStatus,
@@ -29,8 +37,11 @@ const STATUSES: ComplianceIssueStatus[] = ["Open", "In Progress", "Resolved", "C
 
 export default function ComplianceIssuesPage() {
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [issues, setIssues] = useState<ComplianceIssue[]>([]);
+  const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
   const [form, setForm] = useState({
+    companyId: "",
     companyName: "",
     title: "",
     severity: "Medium" as ComplianceIssueSeverity,
@@ -40,8 +51,26 @@ export default function ComplianceIssuesPage() {
   });
 
   useEffect(() => {
+    if (nestOn) {
+      void Promise.all([nestComplianceState(), nestListCompanies()])
+        .then(([state, rows]) => {
+          setIssues(state.issues);
+          setCompanies(rows.map((row) => ({ id: row.id, name: row.name })));
+          if (rows[0]) {
+            setForm((prev) => ({ ...prev, companyId: rows[0].id, companyName: rows[0].name }));
+          }
+        })
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to load issues",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     setIssues(readPlatformCompliance().issues);
-  }, []);
+  }, [nestOn, showToast]);
 
   const columns: DataTableColumn<ComplianceIssue>[] = [
     {
@@ -84,6 +113,22 @@ export default function ComplianceIssuesPage() {
           value={row.status}
           onChange={(event) => {
             const status = event.target.value as ComplianceIssueStatus;
+            if (nestOn) {
+              void nestSetIssueStatus(row.id, status)
+                .then(() => nestComplianceState())
+                .then((state) => setIssues(state.issues))
+                .then(() =>
+                  showToast({ type: "success", title: "Issue updated", message: row.id })
+                )
+                .catch((error) =>
+                  showToast({
+                    type: "error",
+                    title: "Unable to update issue",
+                    message: nestErrorMessage(error),
+                  })
+                );
+              return;
+            }
             setIssues(setComplianceIssueStatus(row.id, status).issues);
             showToast({ type: "success", title: "Issue updated", message: row.id });
           }}
@@ -95,6 +140,41 @@ export default function ComplianceIssuesPage() {
 
   function onCreate(event: FormEvent) {
     event.preventDefault();
+    if (nestOn) {
+      void nestUpsertIssue({
+        companyId: form.companyId,
+        title: form.title,
+        severity: form.severity,
+        dueAt: form.dueAt || new Date().toISOString(),
+        owner: form.owner,
+        summary: form.summary,
+      })
+        .then(() => nestComplianceState())
+        .then((state) => {
+          setIssues(state.issues);
+          setForm((prev) => ({
+            ...prev,
+            title: "",
+            summary: "",
+            dueAt: "",
+            owner: "",
+            severity: "Medium",
+          }));
+          showToast({
+            type: "success",
+            title: "Issue opened",
+            message: "Tracked for platform follow-up.",
+          });
+        })
+        .catch((error) =>
+          showToast({
+            type: "error",
+            title: "Unable to open issue",
+            message: nestErrorMessage(error),
+          })
+        );
+      return;
+    }
     const next = upsertComplianceIssue({
       companyId: form.companyName.trim().toUpperCase().replace(/\s+/g, "-") || "UNASSIGNED",
       companyName: form.companyName.trim() || "Unassigned company",
@@ -107,6 +187,7 @@ export default function ComplianceIssuesPage() {
     });
     setIssues(next.issues);
     setForm({
+      companyId: "",
       companyName: "",
       title: "",
       severity: "Medium",
@@ -132,12 +213,32 @@ export default function ComplianceIssuesPage() {
           />
 
           <form onSubmit={onCreate} className={`${panel} grid gap-3 p-5 sm:grid-cols-2`}>
-            <TextInput
-              label="Company"
-              value={form.companyName}
-              onChange={(event) => setForm((prev) => ({ ...prev, companyName: event.target.value }))}
-              required
-            />
+            {nestOn ? (
+              <SelectDropdown
+                label="Company"
+                value={form.companyId}
+                onChange={(event) => {
+                  const company = companies.find((row) => row.id === event.target.value);
+                  setForm((prev) => ({
+                    ...prev,
+                    companyId: event.target.value,
+                    companyName: company?.name ?? "",
+                  }));
+                }}
+                options={
+                  companies.length > 0
+                    ? companies.map((row) => ({ value: row.id, label: row.name }))
+                    : [{ value: "", label: "No companies yet" }]
+                }
+              />
+            ) : (
+              <TextInput
+                label="Company"
+                value={form.companyName}
+                onChange={(event) => setForm((prev) => ({ ...prev, companyName: event.target.value }))}
+                required
+              />
+            )}
             <TextInput
               label="Issue title"
               value={form.title}

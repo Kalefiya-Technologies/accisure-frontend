@@ -33,6 +33,7 @@ import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
 import {
   ALLOWED_MANUAL_VERIFICATION_METHODS,
   VERIFICATION_RESULTS,
@@ -88,6 +89,7 @@ export default function InsurerApplicationDetailPage() {
     requestMoreDocuments,
     verifyLicenceManually,
     decideApplication,
+    inviteApprovedCompany,
     setDocumentVerification,
   } = usePlatformOnboarding();
 
@@ -259,7 +261,9 @@ export default function InsurerApplicationDetailPage() {
       title: `Insurer application ${decisionModal.toLowerCase()}`,
       message:
         decisionModal === "Approved"
-          ? `${application.companyName} approved and initial invitation issued to ${application.contactEmail}.`
+          ? isBackendAuthConfigured()
+            ? `${application.companyName} approved. Invitation emailed to ${application.contactEmail}.`
+            : `${application.companyName} approved and initial invitation issued to ${application.contactEmail}.`
           : `${application.companyName} rejected: ${decisionReason.trim()}`,
       type: decisionModal === "Approved" ? "Approval" : "Alert",
       relatedModule: "Administration",
@@ -278,6 +282,16 @@ export default function InsurerApplicationDetailPage() {
     });
     setDecisionModal(null);
     setDecisionReason("");
+  }
+
+  async function handleSendInvitation() {
+    if (!application) return;
+    const res = await inviteApprovedCompany(application.id);
+    if (!res.ok) {
+      showToast({ type: "error", title: "Invitation not sent", message: res.error });
+      return;
+    }
+    showToast({ type: "success", title: "Invitation sent", message: res.info });
   }
 
   function handleDocumentStatus(status: DocumentVerificationStatus) {
@@ -316,7 +330,7 @@ export default function InsurerApplicationDetailPage() {
           />
         ) : (
           <div className="space-y-5">
-            <DemoModeBanner />
+            {!isBackendAuthConfigured() ? <DemoModeBanner /> : null}
             <PageHeader
               title={application.companyName}
               description={`Application ${application.id} · Submitted ${application.submittedAt.slice(0, 10)}`}
@@ -362,7 +376,9 @@ export default function InsurerApplicationDetailPage() {
                         disabled={!canApprove}
                         title={
                           canApprove
-                            ? "Approve application and issue onboarding invitation"
+                            ? isBackendAuthConfigured()
+                              ? "Approve application and email the invitation to the register address"
+                              : "Approve application and issue onboarding invitation"
                             : "Record a manual licence verification with result 'Verified' first"
                         }
                         onClick={() => {
@@ -370,9 +386,19 @@ export default function InsurerApplicationDetailPage() {
                           setDecisionModal("Approved");
                         }}
                       >
-                        Approve &amp; Invite
+                        Approve & Invite
                       </ActionButton>
                     </>
+                  )}
+                  {isBackendAuthConfigured() && application.status === "Approved" && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      leftIcon={<MailCheck className="h-3.5 w-3.5" />}
+                      onClick={() => void handleSendInvitation()}
+                    >
+                      Resend invitation
+                    </Button>
                   )}
                 </div>
               }
@@ -956,14 +982,20 @@ export default function InsurerApplicationDetailPage() {
                     <>
                       <AlertBanner
                         type="success"
-                        message={`Manual verification recorded on ${latestVerification?.verificationDate} via ${latestVerification?.verificationMethod}. Approving will activate the tenant and create an onboarding invitation for ${application.contactEmail}.`}
+                        message={
+                          isBackendAuthConfigured()
+                            ? `Manual verification recorded on ${latestVerification?.verificationDate} via ${latestVerification?.verificationMethod}. Approving emails the invitation and one-time code to ${application.contactEmail}. The applicant activates that invitation, then signs in.`
+                            : `Manual verification recorded on ${latestVerification?.verificationDate} via ${latestVerification?.verificationMethod}. Approving will activate the tenant and create an onboarding invitation for ${application.contactEmail}.`
+                        }
                       />
-                      <SelectDropdown
-                        label="Initial Invited Role"
-                        value={initialInviteRole}
-                        onChange={(e) => setInitialInviteRole(e.target.value as UserRole)}
-                        options={INITIAL_ADMIN_ROLES}
-                      />
+                      {!isBackendAuthConfigured() && (
+                        <SelectDropdown
+                          label="Initial Invited Role"
+                          value={initialInviteRole}
+                          onChange={(e) => setInitialInviteRole(e.target.value as UserRole)}
+                          options={INITIAL_ADMIN_ROLES}
+                        />
+                      )}
                     </>
                   )}
 

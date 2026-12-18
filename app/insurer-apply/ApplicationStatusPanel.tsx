@@ -375,7 +375,7 @@ export function ApplicationStatusPanel({
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-success" aria-hidden="true" />
-                  Invitation Email Sent
+                  Check the register email for the invitation and one-time code, then activate
                 </li>
                 {matchedInvitation ? (
                   <li className="flex items-center gap-2">
@@ -387,7 +387,7 @@ export function ApplicationStatusPanel({
               </ul>
               <Link href="/invite/accept">
                 <Button variant="primary" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  Activate Workspace
+                  Activate invitation
                 </Button>
               </Link>
             </section>

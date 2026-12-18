@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, ClipboardList, Mail, User } from "lucide-react";
@@ -8,8 +8,10 @@ import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
 import {
   nestRegisterCompany,
-  PENDING_APPLICATION_REFERENCE_KEY,
+  pendingCompanyTrackHref,
+  readPendingCompanyRegistration,
   tenantErrorMessage,
+  writePendingCompanyRegistration,
 } from "@/app/lib/tenants-api";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import { RegisterInsurerHero } from "@/app/components/auth/RegisterInsurerHero";
@@ -18,28 +20,28 @@ import {
   Button,
   CheckboxField,
   CountryPhoneInput,
-  PasswordInput,
   TextInput,
   useToast,
 } from "@/app/components/ui";
 
-const PENDING_COMPANY_KEY = "accisure_pending_company_registration_v1";
-
 export default function RegisterInsurerApplicantPage() {
   const router = useRouter();
   const { showToast } = useToast();
+  const [statusHref, setStatusHref] = useState("/insurer-apply?tab=status");
 
   const [companyLegalName, setCompanyLegalName] = useState("");
   const [email, setEmail] = useState("");
   const [companyPhone, setCompanyPhone] = useState("");
   const [representativeName, setRepresentativeName] = useState("");
   const [representativeTitle, setRepresentativeTitle] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setStatusHref(pendingCompanyTrackHref(readPendingCompanyRegistration()));
+  }, []);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -75,16 +77,6 @@ export default function RegisterInsurerApplicantPage() {
         "Enter the representative's company position.";
     }
 
-    if (!password) {
-      nextErrors.password = "Password is required.";
-    } else if (password.length < 8) {
-      nextErrors.password = "Password must be at least 8 characters.";
-    }
-    if (!confirmPassword) {
-      nextErrors.confirmPassword = "Please confirm the password.";
-    } else if (confirmPassword !== password) {
-      nextErrors.confirmPassword = "Passwords do not match.";
-    }
     if (!agreed) {
       nextErrors.agreed =
         "Confirm you are authorized to register this insurance company.";
@@ -108,30 +100,29 @@ export default function RegisterInsurerApplicantPage() {
         contactPosition: representativeTitle.trim(),
       });
       const reference = bundle.application.id;
+      const contactEmail = email.trim().toLowerCase();
 
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(PENDING_APPLICATION_REFERENCE_KEY, reference);
-        window.localStorage.setItem(
-          PENDING_COMPANY_KEY,
-          JSON.stringify({
-            email: email.trim().toLowerCase(),
-            legalName: companyLegalName.trim(),
-            phone: normalizedPhone ?? companyPhone,
-            representativeTitle: representativeTitle.trim(),
-            representativeName: representativeName.trim(),
-            reference,
-          })
-        );
-      }
+      writePendingCompanyRegistration({
+        email: contactEmail,
+        legalName: companyLegalName.trim(),
+        phone: normalizedPhone ?? companyPhone,
+        representativeTitle: representativeTitle.trim(),
+        representativeName: representativeName.trim(),
+        reference,
+      });
+      setStatusHref(pendingCompanyTrackHref({ reference, email: contactEmail }));
 
       showToast({
         type: "success",
         title: "Check Gmail for your code",
         message: `A 6-digit OTP was sent to ${email.trim()}. The system assigned application ${reference}.`,
       });
-      router.push(
-        `/verify-otp?identifier=${encodeURIComponent(email.trim().toLowerCase())}&purpose=verification`
-      );
+      const otpParams = new URLSearchParams({
+        identifier: contactEmail,
+        purpose: "verification",
+        reference,
+      });
+      router.push(`/verify-otp?${otpParams.toString()}`);
     } catch (error) {
       setFormError(
         tenantErrorMessage(error, "Unable to register the insurance company.")
@@ -158,8 +149,9 @@ export default function RegisterInsurerApplicantPage() {
         </h1>
         <p className="text-sm text-navy/65">
           For insurance companies. After you register, AcciSure emails a 6-digit
-          code to this address and assigns an application reference. You do not
-          type the reference yourself.
+          code and assigns an application reference. Sign in opens only after a
+          platform admin approves the application, which emails the invitation
+          to this register address, and you activate that invitation.
         </p>
       </div>
 
@@ -225,28 +217,6 @@ export default function RegisterInsurerApplicantPage() {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <PasswordInput
-            label="Password"
-            required
-            showStrength
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder=""
-            error={errors.password}
-          />
-          <PasswordInput
-            label="Confirm password"
-            required
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            placeholder=""
-            error={errors.confirmPassword}
-          />
-        </div>
-
         <CheckboxField
           checked={agreed}
           onChange={setAgreed}
@@ -286,10 +256,10 @@ export default function RegisterInsurerApplicantPage() {
           href="/login"
           className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
         >
-          Already registered? Sign in
+          Already activated? Sign in
         </Link>
         <Link
-          href="/insurer-apply?tab=status"
+          href={statusHref}
           className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
         >
           <ClipboardList className="h-4 w-4 text-primary" />

@@ -19,6 +19,10 @@ import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import type { ApplicationDocumentType } from "@/app/lib/platform-onboarding-types";
 import {
+  readPendingCompanyRegistration,
+  resolveTrackStatusLookup,
+} from "@/app/lib/tenants-api";
+import {
   ApplicationProcessSidebar,
   ApplicationStatusPanel,
 } from "./ApplicationStatusPanel";
@@ -41,10 +45,13 @@ export function InsurerApplyClient() {
     if (searchParams.get("tab") === "status") {
       setTab("status");
     }
-    const reference = searchParams.get("reference");
-    const email = searchParams.get("email");
-    if (reference) setLookupId(reference);
-    if (email) setLookupEmail(email);
+    const lookup = resolveTrackStatusLookup({
+      queryReference: searchParams.get("reference"),
+      queryEmail: searchParams.get("email"),
+      pending: readPendingCompanyRegistration(),
+    });
+    if (lookup.reference) setLookupId(lookup.reference);
+    if (lookup.email) setLookupEmail(lookup.email);
   }, [searchParams]);
 
   // New application form state
@@ -275,11 +282,10 @@ export function InsurerApplyClient() {
                   <Button variant="primary" size="sm" onClick={() => setTab("status")}>
                     Track Application Status
                   </Button>
-                  <Link href="/login">
-                    <Button variant="outline" size="sm">
-                      Go to Sign In
-                    </Button>
-                  </Link>
+                  <p className="w-full text-sm text-navy/70">
+                    Company sign in opens after a platform admin approves this
+                    application and emails the invitation to this register address, and you activate it.
+                  </p>
                 </div>
               </div>
             ) : (

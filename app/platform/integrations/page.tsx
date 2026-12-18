@@ -15,6 +15,9 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestPlatformIntegrations } from "@/app/lib/platform-ops-api";
 import {
   addPlatformIntegration,
   cycleIntegrationStatus,
@@ -45,6 +48,7 @@ const STATUSES: IntegrationStatus[] = [
 
 export default function PlatformIntegrationsPage() {
   const { showToast } = useToast();
+  const nestOn = isBackendAuthConfigured();
   const [rows, setRows] = useState<PlatformIntegration[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [notes, setNotes] = useState("");
@@ -58,11 +62,27 @@ export default function PlatformIntegrationsPage() {
   });
 
   useEffect(() => {
+    if (nestOn) {
+      void nestPlatformIntegrations()
+        .then((next) => {
+          setRows(next);
+          setSelectedId(next[0]?.id ?? "");
+          setNotes(next[0]?.notes ?? "");
+        })
+        .catch((error) => {
+          showToast({
+            type: "error",
+            title: "Unable to load integrations",
+            message: nestErrorMessage(error),
+          });
+        });
+      return;
+    }
     const next = readPlatformIntegrations();
     setRows(next);
     setSelectedId(next[0]?.id ?? "");
     setNotes(next[0]?.notes ?? "");
-  }, []);
+  }, [nestOn, showToast]);
 
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0];
 
@@ -107,6 +127,26 @@ export default function PlatformIntegrationsPage() {
             variant="outline"
             size="xs"
             onClick={() => {
+              if (nestOn) {
+                void nestPlatformIntegrations()
+                  .then((next) => {
+                    setRows(next);
+                    setSelectedId(row.id);
+                    showToast({
+                      type: "success",
+                      title: "Check refreshed",
+                      message: row.name,
+                    });
+                  })
+                  .catch((error) => {
+                    showToast({
+                      type: "error",
+                      title: "Unable to refresh",
+                      message: nestErrorMessage(error),
+                    });
+                  });
+                return;
+              }
               const next = refreshIntegrationCheck(row.id);
               setRows(next);
               setSelectedId(row.id);
@@ -119,6 +159,7 @@ export default function PlatformIntegrationsPage() {
           >
             Refresh
           </Button>
+          {!nestOn && (
           <Button
             variant="outline"
             size="xs"
@@ -135,6 +176,8 @@ export default function PlatformIntegrationsPage() {
           >
             Cycle status
           </Button>
+          )}
+          {!nestOn && (
           <Button
             variant="outline"
             size="xs"
@@ -150,6 +193,7 @@ export default function PlatformIntegrationsPage() {
           >
             Remove
           </Button>
+          )}
         </div>
       ),
     },
@@ -185,6 +229,7 @@ export default function PlatformIntegrationsPage() {
             description="Monitor external services used by AcciSure: payment gateways, email, SMS, AI and partner APIs. This screen does not open insurer operational data."
           />
 
+          {!nestOn && (
           <form onSubmit={onCreate} className={`${panel} grid gap-3 p-5 sm:grid-cols-2`}>
             <TextInput
               label="Service name"
@@ -238,6 +283,7 @@ export default function PlatformIntegrationsPage() {
               <Button type="submit">Add integration</Button>
             </div>
           </form>
+          )}
 
           <DataTable
             data={rows}
@@ -260,7 +306,9 @@ export default function PlatformIntegrationsPage() {
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 rows={4}
+                readOnly={nestOn}
               />
+              {!nestOn && (
               <Button
                 type="button"
                 onClick={() => {
@@ -275,6 +323,7 @@ export default function PlatformIntegrationsPage() {
               >
                 Save notes
               </Button>
+              )}
             </section>
           )}
         </div>

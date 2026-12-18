@@ -11,6 +11,7 @@ import {
   TextInput,
   useToast,
 } from "@/app/components/ui";
+import { nestSubmitContact, publicErrorMessage } from "@/app/lib/public-api";
 
 const TOPIC_OPTIONS = [
   { value: "Register an insurance company", label: "Register an insurance company" },
@@ -26,10 +27,12 @@ export default function ContactPage() {
   const [phone, setPhone] = useState("");
   const [topic, setTopic] = useState("Register an insurance company");
   const [message, setMessage] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
 
@@ -44,18 +47,33 @@ export default function ContactPage() {
     }
 
     setErrors(nextErrors);
+    setFormError(null);
     if (Object.keys(nextErrors).length > 0) return;
 
-    setSubmitted(true);
-    showToast({
-      type: "success",
-      title: "Message sent to AcciSure Support",
-      message: "A specialist will respond within 2 business hours.",
-    });
-    setFullName("");
-    setEmail("");
-    setPhone("");
-    setMessage("");
+    setBusy(true);
+    try {
+      const saved = await nestSubmitContact({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        topic,
+        message: message.trim(),
+      });
+      setSubmittedRef(saved.referenceNumber);
+      showToast({
+        type: "success",
+        title: "Message sent to AcciSure Support",
+        message: `Reference ${saved.referenceNumber}. A specialist will respond to your email.`,
+      });
+      setFullName("");
+      setEmail("");
+      setPhone("");
+      setMessage("");
+    } catch (cause) {
+      setFormError(publicErrorMessage(cause, "Unable to send the message."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -130,13 +148,24 @@ export default function ContactPage() {
               request to the right department.
             </p>
 
-            {submitted && (
+            {formError && (
+              <div className="mt-5">
+                <AlertBanner
+                  type="error"
+                  title="Unable to send"
+                  message={formError}
+                  onDismiss={() => setFormError(null)}
+                />
+              </div>
+            )}
+
+            {submittedRef && (
               <div className="mt-5">
                 <AlertBanner
                   type="success"
-                  title="Inquiry received"
-                  message="Thank you for contacting AcciSure. A specialist will reply to your email shortly."
-                  onDismiss={() => setSubmitted(false)}
+                  title={`Inquiry received (${submittedRef})`}
+                  message="Thank you for contacting AcciSure. Keep this reference number. A specialist will reply to your email shortly."
+                  onDismiss={() => setSubmittedRef(null)}
                 />
               </div>
             )}
@@ -196,6 +225,7 @@ export default function ContactPage() {
                   variant="primary"
                   size="lg"
                   leftIcon={<Send className="h-4 w-4" />}
+                  loading={busy}
                 >
                   Send Message
                 </Button>

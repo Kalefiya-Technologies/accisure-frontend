@@ -12,6 +12,7 @@ const PUBLIC_NAV_LINKS = [
   { href: "/how-it-works", label: "How It Works" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact Us" },
+  { href: "/guest-report", label: "Report accident" },
 ];
 
 /** Premium navigation bar for all public AcciSure website pages. */

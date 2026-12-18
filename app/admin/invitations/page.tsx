@@ -40,6 +40,8 @@ import {
   buildDemoInvitationLink,
   invitationDisplayStatus,
 } from "@/app/lib/platform-onboarding-core";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { NestInvitationsAudit } from "./NestInvitationsAudit";
 
 const INVITE_ROLES: { value: UserRole; label: string }[] = [
   { value: "Insurance Officer", label: "Insurance Officer" },
@@ -712,6 +714,9 @@ function AdminInvitationsContent() {
 }
 
 export default function AdminInvitationsPage() {
+  if (isBackendAuthConfigured()) {
+    return <NestInvitationsAudit />;
+  }
   return (
     <Suspense fallback={<PageLoader label="Loading invitations…" />}>
       <AdminInvitationsContent />

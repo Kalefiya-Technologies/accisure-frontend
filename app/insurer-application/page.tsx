@@ -17,6 +17,8 @@ import {
   useToast,
 } from "@/app/components/ui";
 import { useInsurerApplications } from "@/app/context/InsurerApplicationContext";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import Link from "next/link";
 import {
   REQUIRED_DOCUMENTS,
   type InsurerApplication,
@@ -97,6 +99,22 @@ function ApplicationWorkspace() {
   return (
     <AppShell breadcrumbs={[{ label: "Insurance company application" }]}>
       <div className="space-y-6">
+        {isBackendAuthConfigured() ? (
+          <AlertBanner
+            type="info"
+            title="Use the Nest application track"
+            message={
+              <>
+                Drafts saved here are browser-only and are not your official insurer
+                application. Apply at{" "}
+                <Link href="/register/insurer" className="font-semibold underline">
+                  Register insurer
+                </Link>{" "}
+                and track status with your reference email after submission.
+              </>
+            }
+          />
+        ) : null}
         <PageHeader
           title="Insurance company application"
           description="Complete this insurance company's details and documents. Platform review starts only after you submit."

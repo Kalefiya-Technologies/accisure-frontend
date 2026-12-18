@@ -33,8 +33,8 @@ export default function GarageAwardedPage() {
     ? garageRepairsByStatus(workflow, garage.id, "Awarded")
     : [];
 
-  function startWork(repairId: string) {
-    const result = beginAssignedRepair(repairId);
+  async function startWork(repairId: string) {
+    const result = await beginAssignedRepair(repairId);
     if (!result.ok) {
       showToast({ type: "error", title: "Could not start work", message: result.error });
       return;

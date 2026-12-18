@@ -5,6 +5,8 @@ export function PlatformNetworkMark({ className = "h-5 w-5" }: { className?: str
   return (
     <svg
       viewBox="0 0 24 24"
+      width={20}
+      height={20}
       fill="none"
       className={className}
       aria-hidden="true"

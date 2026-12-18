@@ -2,7 +2,10 @@ import { expect, test } from "vitest";
 import { createInsuranceOpsSeed } from "./insurance-ops-seed";
 import type { InsuranceOpsState } from "./insurance-ops-types";
 import { EMPTY_WORKFLOW, type StaffWorkflowState } from "./staff-workflow-core";
-import { deriveStaffDashboard } from "./dashboard-ops-core";
+import {
+  deriveStaffDashboard,
+  staffDashboardFromCompanyApi,
+} from "./dashboard-ops-core";
 
 const TODAY = "2026-12-04";
 const OFFICER_PERMS = [
@@ -250,4 +253,97 @@ test("filters activity by optional from/to using createdAt date portion", () => 
 
   expect(filtered.activity.map((item) => item.id)).toEqual(["act-2"]);
   expect(filtered.kpis.customers).toBe(0);
+});
+
+test("maps a Nest company dashboard payload onto the staff dashboard model", () => {
+  const dashboard = staffDashboardFromCompanyApi({
+    summaryCards: [
+      {
+        id: "customers",
+        label: "Customers",
+        value: 12,
+        subtitle: "Registered policyholders",
+        tone: "neutral",
+        iconKey: "customers",
+        requiredPermission: "customer:view",
+      },
+      {
+        id: "pay-pending",
+        label: "Pending Payments",
+        value: 3,
+        subtitle: "Settlements awaiting approval/payment",
+        tone: "warning",
+        iconKey: "clock",
+        requiredPermission: "payment:view",
+      },
+    ],
+    workQueues: [
+      {
+        id: "settlement-1",
+        kind: "settlement-approval",
+        label: "CLM-100",
+        href: "/operations/settlements/s1",
+        status: "SUBMITTED",
+        detail: "Awaiting settlement approval",
+      },
+    ],
+    recentAccidents: [
+      {
+        id: "acc-1",
+        referenceNumber: "ACC-1",
+        location: "Bole",
+        date: "2026-12-17",
+        status: "SUBMITTED",
+      },
+    ],
+    recentActivities: [
+      {
+        id: "act-1",
+        description: "Customer created",
+        actor: "user-1",
+        module: "customer",
+        relatedRecord: "cust-1",
+        occurredAt: "2026-12-17T10:00:00.000Z",
+        activityType: "created",
+        status: "recorded",
+        requiredPermission: "audit:view",
+      },
+    ],
+  });
+
+  expect(dashboard.kpiCards).toEqual([
+    { id: "customers", label: "Customers", value: 12, tone: "neutral" },
+    { id: "pay-pending", label: "Pending Payments", value: 3, tone: "warning" },
+  ]);
+  expect(dashboard.workQueues).toEqual([
+    {
+      id: "settlement-1",
+      kind: "settlement-approval",
+      label: "CLM-100",
+      href: "/operations/settlements/s1",
+      status: "SUBMITTED",
+      detail: "Awaiting settlement approval",
+    },
+  ]);
+  expect(dashboard.recentAccidents).toEqual([
+    {
+      id: "acc-1",
+      referenceNumber: "ACC-1",
+      location: "Bole",
+      date: "2026-12-17",
+      status: "SUBMITTED",
+    },
+  ]);
+  expect(dashboard.activity).toEqual([
+    {
+      id: "act-1",
+      entityType: "customer",
+      entityId: "cust-1",
+      action: "created",
+      summary: "Customer created",
+      actorAccountId: "user-1",
+      actorName: "user-1",
+      createdAt: "2026-12-17T10:00:00.000Z",
+    },
+  ]);
 });

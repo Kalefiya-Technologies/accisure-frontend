@@ -9,7 +9,19 @@ import type { Claim, ClaimCurrency, InsuranceOpsState } from "@/app/lib/insuranc
 const mocks = vi.hoisted(() => ({
   claimId: "claim-1",
   state: undefined as InsuranceOpsState | undefined,
-  recordClaimDecision: vi.fn(() => ({ ok: true as const })),
+  recordClaimDecision: vi.fn(
+    (
+      _claimId: string,
+      _actor: unknown,
+      _input: {
+        action: string;
+        note: string;
+        approvedAmount?: number;
+        currency?: ClaimCurrency;
+        reasonCode?: string;
+      }
+    ) => ({ ok: true as const })
+  ),
 }));
 
 vi.mock("next/navigation", () => ({
