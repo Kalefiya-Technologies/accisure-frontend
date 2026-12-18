@@ -136,6 +136,7 @@ export function PremiumDetailContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmWaiveOpen, setConfirmWaiveOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   function actor() {
     if (!currentUser) return null;
@@ -146,8 +147,9 @@ export function PremiumDetailContent() {
     };
   }
 
-  function handleRecordPayment(event: React.FormEvent<HTMLFormElement>) {
+  async function handleRecordPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (paying) return;
     setPaymentError(null);
 
     if (!premium) return;
@@ -171,11 +173,13 @@ export function PremiumDetailContent() {
       return;
     }
 
-    const result = recordPremiumPayment(currentActor, premium.id, {
+    setPaying(true);
+    const result = await recordPremiumPayment(currentActor, premium.id, {
       amount,
       paidDate: paymentForm.paidDate,
       paymentReference: paymentForm.paymentReference.trim(),
     });
+    setPaying(false);
 
     if (!result.ok) {
       setPaymentError(result.error);
@@ -195,7 +199,7 @@ export function PremiumDetailContent() {
     setPaymentError(null);
   }
 
-  function handleConfirmWaive() {
+  async function handleConfirmWaive() {
     setConfirmWaiveOpen(false);
     setActionError(null);
     if (!premium) return;
@@ -205,7 +209,7 @@ export function PremiumDetailContent() {
       return;
     }
 
-    const result = waivePremium(currentActor, premium.id);
+    const result = await waivePremium(currentActor, premium.id);
     if (!result.ok) {
       setActionError(result.error);
       return;
@@ -218,7 +222,7 @@ export function PremiumDetailContent() {
     });
   }
 
-  function handleConfirmCancel() {
+  async function handleConfirmCancel() {
     setConfirmCancelOpen(false);
     setActionError(null);
     if (!premium) return;
@@ -228,7 +232,7 @@ export function PremiumDetailContent() {
       return;
     }
 
-    const result = cancelPremium(currentActor, premium.id);
+    const result = await cancelPremium(currentActor, premium.id);
     if (!result.ok) {
       setActionError(result.error);
       return;
@@ -575,7 +579,7 @@ export function PremiumDetailContent() {
                     }}
                   />
                   <div className="md:col-span-2 flex justify-end">
-                    <Button type="submit" variant="primary">
+                    <Button type="submit" variant="primary" loading={paying}>
                       Record Payment
                     </Button>
                   </div>

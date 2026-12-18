@@ -137,3 +137,20 @@ body {
   background-color: #00385c !important;
   border-left-color: #56c8e8 !important;
 }
+
+.accisure-map {
+  height: 16rem;
+  width: 100%;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  z-index: 0;
+  border: 1px solid var(--accisure-border);
+}
+
+.accisure-map-pin {
+  width: 16px;
+  height: 16px;
+  background: #00385c;
+  border: 2px solid #56c8e8;
+  border-radius: 50%;
+}

@@ -27,6 +27,9 @@ import {
   type PlatformCompanyWorkspace,
   type WorkspaceStatus,
 } from "@/app/lib/platform-workspace";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { nestListCompanies, nestSetCompanyStatus, tenantErrorMessage } from "@/app/lib/tenants-api";
+import { replacePlatformWorkspaces } from "@/app/lib/platform-workspace";
 
 export default function PlatformCompanyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -37,7 +40,18 @@ export default function PlatformCompanyDetailPage() {
   const [company, setCompany] = useState<PlatformCompanyWorkspace | undefined>();
 
   useEffect(() => {
-    setCompany(getPlatformWorkspace(companyId));
+    const local = getPlatformWorkspace(companyId);
+    if (local) {
+      setCompany(local);
+      return;
+    }
+    if (!isBackendAuthConfigured()) return;
+    void nestListCompanies()
+      .then((rows) => {
+        replacePlatformWorkspaces(rows);
+        setCompany(rows.find((row) => row.id === companyId));
+      })
+      .catch(() => undefined);
   }, [companyId]);
 
   const application = useMemo(
@@ -74,17 +88,35 @@ export default function PlatformCompanyDetailPage() {
   const nextStatus: WorkspaceStatus =
     company.status === "Active" ? "Suspended" : "Active";
 
-  function applyStatusChange() {
-    const next = setPlatformWorkspaceStatus(companyId, nextStatus);
-    setCompany(next.find((row) => row.id === companyId));
-    showToast({
-      type: nextStatus === "Suspended" ? "warning" : "success",
-      title: `${company!.name} ${nextStatus.toLowerCase()}`,
-      message:
-        nextStatus === "Suspended"
-          ? "Company workspace suspended."
-          : "Company workspace reactivated.",
-    });
+  async function applyStatusChange() {
+    try {
+      if (isBackendAuthConfigured()) {
+        await nestSetCompanyStatus(
+          companyId,
+          nextStatus === "Suspended" ? "SUSPENDED" : "ACTIVE"
+        );
+        const rows = await nestListCompanies();
+        replacePlatformWorkspaces(rows);
+        setCompany(rows.find((row) => row.id === companyId));
+      } else {
+        const next = setPlatformWorkspaceStatus(companyId, nextStatus);
+        setCompany(next.find((row) => row.id === companyId));
+      }
+      showToast({
+        type: nextStatus === "Suspended" ? "warning" : "success",
+        title: `${company!.name} ${nextStatus.toLowerCase()}`,
+        message:
+          nextStatus === "Suspended"
+            ? "Company workspace suspended."
+            : "Company workspace reactivated.",
+      });
+    } catch (error) {
+      showToast({
+        type: "error",
+        title: "Unable to update company",
+        message: tenantErrorMessage(error, "Company status was not changed."),
+      });
+    }
   }
 
   const overview = [

@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
+import { Download } from "lucide-react";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
 import {
   AlertBanner,
@@ -18,30 +19,91 @@ import {
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import {
+  ACCIDENT_ATTACHMENT_CATEGORIES,
+  downloadAccidentAttachment,
+} from "@/app/lib/accidents-api";
 import { formatDisplayDate } from "@/app/lib/date-utils";
 import { findReusedAccidentAttachments } from "@/app/lib/insurance-ops-core";
-import type { AccidentAttachment } from "@/app/lib/insurance-ops-types";
+import type {
+  AccidentAttachment,
+  InsuranceOpsState,
+} from "@/app/lib/insurance-ops-types";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
 import {
   recordEvidenceReview,
   readWorkflow,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
-import { useSyncExternalStore } from "react";
 import { EMPTY_WORKFLOW } from "@/app/lib/staff-workflow-core";
 
-const CATEGORY_OPTIONS = [
-  { value: "Accident scene photographs", label: "Accident scene photographs" },
-  { value: "Damage photographs", label: "Damage photographs" },
-  { value: "Video", label: "Video" },
-  { value: "Police reports", label: "Police reports" },
-  { value: "Vehicle registration", label: "Vehicle registration" },
-  { value: "Supporting evidence", label: "Supporting evidence" },
-];
+const CATEGORY_OPTIONS = ACCIDENT_ATTACHMENT_CATEGORIES.map((value) => ({
+  value,
+  label: value,
+}));
+
+function reuseOf(
+  state: InsuranceOpsState,
+  accidentId: string,
+  attachment: AccidentAttachment
+) {
+  return (
+    attachment.possibleReuse ??
+    findReusedAccidentAttachments(
+      state,
+      accidentId,
+      attachment.fileName,
+      attachment.storageRef
+    )
+  );
+}
+
+function DownloadAttachmentButton({
+  attachment,
+}: {
+  attachment: AccidentAttachment;
+}) {
+  const { showToast } = useToast();
+  const [downloading, setDownloading] = useState(false);
+
+  async function download() {
+    setDownloading(true);
+    try {
+      const blob = await downloadAccidentAttachment(attachment.storageRef);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (caught) {
+      showToast({
+        type: "error",
+        title: "Download failed",
+        message: nestErrorMessage(caught),
+      });
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      loading={downloading}
+      leftIcon={<Download className="h-4 w-4" />}
+      onClick={download}
+    >
+      Download
+    </Button>
+  );
+}
 
 export default function AccidentDocumentsPage() {
   const { id } = useParams<{ id: string }>();
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
-  const { state, addAccidentAttachment } = useInsuranceOps();
+  const { state, apiMode, addAccidentAttachment } = useInsuranceOps();
   const { showToast } = useToast();
   const workflow = useSyncExternalStore(
     subscribeWorkflow,
@@ -52,8 +114,9 @@ export default function AccidentDocumentsPage() {
   const canEdit = hasPermission("accident:edit");
   const canReview = hasPermission("accident:review");
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
-  const [category, setCategory] = useState(CATEGORY_OPTIONS[0].value);
+  const [category, setCategory] = useState<string>(CATEGORY_OPTIONS[0].value);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
 
   const reviews = workflow.evidenceReviews.filter(
@@ -86,36 +149,38 @@ export default function AccidentDocumentsPage() {
       key: "reused",
       header: "Integrity",
       render: (row) => {
-        const reused = findReusedAccidentAttachments(
-          state,
-          id,
-          row.fileName,
-          row.storageRef
-        );
-        return reused.length ? (
-          <span className="text-xs font-semibold text-error">
-            Possible reuse · {reused[0].referenceNumber}
+        const reused = reuseOf(state, id, row);
+        if (reused.length) {
+          return (
+            <span className="text-xs font-semibold text-error">
+              Possible reuse · {reused[0].referenceNumber}
+            </span>
+          );
+        }
+        return (
+          <span className="text-xs text-navy/70">
+            {row.possibleReuse ? "No reuse found" : "Checksum pending service"}
           </span>
-        ) : (
-          <span className="text-xs text-navy/70">Checksum pending service</span>
         );
       },
+    },
+    {
+      key: "download",
+      header: "Actions",
+      align: "right",
+      render: (row) =>
+        apiMode ? <DownloadAttachmentButton attachment={row} /> : null,
     },
   ];
 
   const reuseWarnings = useMemo(() => {
     if (!accident) return [];
     return accident.attachments.flatMap((attachment) =>
-      findReusedAccidentAttachments(
-        state,
-        accident.id,
-        attachment.fileName,
-        attachment.storageRef
-      )
+      reuseOf(state, accident.id, attachment)
     );
   }, [accident, state]);
 
-  function handleUpload() {
+  async function handleUpload() {
     setError(null);
     if (!currentUser) {
       setError("No authenticated user.");
@@ -125,31 +190,35 @@ export default function AccidentDocumentsPage() {
       setError("Choose at least one file.");
       return;
     }
+    const actor = {
+      accountId: currentUser.id,
+      name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
+      permissions: effectivePermissions,
+    };
+    setUploading(true);
+    let uploaded = 0;
     for (const file of files) {
-      const result = addAccidentAttachment(
-        {
-          accountId: currentUser.id,
-          name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
-          permissions: effectivePermissions,
-        },
-        id,
-        {
-          fileName: file.name,
-          fileType: file.type || "application/octet-stream",
-          sizeBytes: file.size,
-          category,
-          storageRef: file.id,
-        }
-      );
+      const result = await addAccidentAttachment(actor, id, {
+        fileName: file.name,
+        fileType: file.type || "application/octet-stream",
+        sizeBytes: file.size,
+        category,
+        storageRef: file.id,
+        file: file.file,
+      });
       if (!result.ok) {
+        setUploading(false);
+        setFiles(files.slice(uploaded));
         setError(result.error ?? "Upload failed.");
         return;
       }
+      uploaded += 1;
     }
+    setUploading(false);
     showToast({
       type: "success",
       title: "Evidence uploaded",
-      message: `${files.length} file(s) attached to this accident.`,
+      message: `${uploaded} file(s) attached to this accident.`,
     });
     setFiles([]);
   }
@@ -189,7 +258,11 @@ export default function AccidentDocumentsPage() {
           <AlertBanner
             type="warning"
             title="Possible reused photograph"
-            message="A file name or storage reference also appears on another accident. Review before accepting."
+            message={
+              apiMode
+                ? "The same file is attached to another accident report. Review before accepting."
+                : "A file name or storage reference also appears on another accident. Review before accepting."
+            }
           />
         ) : null}
         {error ? <AlertBanner type="error" message={error} /> : null}
@@ -205,9 +278,15 @@ export default function AccidentDocumentsPage() {
             <FileUpload
               files={files}
               onChange={setFiles}
-              accept="image/*,video/*,.pdf"
+              accept=".jpg,.jpeg,.png,.pdf,.mp4,.mov"
+              maxSizeMB={20}
+              helperText="Photos (JPG, PNG) and PDFs up to 10 MB; videos (MP4, MOV) up to 20 MB."
             />
-            <Button variant="primary" onClick={handleUpload}>
+            <Button
+              variant="primary"
+              loading={uploading}
+              onClick={() => void handleUpload()}
+            >
               Upload evidence
             </Button>
           </section>

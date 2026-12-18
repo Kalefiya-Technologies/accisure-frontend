@@ -44,9 +44,11 @@ export default function AccidentVehiclesPage() {
                       {vehicle.registrationNumber}
                     </p>
                     <p className="mt-1 text-sm text-navy/70">
-                      {registered
-                        ? `${registered.make} ${registered.model}`
-                        : "Unregistered plate on this accident"}
+                      {vehicle.detailsWithheld
+                        ? "Details withheld by the reporting insurer"
+                        : registered
+                          ? `${registered.make} ${registered.model}`
+                          : "Unregistered plate on this accident"}
                     </p>
                     {owner ? (
                       <Link
@@ -54,6 +56,14 @@ export default function AccidentVehiclesPage() {
                         className="mt-2 inline-block text-sm font-semibold text-primary hover:underline"
                       >
                         {customerDisplayName(owner)}
+                      </Link>
+                    ) : null}
+                    {vehicle.policyId ? (
+                      <Link
+                        href={`/policies/${vehicle.policyId}`}
+                        className="mt-1 block text-sm font-semibold text-primary hover:underline"
+                      >
+                        Policy {vehicle.policyNumber ?? vehicle.policyId}
                       </Link>
                     ) : null}
                   </div>

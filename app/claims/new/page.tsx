@@ -39,7 +39,7 @@ function NewClaimPageContent() {
               state={state}
               initialAccidentId={accidentId}
               cancelHref="/claims/list"
-              submit={(payload) => {
+              submit={async (payload) => {
                 if (!currentUser) {
                   return { ok: false, error: "No authenticated user." };
                 }

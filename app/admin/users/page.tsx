@@ -38,6 +38,8 @@ import {
   TextInput,
   useToast,
 } from "@/app/components/ui";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
+import { CompanyStaffPanel } from "./CompanyStaffPanel";
 
 const ALL_ROLES: UserRole[] = [
   "Vehicle Owner",
@@ -839,6 +841,18 @@ function AdminUsersContent() {
 }
 
 export default function AdminUsersPage() {
+  const companyApi = useCompanyApiSession();
+
+  if (companyApi) {
+    return (
+      <RoleGuard requiredPermission="user:manage">
+        <AppShell breadcrumbs={[{ label: "Company staff" }]}>
+          <CompanyStaffPanel />
+        </AppShell>
+      </RoleGuard>
+    );
+  }
+
   return (
     <Suspense
       fallback={

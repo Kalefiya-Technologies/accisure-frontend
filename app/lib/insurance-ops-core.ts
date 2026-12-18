@@ -37,6 +37,7 @@ import type {
   Premium,
   PremiumScheduleInput,
   PremiumStatus,
+  ReportingChannel,
   Vehicle,
   VehicleStatus,
   VehicleVerificationStatus,
@@ -169,6 +170,44 @@ export function hasActiveOwnerConflict(
 
     return samePhysicalIdentity(vehicle, identity);
   });
+}
+
+export type OwnershipWindow = { start: string; end?: string | null };
+
+function isEmptyOwnershipWindow(window: OwnershipWindow): boolean {
+  return Boolean(window.end) && (window.end as string) <= window.start;
+}
+
+// Half-open periods [start, end); a missing end is open-ended and an empty period owns nothing.
+export function ownershipWindowsOverlap(
+  a: OwnershipWindow,
+  b: OwnershipWindow
+): boolean {
+  if (isEmptyOwnershipWindow(a) || isEmptyOwnershipWindow(b)) return false;
+  return (
+    (!b.end || a.start < b.end) && (!a.end || b.start < a.end)
+  );
+}
+
+// True when another Active row of the same physical vehicle owns it at any time
+// inside the window. Checking one date is not enough: a backdated or extended
+// period can run into a later owner.
+export function hasActiveOwnerOverlap(
+  vehicles: Vehicle[],
+  identity: VehicleIdentity,
+  window: OwnershipWindow,
+  excludeVehicleId?: string
+): boolean {
+  return vehicles.some(
+    (vehicle) =>
+      vehicle.id !== excludeVehicleId &&
+      vehicle.status === "Active" &&
+      samePhysicalIdentity(vehicle, identity) &&
+      ownershipWindowsOverlap(window, {
+        start: vehicle.ownershipStartDate,
+        end: vehicle.ownershipEndDate,
+      })
+  );
 }
 
 export function samePhysicalIdentity(
@@ -637,8 +676,13 @@ export function updateCustomer(
     identificationNumber: candidate.identificationNumber,
     updatedAt: nowIso(),
   };
+  // A portal link is only valid for the email it was made with.
+  const unlinkPortal =
+    customer.linkedAccountId !== undefined &&
+    candidate.email !== customer.email;
+  if (unlinkPortal) delete updated.linkedAccountId;
   const reviewedIds = review.reviewedDuplicateIds ?? [];
-  const next = withActivity(
+  const updatedState = withActivity(
     {
       ...state,
       customers: state.customers.map((entry) =>
@@ -657,6 +701,19 @@ export function updateCustomer(
         : undefined
     )
   );
+  const next = unlinkPortal
+    ? withActivity(
+        updatedState,
+        activity(
+          actor,
+          "customer",
+          customerId,
+          "portal-unlinked",
+          "Portal account unlinked because the customer email changed",
+          customerId
+        )
+      )
+    : updatedState;
   return { state: next, result: { ok: true, id: customerId } };
 }
 
@@ -765,6 +822,15 @@ export function decideCustomerVerification(
     !customerVisibleToInsurer(state, customer, staffInsurerId(actor))
   ) {
     return failed(state, "Customer not found");
+  }
+  if (customer.verificationStatus !== "Pending review") {
+    return failed(
+      state,
+      "Only customers pending review can receive a verification decision"
+    );
+  }
+  if (!note.trim()) {
+    return failed(state, "A verification note is required");
   }
 
   const statusByDecision: Record<
@@ -902,7 +968,7 @@ export function addCustomerDocument(
   input: Omit<
     CustomerDocument,
     "id" | "customerId" | "uploadedBy" | "uploadedAt"
-  >
+  > & { file?: Blob }
 ): OpsMutation {
   const permissionError = denied(state, actor, "customer:edit");
   if (permissionError) return permissionError;
@@ -935,7 +1001,13 @@ export function addCustomerDocument(
   }
 
   const document: CustomerDocument = {
-    ...input,
+    fileName: input.fileName,
+    fileType: input.fileType,
+    sizeBytes: input.sizeBytes,
+    purpose: input.purpose,
+    storageRef: input.storageRef,
+    vehicleId: input.vehicleId,
+    policyId: input.policyId,
     id: createId("document"),
     customerId,
     uploadedBy: actor.accountId,
@@ -1007,12 +1079,9 @@ export function createVehicle(
     return failed(state, "Customer not found");
   }
   if (
-    hasActiveOwnerConflict(
-      state.vehicles,
-      input,
-      undefined,
-      input.ownershipStartDate
-    )
+    hasActiveOwnerOverlap(state.vehicles, input, {
+      start: input.ownershipStartDate,
+    })
   ) {
     return failed(state, "Vehicle already has an active owner");
   }
@@ -1060,12 +1129,21 @@ export function updateVehicle(
   }
   const candidate = { ...current, ...updates };
   if (
+    candidate.ownershipEndDate &&
+    candidate.ownershipEndDate < candidate.ownershipStartDate
+  ) {
+    return failed(state, "Ownership end date precedes ownership start date");
+  }
+  if (
     candidate.status === "Active" &&
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       candidate,
-      vehicleId,
-      candidate.ownershipStartDate
+      {
+        start: candidate.ownershipStartDate,
+        end: candidate.ownershipEndDate,
+      },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has an active owner");
@@ -1113,11 +1191,11 @@ export function setVehicleStatus(
   }
   if (
     status === "Active" &&
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       vehicle,
-      vehicleId,
-      vehicle.ownershipStartDate
+      { start: vehicle.ownershipStartDate, end: vehicle.ownershipEndDate },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has an active owner");
@@ -1214,11 +1292,11 @@ export function transferVehicle(
     return failed(state, "Active policies must be resolved before transfer");
   }
   if (
-    hasActiveOwnerConflict(
+    hasActiveOwnerOverlap(
       state.vehicles,
       source,
-      vehicleId,
-      input.transferDate
+      { start: input.transferDate },
+      vehicleId
     )
   ) {
     return failed(state, "Vehicle already has another active owner");
@@ -1783,6 +1861,7 @@ export type AccidentCreateInput = {
   weatherConditions?: string;
   roadConditions?: string;
   reportingCustomerId: string;
+  reportingChannel?: ReportingChannel;
   driver: AccidentPerson;
   otherParties?: AccidentPerson[];
   witnesses?: AccidentPerson[];
@@ -1886,6 +1965,7 @@ export function createAccident(
     weatherConditions: input.weatherConditions?.trim() || undefined,
     roadConditions: input.roadConditions?.trim() || undefined,
     reportingCustomerId: input.reportingCustomerId,
+    reportingChannel: input.reportingChannel,
     driver: {
       name: input.driver.name.trim(),
       phone: input.driver.phone?.trim() || undefined,
@@ -1978,6 +2058,7 @@ export function updateAccident(
         : existing.roadConditions,
     reportingCustomerId:
       updates.reportingCustomerId ?? existing.reportingCustomerId,
+    reportingChannel: updates.reportingChannel ?? existing.reportingChannel,
     driver: updates.driver ?? existing.driver,
     otherParties: updates.otherParties ?? existing.otherParties,
     witnesses: updates.witnesses ?? existing.witnesses,
@@ -2121,7 +2202,9 @@ export function addAccidentAttachment(
   state: InsuranceOpsState,
   actor: OpsActor,
   accidentId: string,
-  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt">
+  input: Omit<AccidentAttachment, "id" | "uploadedBy" | "uploadedAt"> & {
+    file?: Blob;
+  }
 ): OpsMutation {
   const permissionError = denied(state, actor, "accident:edit");
   if (permissionError) return permissionError;
@@ -2203,7 +2286,7 @@ function hasStaffClaimScope(permissions: readonly string[]): boolean {
   ].some((permission) => permissions.includes(permission));
 }
 
-/** Fraud investigators work the claims referred to investigation, not the full claims book. */
+/** Claims Fraud Investigators without staff claim-write perms. Dashboard/reports still use this. */
 export function seesOnlyReferredClaims(permissions: readonly string[]): boolean {
   return (
     permissions.includes("claim:view") &&
@@ -2227,17 +2310,11 @@ export function canCallerViewClaim(
 ): boolean {
   if (!actorHasPermission(actor, "claim:view")) return false;
   const scope = staffInsurerId(actor);
-  if (hasStaffClaimScope(actor.permissions)) {
-    return claimVisibleToInsurer(state, claim, scope);
-  }
-  if (seesOnlyReferredClaims(actor.permissions)) {
-    return (
-      claimVisibleToInsurer(state, claim, scope) &&
-      (claim.status === "Investigation Pending" ||
-        claim.assignedOfficerAccountId === actor.accountId)
-    );
-  }
-  if (isRealInsurerScope(scope)) {
+  if (
+    hasStaffClaimScope(actor.permissions) ||
+    seesOnlyReferredClaims(actor.permissions) ||
+    isRealInsurerScope(scope)
+  ) {
     return claimVisibleToInsurer(state, claim, scope);
   }
   const linkedCustomerId = linkedCustomerIdForAccount(state, actor.accountId);
@@ -2259,7 +2336,7 @@ export function findOpenClaimsForTriplet(
 ): Claim[] {
   return state.claims.filter(
     (claim) =>
-      isOpenClaimStatus(claim.status) &&
+      claim.status !== "Closed" &&
       claim.accidentId === accidentId &&
       claim.policyId === policyId &&
       claim.vehicleId === vehicleId
@@ -2267,7 +2344,19 @@ export function findOpenClaimsForTriplet(
 }
 
 export function listReviewedAccidents(state: InsuranceOpsState) {
-  return state.accidents.filter((accident) => accident.status === "Reviewed");
+  return state.accidents.filter(
+    (accident) => accident.status === "Reviewed" && accident.access !== "Involved"
+  );
+}
+
+function ownedOnDate(
+  vehicle: { ownershipStartDate: string; ownershipEndDate?: string },
+  date: string
+): boolean {
+  return (
+    vehicle.ownershipStartDate <= date &&
+    (!vehicle.ownershipEndDate || date < vehicle.ownershipEndDate)
+  );
 }
 
 export function listEligiblePoliciesForClaim(
@@ -2275,14 +2364,17 @@ export function listEligiblePoliciesForClaim(
   accidentId: string
 ) {
   const accident = state.accidents.find((entry) => entry.id === accidentId);
-  if (!accident || accident.status !== "Reviewed") return [];
+  if (!accident || accident.status !== "Reviewed" || accident.access === "Involved") {
+    return [];
+  }
   return state.policies.filter((policy) => {
     if (policy.customerId !== accident.reportingCustomerId) return false;
-    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
-      return false;
-    }
+    if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) return false;
+    const vehicle = state.vehicles.find((entry) => entry.id === policy.vehicleId);
+    if (!vehicle || vehicle.customerId !== accident.reportingCustomerId) return false;
+    if (!ownedOnDate(vehicle, accident.accidentDate)) return false;
     return accident.involvedVehicles.some(
-      (vehicle) => vehicle.vehicleId === policy.vehicleId
+      (involved) => involved.vehicleId === policy.vehicleId
     );
   });
 }
@@ -2368,6 +2460,12 @@ export function createClaim(
 
   const accident = state.accidents.find((entry) => entry.id === input.accidentId);
   if (!accident) return failed(state, "Accident not found.");
+  if (accident.access === "Involved") {
+    return failed(
+      state,
+      "This accident was reported by another insurer and cannot be used to register a claim."
+    );
+  }
   if (accident.status !== "Reviewed") {
     return failed(state, "Only Reviewed accidents can be used to register a claim.");
   }
@@ -2395,6 +2493,16 @@ export function createClaim(
   if (!linkedOnAccident) {
     return failed(state, "Selected vehicle must be linked on the accident.");
   }
+  if (!ownedOnDate(vehicle, accident.accidentDate)) {
+    return failed(state, "The customer did not own this vehicle on the accident date.");
+  }
+  const open = findOpenClaimsForTriplet(state, input.accidentId, input.policyId, input.vehicleId);
+  if (open[0]) {
+    return failed(
+      state,
+      `Claim ${open[0].referenceNumber} for this accident, policy and vehicle is not closed yet.`
+    );
+  }
   if (!isEligiblePolicyForAccidentDate(policy, accident.accidentDate)) {
     return failed(
       state,
@@ -2419,11 +2527,6 @@ export function createClaim(
     if (!Number.isFinite(input.requestedCompensation) || input.requestedCompensation < 0) {
       return failed(state, "Requested compensation must be zero or greater.");
     }
-    if (!input.currency || !CLAIM_CURRENCIES.includes(input.currency)) {
-      return failed(state, "Currency is required when compensation is provided.");
-    }
-  } else if (input.currency) {
-    return failed(state, "Currency is only allowed when compensation is provided.");
   }
 
   const timestamp = nowIso();
@@ -2461,7 +2564,10 @@ export function createClaim(
     description,
     damageType,
     requestedCompensation: input.requestedCompensation,
-    currency: input.requestedCompensation !== undefined ? input.currency : undefined,
+    currency:
+      input.requestedCompensation !== undefined
+        ? (policy.currency as ClaimCurrency | undefined)
+        : undefined,
     coverageSnapshot: buildCoverageSnapshot(state, policy),
     attachments,
     status: "Submitted",
@@ -2493,7 +2599,7 @@ export function addClaimAttachment(
   state: InsuranceOpsState,
   actor: OpsActor,
   claimId: string,
-  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt">
+  input: Omit<ClaimAttachment, "id" | "uploadedBy" | "uploadedAt"> & { file?: Blob }
 ): OpsMutation {
   const permissionError = denied(state, actor, "claim:edit");
   if (permissionError) return permissionError;
@@ -2508,8 +2614,10 @@ export function addClaimAttachment(
   if (!input.fileName.trim()) return failed(state, "File name is required.");
 
   const timestamp = nowIso();
+  const { file: _pickedFile, ...attachmentMeta } = input;
+  void _pickedFile;
   const attachment: ClaimAttachment = {
-    ...input,
+    ...attachmentMeta,
     id: createId("claim-file"),
     fileName: input.fileName.trim(),
     category: input.category.trim() || "Other supporting documents",
@@ -2990,7 +3098,8 @@ export function appealRejectedClaim(
   state: InsuranceOpsState,
   actor: OpsActor,
   claimId: string,
-  note: string
+  note: string,
+  expectedUpdatedAt?: string
 ): OpsMutation {
   const existing = state.claims.find((claim) => claim.id === claimId);
   if (!existing) return failed(state, "Claim not found");
@@ -3019,7 +3128,8 @@ export function appealRejectedClaim(
       note: note.trim(),
     },
     "appealed",
-    `Claim ${existing.referenceNumber} appealed`
+    `Claim ${existing.referenceNumber} appealed`,
+    expectedUpdatedAt
   );
   if (!mutation.result.ok) return mutation;
   return {

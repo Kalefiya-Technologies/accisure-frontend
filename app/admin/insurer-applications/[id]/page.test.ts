@@ -3,10 +3,10 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, test, vi } from "vitest";
-import { createPlatformOnboardingSeed } from "@/app/lib/platform-onboarding-seed";
+import { createPlatformOnboardingReviewFixture } from "@/app/lib/platform-onboarding-seed";
 
 const mocks = vi.hoisted(() => ({
-  state: undefined as ReturnType<typeof createPlatformOnboardingSeed> | undefined,
+  state: undefined as ReturnType<typeof createPlatformOnboardingReviewFixture> | undefined,
   startReview: vi.fn(),
   requestMoreDocuments: vi.fn(),
   verifyLicenceManually: vi.fn(),
@@ -60,7 +60,7 @@ import InsurerApplicationDetailPage from "./page";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.state = createPlatformOnboardingSeed();
+  mocks.state = createPlatformOnboardingReviewFixture();
   mocks.verifyLicenceManually.mockReturnValue({ ok: true, data: null });
 });
 

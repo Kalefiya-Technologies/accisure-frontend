@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
+import { accidentStatusNeedsNote } from "@/app/accidents/accident-list-core";
 import {
   AlertBanner,
   Button,
@@ -30,24 +31,33 @@ export default function AccidentReviewPage() {
   );
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const noteRequired =
+    !!accident && !!status && accidentStatusNeedsNote(accident.status, status);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     setError(null);
     if (!currentUser || !accident) return;
     if (!status) {
       setError("Select the next accident status.");
       return;
     }
-    const result = setAccidentStatus(
+    if (noteRequired && !note.trim()) {
+      setError("Add a review note for this status change.");
+      return;
+    }
+    setSaving(true);
+    const result = await setAccidentStatus(
       {
         accountId: currentUser.id,
         name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
         permissions: effectivePermissions,
       },
       accident.id,
-      status as AccidentStatus,
+      status,
       note
     );
+    setSaving(false);
     if (!result.ok) {
       setError(result.error ?? "Unable to update accident status.");
       return;
@@ -58,6 +68,7 @@ export default function AccidentReviewPage() {
       message: `Status is now ${status}.`,
     });
     setNote("");
+    setStatus(accidentStatusOptionsFrom(status)[0] ?? "");
   }
 
   return (
@@ -92,12 +103,16 @@ export default function AccidentReviewPage() {
                 }
               />
               <TextArea
-                label="Review note"
+                label={noteRequired ? "Review note (required)" : "Review note"}
                 rows={4}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
               />
-              <Button variant="primary" onClick={handleSubmit}>
+              <Button
+                variant="primary"
+                loading={saving}
+                onClick={() => void handleSubmit()}
+              >
                 Save review
               </Button>
             </>

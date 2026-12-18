@@ -26,7 +26,7 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     findVehicleOwnerByEmail,
     hasPermission,
   } = useAuth();
-  const { linkPortalAccount, unlinkPortalAccount } = useInsuranceOps();
+  const { apiMode, linkPortalAccount, unlinkPortalAccount } = useInsuranceOps();
   const [email, setEmail] = useState("");
   const [match, setMatch] = useState<PortalMatch | null>(null);
   const [error, setError] = useState("");
@@ -57,6 +57,10 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
       setError("Portal account email must match the customer email.");
       return;
     }
+    if (apiMode) {
+      setMatch({ id: "", email: normalizedEmail });
+      return;
+    }
 
     const account = findVehicleOwnerByEmail(normalizedEmail);
     if (
@@ -71,12 +75,12 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     setMatch(account);
   }
 
-  function linkAccount() {
+  async function linkAccount() {
     if (!match || !actor) {
       setError("You must be signed in to link a portal account.");
       return;
     }
-    const result = linkPortalAccount(actor, customer.id, {
+    const result = await linkPortalAccount(actor, customer.id, {
       ...match,
       role: "Vehicle Owner",
     });
@@ -90,14 +94,14 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
     setMessage("Portal account linked.");
   }
 
-  function unlinkAccount() {
+  async function unlinkAccount() {
     if (!actor) {
       setError("You must be signed in to unlink a portal account.");
       setConfirmingUnlink(false);
       return;
     }
-    const result = unlinkPortalAccount(actor, customer.id);
     setConfirmingUnlink(false);
+    const result = await unlinkPortalAccount(actor, customer.id);
     if (!result.ok) {
       setError(result.error ?? "Unable to unlink the portal account.");
       return;
@@ -187,7 +191,7 @@ export function CustomerPortalLink({ customer }: { customer: Customer }) {
         <div className="mt-4 flex flex-col gap-3 rounded-md border border-success/30 bg-success/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-midnight">
-              Vehicle Owner account found
+              {apiMode ? "Ready to link" : "Vehicle Owner account found"}
             </p>
             <p className="mt-0.5 text-sm text-navy/75">{match.email}</p>
           </div>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { FileText } from "lucide-react";
+import { Download, FileText } from "lucide-react";
 import { ClaimDetailShell } from "@/app/components/claims/ClaimDetailShell";
 import {
   AlertBanner,
@@ -18,21 +18,63 @@ import {
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import {
+  CLAIM_ATTACHMENT_CATEGORIES,
+  downloadClaimAttachment,
+} from "@/app/lib/claims-api";
 import { formatDisplayDate } from "@/app/lib/date-utils";
 import type { ClaimAttachment } from "@/app/lib/insurance-ops-types";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
 
-const CATEGORY_OPTIONS = [
-  { value: "Accident scene photographs", label: "Accident scene photographs" },
-  { value: "Damage photographs", label: "Damage photographs" },
-  { value: "Police reports", label: "Police reports" },
-  { value: "Supporting evidence", label: "Supporting evidence" },
-  { value: "Other supporting documents", label: "Other supporting documents" },
-];
+const CATEGORY_OPTIONS = CLAIM_ATTACHMENT_CATEGORIES.map((value) => ({
+  value,
+  label: value,
+}));
+
+function DownloadClaimAttachmentButton({
+  attachment,
+}: {
+  attachment: ClaimAttachment;
+}) {
+  const { showToast } = useToast();
+  const [downloading, setDownloading] = useState(false);
+  async function download() {
+    setDownloading(true);
+    try {
+      const blob = await downloadClaimAttachment(attachment.storageRef);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (caught) {
+      showToast({
+        type: "error",
+        title: "Download failed",
+        message: nestErrorMessage(caught),
+      });
+    } finally {
+      setDownloading(false);
+    }
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      loading={downloading}
+      leftIcon={<Download className="h-4 w-4" />}
+      onClick={download}
+    >
+      Download
+    </Button>
+  );
+}
 
 export default function ClaimDocumentsPage() {
   const { id } = useParams<{ id: string }>();
   const { currentUser, effectivePermissions, hasPermission } = useAuth();
-  const { state, addClaimAttachment } = useInsuranceOps();
+  const { state, apiMode, addClaimAttachment } = useInsuranceOps();
   const { showToast } = useToast();
   const claim = state.claims.find((entry) => entry.id === id);
   const canEdit = hasPermission("claim:edit");
@@ -42,6 +84,7 @@ export default function ClaimDocumentsPage() {
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0].value);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const columns: DataTableColumn<ClaimAttachment>[] = [
     {
@@ -72,10 +115,18 @@ export default function ClaimDocumentsPage() {
         <span className="font-mono text-xs text-navy/70">{row.uploadedBy}</span>
       ),
     },
+    {
+      key: "download",
+      header: "Actions",
+      align: "right",
+      render: (row) =>
+        apiMode ? <DownloadClaimAttachmentButton attachment={row} /> : null,
+    },
   ];
 
-  function handleUpload() {
+  async function handleUpload() {
     setError(null);
+    if (uploading) return;
     if (!currentUser) {
       setError("No authenticated user.");
       return;
@@ -84,8 +135,9 @@ export default function ClaimDocumentsPage() {
       setError("Choose at least one file.");
       return;
     }
+    setUploading(true);
     for (const file of files) {
-      const result = addClaimAttachment(
+      const result = await addClaimAttachment(
         {
           accountId: currentUser.id,
           name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
@@ -98,10 +150,12 @@ export default function ClaimDocumentsPage() {
           sizeBytes: file.size,
           category,
           storageRef: file.id,
+          file: file.file,
         }
       );
       if (!result.ok) {
         setError(result.error ?? "Upload failed.");
+        setUploading(false);
         return;
       }
     }
@@ -111,6 +165,7 @@ export default function ClaimDocumentsPage() {
       message: `${files.length} file(s) attached to this claim.`,
     });
     setFiles([]);
+    setUploading(false);
   }
 
   return (
@@ -133,15 +188,27 @@ export default function ClaimDocumentsPage() {
             <SelectDropdown
               label="Category"
               value={category}
-              onChange={(event) => setCategory(event.target.value)}
+              onChange={(event) => {
+                const next = CLAIM_ATTACHMENT_CATEGORIES.find(
+                  (value) => value === event.target.value
+                );
+                if (next) setCategory(next);
+              }}
               options={CATEGORY_OPTIONS}
             />
             <FileUpload
               files={files}
               onChange={setFiles}
-              accept="image/*,.pdf,.doc,.docx"
+              accept="image/jpeg,image/png,application/pdf,video/mp4,video/quicktime"
+              maxSizeMB={20}
             />
-            <Button type="button" variant="primary" onClick={handleUpload}>
+            <Button
+              type="button"
+              variant="primary"
+              loading={uploading}
+              disabled={uploading}
+              onClick={() => void handleUpload()}
+            >
               Attach files
             </Button>
           </section>

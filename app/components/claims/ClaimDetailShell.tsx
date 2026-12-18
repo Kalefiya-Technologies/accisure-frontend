@@ -18,7 +18,7 @@ import {
   canShowClaimWorkflowActions,
   claimHeaderDescription,
 } from "@/app/claims/claim-detail-core";
-import { canCallerViewClaim, seesOnlyReferredClaims } from "@/app/lib/insurance-ops-core";
+import { canCallerViewClaim } from "@/app/lib/insurance-ops-core";
 
 export function ClaimDetailShell({
   claimId,
@@ -49,7 +49,6 @@ export function ClaimDetailShell({
         roles: currentUser.roles,
       }
     : null;
-  const assignedOnly = seesOnlyReferredClaims(effectivePermissions);
   const visible = Boolean(claim && actor && canCallerViewClaim(state, claim, actor));
   const assignee = claim?.assignedOfficerAccountId
     ? accounts.find((account) => account.id === claim.assignedOfficerAccountId)
@@ -65,7 +64,7 @@ export function ClaimDetailShell({
     <RoleGuard requiredPermission={requiredPermission}>
       <AppShell
         breadcrumbs={[
-          { label: assignedOnly ? "Assigned Claims" : "Claims", href: "/claims/list" },
+          { label: "Claims", href: "/claims/list" },
           { label: visible && claim ? claim.referenceNumber : "Not found" },
         ]}
       >

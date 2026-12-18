@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Search, ShieldCheck } from "lucide-react";
@@ -31,7 +31,8 @@ const MOTOR_CLASSES = [
 
 export function InsurerApplyClient() {
   const searchParams = useSearchParams();
-  const { state, submitApplication, uploadAdditionalDocuments } = usePlatformOnboarding();
+  const { state, submitApplication, uploadAdditionalDocuments, lookupPublicApplication } =
+    usePlatformOnboarding();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<"apply" | "status">("apply");
@@ -40,6 +41,10 @@ export function InsurerApplyClient() {
     if (searchParams.get("tab") === "status") {
       setTab("status");
     }
+    const reference = searchParams.get("reference");
+    const email = searchParams.get("email");
+    if (reference) setLookupId(reference);
+    if (email) setLookupEmail(email);
   }, [searchParams]);
 
   // New application form state
@@ -72,12 +77,33 @@ export function InsurerApplyClient() {
   const [extraNote, setExtraNote] = useState("");
   const [extraError, setExtraError] = useState<string | null>(null);
 
-  const matchedApp =
+  const [remoteMatchedApp, setRemoteMatchedApp] = useState<
+    (typeof state.applications)[number] | null
+  >(null);
+
+  const localMatchedApp =
     state.applications.find(
       (a) =>
         a.id.toLowerCase() === lookupId.trim().toLowerCase() &&
         a.contactEmail.toLowerCase() === lookupEmail.trim().toLowerCase()
     ) ?? null;
+  const matchedApp = remoteMatchedApp ?? localMatchedApp;
+
+  const lookupRef = useRef(lookupPublicApplication);
+  lookupRef.current = lookupPublicApplication;
+
+  useEffect(() => {
+    if (!lookupId.trim() || !lookupEmail.trim()) {
+      setRemoteMatchedApp(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void lookupRef.current(lookupId, lookupEmail).then((application) => {
+        setRemoteMatchedApp(application);
+      });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [lookupEmail, lookupId]);
 
   const matchedInvitation =
     state.invitations.find((invitation) => {
@@ -101,7 +127,7 @@ export function InsurerApplyClient() {
     );
   }
 
-  function handleSubmitApplication(e: React.FormEvent) {
+  async function handleSubmitApplication(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
 
@@ -129,7 +155,7 @@ export function InsurerApplyClient() {
       })),
     ];
 
-    const res = submitApplication({
+    const res = await submitApplication({
       companyName,
       registrationNumber,
       tinNumber,
@@ -158,15 +184,15 @@ export function InsurerApplyClient() {
     showToast({
       type: "success",
       title: "Insurer application submitted",
-      message: `Reference ${res.data.application.id} created for manual review.`,
+      message: `System reference ${res.data.application.id}. A 6-digit OTP was emailed to ${res.data.application.contactEmail}.`,
     });
   }
 
-  function handleUploadAdditional(e: React.FormEvent) {
+  async function handleUploadAdditional(e: React.FormEvent) {
     e.preventDefault();
     if (!matchedApp) return;
     setExtraError(null);
-    const res = uploadAdditionalDocuments(
+    const res = await uploadAdditionalDocuments(
       matchedApp.id,
       extraFiles.map((f) => ({
         docType: extraDocType,
@@ -239,7 +265,7 @@ export function InsurerApplyClient() {
                   <h2 className="text-lg font-bold text-navy">Application Submitted Successfully</h2>
                 </div>
                 <p className="text-sm text-midnight">
-                  Your application reference is{" "}
+                  The system assigned application reference{" "}
                   <span className="rounded bg-page px-2 py-0.5 font-mono font-bold text-primary">
                     {submittedRef}
                   </span>

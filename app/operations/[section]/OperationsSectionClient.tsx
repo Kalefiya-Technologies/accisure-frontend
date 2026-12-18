@@ -35,6 +35,8 @@ import {
   EMPTY_WORKFLOW,
   readWorkflow,
   subscribeWorkflow,
+  syncPremiumRulesFromServer,
+  syncSettlementsFromServer,
 } from "@/app/lib/staff-workflow-store";
 import {
   useScopedOpsState,
@@ -53,8 +55,8 @@ const SECTION_PERMISSION: Record<string, Permission> = {
   finance: "payment:view",
   communication: "notification:view",
   reports: "report:view",
-  "premium-rules": "premium-rule:manage",
-  settlements: "settlement:approve",
+  "premium-rules": "premium-rule:view",
+  settlements: "settlement:view",
   recovery: "recovery:view",
   audit: "audit:view",
   analytics: "analytics:view",
@@ -75,12 +77,12 @@ const CREATE_ACTIONS: Partial<
   },
   settlements: {
     label: "Prepare settlement",
-    permission: "payment:process",
+    permission: "settlement:create",
     href: "/operations/settlements/new",
   },
   finance: {
     label: "Prepare settlement",
-    permission: "payment:process",
+    permission: "settlement:create",
     href: "/operations/settlements/new",
   },
   "premium-rules": {
@@ -105,7 +107,7 @@ export function OperationsSectionClient({ section }: { section: string }) {
   const { currentUser, effectivePermissions, hasPermission, isHydrated } =
     useAuth();
   const insurerScope = useStaffInsurerScope();
-  const { state: rawOpsState, isHydrated: opsHydrated } = useInsuranceOps();
+  const { state: rawOpsState, isHydrated: opsHydrated, apiMode } = useInsuranceOps();
   const opsState = useScopedOpsState(rawOpsState);
   const { notifications } = useNotifications();
   const rawWorkflow = useSyncExternalStore(
@@ -162,6 +164,20 @@ export function OperationsSectionClient({ section }: { section: string }) {
 
     return () => controller.abort();
   }, [section, currentUser, effectivePermissions, isHydrated, refreshTick, router]);
+
+  useEffect(() => {
+    if (!apiMode) return;
+    if (section === "premium-rules") {
+      void syncPremiumRulesFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+    if (section === "settlements" || section === "finance") {
+      void syncSettlementsFromServer().then((synced) => {
+        if (!synced.ok) setError(synced.error);
+      });
+    }
+  }, [apiMode, section, refreshTick]);
 
   const liveRecords = useMemo(
     () =>

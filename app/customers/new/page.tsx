@@ -34,7 +34,7 @@ export default function NewCustomerPage() {
           <CustomerForm
             mode="create"
             cancelHref="/customers"
-            submit={(payload: CustomerFormPayload, review) => {
+            submit={async (payload: CustomerFormPayload, review) => {
               if (!currentUser) {
                 return { ok: false, error: "No authenticated user." };
               }
@@ -44,9 +44,20 @@ export default function NewCustomerPage() {
                 name: `${currentUser.firstName} ${currentUser.lastName}`,
                 permissions: effectivePermissions,
               };
-              const created = createCustomer(actor, customer, review);
+              const created = await createCustomer(actor, customer, review);
               if (created.ok && created.id && identificationScan) {
-                addCustomerDocument(actor, created.id, identificationScan);
+                const uploaded = await addCustomerDocument(
+                  actor,
+                  created.id,
+                  identificationScan
+                );
+                if (!uploaded.ok) {
+                  showToast({
+                    type: "warning",
+                    title: "ID scan not saved",
+                    message: `${uploaded.error} Add the scan again from the customer's edit page.`,
+                  });
+                }
               }
               return created;
             }}

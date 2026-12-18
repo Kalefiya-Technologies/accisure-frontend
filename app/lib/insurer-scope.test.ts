@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  accidentVisibleToInsurer,
+  presentAccident,
   recordVisibleToStaff,
   scopeOpsStateForInsurer,
   staffInsurerId,
@@ -20,7 +22,7 @@ import {
   scopeWorkflowForInsurer,
 } from "./staff-workflow-core";
 import { createRepairRequest } from "./repair-operations-core";
-import type { OpsActor } from "./insurance-ops-types";
+import type { Accident, OpsActor } from "./insurance-ops-types";
 
 function makeStaffActor(accountId: string, insurerId: string): OpsActor {
   return {
@@ -215,5 +217,63 @@ describe("insurer workspace separation", () => {
     expect(nyalaWorkflow.settlements).toHaveLength(0);
     expect(nyalaWorkflow.premiumRules).toHaveLength(1);
     expect(nyalaWorkflow.repairs).toHaveLength(1);
+  });
+});
+
+describe("accident reports from the server", () => {
+  const report: Accident = {
+    id: "accident-1",
+    referenceNumber: "ACC-2026-00001",
+    accidentDate: "2026-12-10",
+    accidentTime: "08:30",
+    location: "Bole Road",
+    region: "Addis Ababa",
+    city: "Addis Ababa",
+    roadDescription: "",
+    accidentType: "Rear-End Collision",
+    description: "Rear bumper damage at the junction.",
+    reportingCustomerId: "customer-1",
+    driver: { name: "Abebe Kebede", phone: "+251911000099" },
+    otherParties: [],
+    witnesses: [],
+    involvedVehicles: [{ registrationNumber: "AA-3-12345" }],
+    anotherPartyInvolved: false,
+    status: "Submitted",
+    attachments: [],
+    createdBy: "u-1",
+    updatedBy: "u-1",
+    createdAt: "2026-12-14T09:00:00.000Z",
+    updatedAt: "2026-12-14T09:00:00.000Z",
+  };
+
+  it("shows server reports exactly as the API scoped them", () => {
+    const state = createInsuranceOpsSeed();
+    const owned = { ...report, access: "Owner" as const };
+    const shared = {
+      ...report,
+      id: "accident-2",
+      reportingCustomerId: "",
+      access: "Involved" as const,
+    };
+
+    expect(accidentVisibleToInsurer(state, owned, "company-a")).toBe(true);
+    expect(accidentVisibleToInsurer(state, shared, "company-a")).toBe(true);
+    expect(presentAccident(state, owned, "company-a")).toEqual({
+      ...owned,
+      reportingCustomerVisible: true,
+    });
+    expect(presentAccident(state, shared, undefined)).toEqual({
+      ...shared,
+      reportingCustomerVisible: false,
+    });
+  });
+
+  it("still scopes and masks browser demo reports", () => {
+    const state = createInsuranceOpsSeed();
+
+    expect(accidentVisibleToInsurer(state, report, "company-a")).toBe(false);
+    expect(presentAccident(state, report, "company-a").driver).toEqual({
+      name: "Insured elsewhere",
+    });
   });
 });

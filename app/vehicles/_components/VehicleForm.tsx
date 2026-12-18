@@ -51,7 +51,7 @@ interface VehicleFormProps {
   initialValues?: VehicleFormValues;
   cancelHref: string;
   canVerify: boolean;
-  submit: (payload: VehicleFormPayload) => OpsActionResult;
+  submit: (payload: VehicleFormPayload) => OpsActionResult | Promise<OpsActionResult>;
   onSuccess: (vehicleId: string) => void;
 }
 
@@ -151,6 +151,7 @@ export function VehicleForm({
     initialValues ?? emptyVehicleFormValues()
   );
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   function setField<Key extends keyof VehicleFormValues>(
     key: Key,
@@ -160,20 +161,26 @@ export function VehicleForm({
     setError(null);
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     const payload = toPayload(values);
     if (typeof payload === "string") {
       setError(payload);
       return;
     }
 
-    const result = submit(payload);
-    if (result.ok) {
-      onSuccess(result.id ?? vehicleId ?? "");
-      return;
+    setSubmitting(true);
+    try {
+      const result = await submit(payload);
+      if (result.ok) {
+        onSuccess(result.id ?? vehicleId ?? "");
+        return;
+      }
+      setError(result.error);
+    } finally {
+      setSubmitting(false);
     }
-    setError(result.error);
   }
 
   const actionLabel =
@@ -341,7 +348,7 @@ export function VehicleForm({
         <Link href={cancelHref}>
           <ActionButton intent="cancel" />
         </Link>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={submitting}>
           {actionLabel}
         </Button>
       </div>

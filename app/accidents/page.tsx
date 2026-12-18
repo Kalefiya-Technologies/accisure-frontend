@@ -206,15 +206,25 @@ export default function AccidentsPage() {
                 />
               }
               actions={
-                hasPermission("accident:create") &&
-                !isBasicPortalRole(currentUser?.roles) ? (
-                  <Button
-                    variant="primary"
-                    onClick={() => router.push(accidentRegisterHref())}
-                  >
-                    Register accident
-                  </Button>
-                ) : undefined
+                <div className="flex flex-wrap gap-2">
+                  {hasPermission("accident-category:manage") ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => router.push("/accidents/categories")}
+                    >
+                      Categories
+                    </Button>
+                  ) : null}
+                  {hasPermission("accident:create") &&
+                  !isBasicPortalRole(currentUser?.roles) ? (
+                    <Button
+                      variant="primary"
+                      onClick={() => router.push(accidentRegisterHref())}
+                    >
+                      Register accident
+                    </Button>
+                  ) : null}
+                </div>
               }
             />
 

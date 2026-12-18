@@ -25,14 +25,18 @@ export type AccidentStatus =
   | "Reviewed"
   | "Closed";
 
-export type AccidentType =
-  | "Rear-End Collision"
-  | "Side-Impact Collision"
-  | "Head-On Collision"
-  | "Single Vehicle"
-  | "Parking / Stationary Impact"
-  | "Weather / Hail Damage"
+/** A company accident category name: the `DEFAULT_ACCIDENT_CATEGORIES` plus any the company adds. */
+export type AccidentType = string;
+
+export type ReportingChannel =
+  | "Walk-in"
+  | "Phone"
+  | "Email"
+  | "Police notification"
   | "Other";
+
+/** Only set on reports from the API: the reporting company owns them, linked insurers get a masked copy. */
+export type AccidentAccess = "Owner" | "Involved";
 
 export interface AccidentPerson {
   name: string;
@@ -48,6 +52,8 @@ export interface AccidentInvolvedVehicle {
   notes?: string;
   /** Set when insurer-scope masking hides another party's vehicle details. */
   detailsWithheld?: boolean;
+  policyId?: string;
+  policyNumber?: string;
 }
 
 export interface AccidentAttachment {
@@ -59,6 +65,7 @@ export interface AccidentAttachment {
   storageRef: string;
   uploadedBy: string;
   uploadedAt: string;
+  possibleReuse?: { accidentId: string; referenceNumber: string }[];
 }
 
 export interface Accident {
@@ -75,6 +82,7 @@ export interface Accident {
   weatherConditions?: string;
   roadConditions?: string;
   reportingCustomerId: string;
+  reportingChannel?: ReportingChannel;
   driver: AccidentPerson;
   otherParties: AccidentPerson[];
   witnesses: AccidentPerson[];
@@ -91,6 +99,7 @@ export interface Accident {
   updatedBy: string;
   createdAt: string;
   updatedAt: string;
+  access?: AccidentAccess;
 }
 
 export interface CustomerDocument {
@@ -143,6 +152,13 @@ export interface ClaimCoverageSnapshot {
   deductible: number;
   coverageDetails: string;
   insurerName?: string;
+  currency?: ClaimCurrency;
+  policyStatus?: PolicyStatus;
+  vehicleRegistration?: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehicleYear?: number;
+  capturedAt?: string;
 }
 
 export interface ClaimDecision {
@@ -188,6 +204,9 @@ export interface Claim {
   coverageSnapshot: ClaimCoverageSnapshot;
   attachments: ClaimAttachment[];
   assignedOfficerAccountId?: string;
+  assignedOfficerName?: string;
+  accidentReference?: string;
+  customerName?: string;
   status: ClaimStatus;
   decisions: ClaimDecision[];
   /** Customers may appeal a rejected claim once. */
@@ -207,7 +226,8 @@ export interface ActivityEvent {
     | "premium"
     | "payment"
     | "accident"
-    | "claim";
+    | "claim"
+    | "premium-rule";
   entityId: string;
   customerId?: string;
   action: string;
@@ -271,6 +291,8 @@ export interface Policy {
   coverageDetails: string;
   sumInsured: number;
   deductible: number;
+  /** Set by the server (ETB, USD or EUR); browser-only policies have none. */
+  currency?: string;
   startDate: string;
   endDate: string;
   status: PolicyStatus;

@@ -179,7 +179,7 @@ export function ApplicationStatusPanel({
         <div>
           <h2 className="text-base font-bold text-navy">Find your application</h2>
           <p className="mt-1 text-sm text-navy/65">
-            Use the reference ID from your submission email.
+            Use the reference the system assigned when you submitted. Do not invent one.
           </p>
         </div>
 
@@ -192,9 +192,10 @@ export function ApplicationStatusPanel({
               placeholder=""
             />
             <p className="text-xs text-navy/55">
-              Example: <span className="font-mono text-navy/75">APP-ETH-2026-00124</span>
-              {" "}or{" "}
-              <span className="font-mono text-navy/75">IAR-2026-00057</span>
+              System format:{" "}
+              <span className="font-mono text-navy/75">
+                APP-ETH-{new Date().getFullYear()}-NNN
+              </span>
             </p>
           </div>
           <TextInput

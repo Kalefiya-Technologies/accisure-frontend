@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { EMPTY_CRM, type CrmSnapshot } from "@/app/lib/crm-api";
 import {
   BACKUP_KEY,
   STORAGE_KEY,
   hydrateInsuranceOps,
   hydrateInsuranceOpsStorage,
+  keepStoredCrm,
   runInsuranceOpsMutation,
+  withCrmSnapshot,
 } from "./InsuranceOpsContext";
 
 const v1Snapshot = {
@@ -340,5 +343,48 @@ describe("hydrateInsuranceOps", () => {
     expect(mutation.state).toBe(hydration.state);
     expect(reducer).not.toHaveBeenCalled();
     expect(persist).not.toHaveBeenCalled();
+  });
+});
+
+describe("company API mode", () => {
+  const browser = hydrateInsuranceOps(JSON.stringify(v2Snapshot)).state;
+  const crm: CrmSnapshot = {
+    ...EMPTY_CRM,
+    company: { id: "company-a", name: "Abay Insurance" },
+    customers: [{ ...browser.customers[0], id: "server-customer" }],
+  };
+
+  it("shows the server CRM lists and lists the company once", () => {
+    const merged = withCrmSnapshot(
+      {
+        ...browser,
+        insuranceCompanies: [
+          { id: "company-a", name: "Old name" },
+          { id: "company-b", name: "Other insurer" },
+        ],
+      },
+      crm
+    );
+
+    expect(merged.customers.map((customer) => customer.id)).toEqual([
+      "server-customer",
+    ]);
+    expect(merged.vehicles).toEqual([]);
+    expect(merged.accidents).toEqual([]);
+    expect(merged.insuranceCompanies).toEqual([
+      { id: "company-b", name: "Other insurer" },
+      { id: "company-a", name: "Abay Insurance" },
+    ]);
+  });
+
+  it("keeps server CRM records out of browser storage", () => {
+    const shown = withCrmSnapshot(browser, crm);
+    const persisted = keepStoredCrm({ ...shown, claims: [] }, browser);
+
+    expect(persisted.customers).toBe(browser.customers);
+    expect(persisted.vehicles).toBe(browser.vehicles);
+    expect(persisted.accidents).toBe(browser.accidents);
+    expect(persisted.claims).toEqual([]);
+    expect(persisted.insuranceCompanies).toBe(shown.insuranceCompanies);
   });
 });

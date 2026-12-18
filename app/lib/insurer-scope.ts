@@ -162,7 +162,8 @@ export function accidentVisibleToInsurer(
   accident: Accident,
   insurerId: string | undefined
 ): boolean {
-  if (!insurerId) return true;
+  // Reports that carry `access` come from the API, which already scoped them to this company.
+  if (!insurerId || accident.access) return true;
   return insurerIdsForAccident(state, accident).has(insurerId);
 }
 
@@ -190,6 +191,9 @@ export function presentAccident(
   accident: Accident,
   insurerId: string | undefined
 ): PresentedAccident {
+  if (accident.access) {
+    return { ...accident, reportingCustomerVisible: accident.access === "Owner" };
+  }
   if (!insurerId) {
     return { ...accident, reportingCustomerVisible: true };
   }

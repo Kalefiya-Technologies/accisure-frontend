@@ -217,7 +217,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         label: "Premium Rules",
         href: "/operations/premium-rules",
         iconKey: "premium-rules",
-        requiredPermission: "premium-rule:manage",
+        requiredPermission: "premium-rule:view",
       },
     ],
   },

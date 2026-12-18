@@ -1,21 +1,63 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
-import { FileArchive } from "lucide-react";
+import { Download, FileArchive } from "lucide-react";
 import { CustomerDetailShell } from "@/app/components/customers/CustomerDetailShell";
 import {
   AlertBanner,
+  Button,
   EmptyState,
   PageLoader,
   StatusBadge,
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
+import { downloadCustomerDocument } from "@/app/lib/crm-api";
+import type { CustomerDocument } from "@/app/lib/insurance-ops-types";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+
+function DownloadDocumentButton({ record }: { record: CustomerDocument }) {
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function download() {
+    setDownloading(true);
+    setError(null);
+    try {
+      const blob = await downloadCustomerDocument(record.storageRef);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = record.fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (caught) {
+      setError(nestErrorMessage(caught));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      <Button
+        variant="outline"
+        size="sm"
+        loading={downloading}
+        leftIcon={<Download className="h-4 w-4" />}
+        onClick={download}
+      >
+        Download
+      </Button>
+      {error && <AlertBanner type="error" message={error} />}
+    </div>
+  );
+}
 
 function CustomerDocumentsContent() {
   const { id: customerId } = useParams<{ id: string }>();
-  const { state } = useInsuranceOps();
+  const { state, apiMode } = useInsuranceOps();
   const documents = state.documents
     .filter((document) => document.customerId === customerId)
     .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
@@ -35,11 +77,13 @@ function CustomerDocumentsContent() {
           </p>
         </div>
 
-        <AlertBanner
-          type="warning"
-          title="Demo storage only"
-          message="Files in this frontend demo use local or blob-style references and are not stored in production-secure document storage."
-        />
+        {!apiMode && (
+          <AlertBanner
+            type="warning"
+            title="Demo storage only"
+            message="Files in this frontend demo use local or blob-style references and are not stored in production-secure document storage."
+          />
+        )}
 
         {documents.length === 0 ? (
           <EmptyState
@@ -91,6 +135,7 @@ function CustomerDocumentsContent() {
                           .join(" · ")}
                       </p>
                     )}
+                    {apiMode && <DownloadDocumentButton record={document} />}
                   </div>
                 </div>
               </li>

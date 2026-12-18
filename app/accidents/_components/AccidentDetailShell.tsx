@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { EMPTY_AUTHORITY, readAuthority, subscribeAuthority } from "@/app/authority/authority-store";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
+import { isLinkedAccident } from "@/app/accidents/accident-list-core";
 import {
   EmptyState,
   PageHeader,
@@ -59,9 +60,14 @@ export function AccidentDetailShell({
       authorityAccidentIds: authority.referrals.map((entry) => entry.accidentId),
     });
   const base = `/accidents/${accidentId}`;
-  const tabs = isBasicPortalRole(currentUser?.roles)
-    ? TABS.filter((tab) => tab.suffix !== "/review")
-    : TABS;
+  const linked = accident ? isLinkedAccident(accident) : false;
+  const tabs = linked
+    ? TABS.filter((tab) => tab.suffix === "" || tab.suffix === "/vehicles")
+    : isBasicPortalRole(currentUser?.roles)
+      ? TABS.filter((tab) => tab.suffix !== "/review")
+      : TABS;
+  const sectionShared =
+    !linked || pathname === base || pathname === `${base}/vehicles`;
 
   if (!isHydrated) {
     return (
@@ -106,6 +112,13 @@ export function AccidentDetailShell({
             actions={
               <div className="flex flex-wrap items-center gap-3">
                 <StatusBadge status={accident.status} showDot />
+                {linked ? (
+                  <StatusBadge
+                    status="Reported by another insurer"
+                    tone="neutral"
+                    showIcon={false}
+                  />
+                ) : null}
                 {actions}
               </div>
             }
@@ -137,7 +150,14 @@ export function AccidentDetailShell({
             })}
           </nav>
 
-          {children}
+          {sectionShared ? (
+            children
+          ) : (
+            <EmptyState
+              title="Not shared with your company"
+              description="Only the reporting insurer can open this section of the report."
+            />
+          )}
         </div>
       </AppShell>
     </RoleGuard>

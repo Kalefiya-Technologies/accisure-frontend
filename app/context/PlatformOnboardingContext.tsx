@@ -31,6 +31,22 @@ import type {
 } from "@/app/lib/platform-onboarding-types";
 import type { UserRole } from "@/app/lib/auth-types";
 import { upsertApprovedCompanyWorkspace } from "@/app/lib/platform-workspace";
+import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import { loadBackendTokens } from "@/app/lib/backend-session";
+import {
+  mergeApplicationBundles,
+  nestApplicationStatus,
+  nestDecideApplication,
+  nestGetApplication,
+  nestListApplications,
+  nestRecordLicenceCheck,
+  nestRequestMoreInfo,
+  nestStartReview,
+  nestSubmitApplication,
+  nestUploadAdditionalDocuments,
+  tenantErrorMessage,
+  type MappedApplicationBundle,
+} from "@/app/lib/tenants-api";
 
 const STORAGE_KEY = "accisure.platformOnboarding.v2";
 
@@ -101,34 +117,39 @@ export interface PlatformOnboardingContextValue {
   isHydrated: boolean;
   submitApplication: (
     input: SubmitApplicationInput
-  ) => PlatformActionResult<{ application: InsurerApplication }>;
+  ) => Promise<PlatformActionResult<{ application: InsurerApplication }>>;
+  lookupPublicApplication: (
+    reference: string,
+    email: string
+  ) => Promise<InsurerApplication | null>;
+  refreshApplications: () => Promise<void>;
   startReview: (
     actor: PlatformActor | null,
     applicationId: string
-  ) => PlatformActionResult<null>;
+  ) => Promise<PlatformActionResult<null>>;
   requestMoreDocuments: (
     actor: PlatformActor | null,
     applicationId: string,
     reason: string,
     requestedDocTypes: ApplicationDocumentType[]
-  ) => PlatformActionResult<null>;
+  ) => Promise<PlatformActionResult<null>>;
   uploadAdditionalDocuments: (
     applicationId: string,
     docs: SubmitApplicationInput["documents"],
     note: string
-  ) => PlatformActionResult<null>;
+  ) => Promise<PlatformActionResult<null>>;
   verifyLicenceManually: (
     actor: PlatformActor | null,
     applicationId: string,
     input: RecordLicenceVerificationInput
-  ) => PlatformActionResult<null>;
+  ) => Promise<PlatformActionResult<null>>;
   decideApplication: (
     actor: PlatformActor | null,
     applicationId: string,
     decision: "Approved" | "Rejected",
     reason: string,
     initialInviteRole?: UserRole
-  ) => PlatformActionResult<{ application: InsurerApplication; invitation?: Invitation }>;
+  ) => Promise<PlatformActionResult<{ application: InsurerApplication; invitation?: Invitation }>>;
   setDocumentVerification: (
     actor: PlatformActor | null,
     documentId: string,
@@ -171,93 +192,257 @@ export function PlatformOnboardingProvider({ children }: { children: ReactNode }
     if (swept.expiredCount > 0) {
       writeStore(swept.state);
     }
+    if (isBackendAuthConfigured() && loadBackendTokens()?.portal === "PLATFORM") {
+      void nestListApplications()
+        .then((bundles) => {
+          writeStore(mergeApplicationBundles(readStore(), bundles));
+        })
+        .catch(() => undefined);
+    }
   }, [isHydrated]);
 
-  const value = useMemo<PlatformOnboardingContextValue>(() => ({
+  const value = useMemo<PlatformOnboardingContextValue>(() => {
+    function upsertBundle(bundle: MappedApplicationBundle) {
+      const current = readStore();
+      const applications = [
+        bundle.application,
+        ...current.applications.filter((row) => row.id !== bundle.application.id),
+      ];
+      const documents = [
+        ...bundle.documents,
+        ...current.documents.filter((row) => row.applicationId !== bundle.application.id),
+      ];
+      const licenceVerifications = [
+        ...bundle.licenceVerifications,
+        ...current.licenceVerifications.filter(
+          (row) => row.applicationId !== bundle.application.id
+        ),
+      ];
+      const reviewHistory = [
+        ...bundle.reviewHistory,
+        ...current.reviewHistory.filter((row) => row.applicationId !== bundle.application.id),
+      ];
+      writeStore({
+        ...current,
+        applications,
+        documents,
+        licenceVerifications,
+        reviewHistory,
+      });
+    }
+
+    async function loadRemoteApplications() {
+      if (!isBackendAuthConfigured() || loadBackendTokens()?.portal !== "PLATFORM") return;
+      const bundles = await nestListApplications();
+      writeStore(mergeApplicationBundles(readStore(), bundles));
+    }
+
+    return {
     state,
     isHydrated,
-    submitApplication(input) {
-      const res = submitInsurerApplication(readStore(), input, new Date().toISOString());
-      if (!res.ok) return res;
-      writeStore(res.data.state);
-      return { ok: true, data: { application: res.data.application }, info: res.info };
-    },
-    startReview(actor, applicationId) {
-      const res = startApplicationReview(readStore(), actor, applicationId, new Date().toISOString());
-      if (!res.ok) return res;
-      writeStore(res.data);
-      return { ok: true, data: null, info: res.info };
-    },
-    requestMoreDocuments(actor, applicationId, reason, requestedDocTypes) {
-      const res = requestAdditionalDocuments(
-        readStore(),
-        actor,
-        applicationId,
-        reason,
-        requestedDocTypes,
-        new Date().toISOString()
-      );
-      if (!res.ok) return res;
-      writeStore(res.data);
-      return { ok: true, data: null, info: res.info };
-    },
-    uploadAdditionalDocuments(applicationId, docs, note) {
-      const res = submitAdditionalDocuments(
-        readStore(),
-        applicationId,
-        docs,
-        note,
-        new Date().toISOString()
-      );
-      if (!res.ok) return res;
-      writeStore(res.data);
-      return { ok: true, data: null, info: res.info };
-    },
-    verifyLicenceManually(actor, applicationId, input) {
-      const res = recordLicenceVerification(
-        readStore(),
-        actor,
-        applicationId,
-        input,
-        new Date().toISOString()
-      );
-      if (!res.ok) return res;
-      writeStore(res.data);
-      return { ok: true, data: null, info: res.info };
-    },
-    decideApplication(actor, applicationId, decision, reason, initialInviteRole) {
-      const nowIso = new Date().toISOString();
-      const res = decideInsurerApplication(
-        readStore(),
-        actor,
-        applicationId,
-        decision,
-        reason,
-        nowIso,
-        initialInviteRole
-      );
-      if (!res.ok) return res;
-      writeStore(res.data.state);
-      const approved = res.data.application;
-      if (
-        decision === "Approved" &&
-        approved.approvedInsurerId &&
-        approved.status === "Approved"
-      ) {
-        upsertApprovedCompanyWorkspace({
-          id: approved.approvedInsurerId,
-          name: approved.companyName,
-          applicationId: approved.id,
-          administratorName: approved.contactPersonName,
-          nowIso,
-          licenseVerification: "Verified",
-        });
+    async refreshApplications() {
+      try {
+        await loadRemoteApplications();
+      } catch {
+        return;
       }
-      return {
-        ok: true,
-        data: { application: res.data.application, invitation: res.data.invitation },
-        info: res.info,
-      };
+    },
+    async lookupPublicApplication(reference, email) {
+      if (!reference.trim() || !email.trim()) return null;
+      if (!isBackendAuthConfigured()) {
+        return (
+          readStore().applications.find(
+            (row) =>
+              row.id.toLowerCase() === reference.trim().toLowerCase() &&
+              row.contactEmail.toLowerCase() === email.trim().toLowerCase()
+          ) ?? null
+        );
+      }
+      try {
+        const bundle = await nestApplicationStatus(reference, email);
+        upsertBundle(bundle);
+        return bundle.application;
+      } catch {
+        return null;
+      }
+    },
+    async submitApplication(input) {
+      if (!isBackendAuthConfigured()) {
+        const res = submitInsurerApplication(readStore(), input, new Date().toISOString());
+        if (!res.ok) return res;
+        writeStore(res.data.state);
+        return { ok: true, data: { application: res.data.application }, info: res.info };
+      }
+      try {
+        const bundle = await nestSubmitApplication(input);
+        upsertBundle(bundle);
+        return {
+          ok: true,
+          data: { application: bundle.application },
+          info: `Application ${bundle.application.id} submitted for administrator review.`,
+        };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to submit insurer application.") };
+      }
+    },
+    async startReview(actor, applicationId) {
+      if (!isBackendAuthConfigured()) {
+        const res = startApplicationReview(readStore(), actor, applicationId, new Date().toISOString());
+        if (!res.ok) return res;
+        writeStore(res.data);
+        return { ok: true, data: null, info: res.info };
+      }
+      try {
+        upsertBundle(await nestStartReview(applicationId));
+        return { ok: true, data: null, info: "Review started." };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to start review.") };
+      }
+    },
+    async requestMoreDocuments(actor, applicationId, reason, requestedDocTypes) {
+      if (!isBackendAuthConfigured()) {
+        const res = requestAdditionalDocuments(
+          readStore(),
+          actor,
+          applicationId,
+          reason,
+          requestedDocTypes,
+          new Date().toISOString()
+        );
+        if (!res.ok) return res;
+        writeStore(res.data);
+        return { ok: true, data: null, info: res.info };
+      }
+      try {
+        upsertBundle(await nestRequestMoreInfo(applicationId, reason, requestedDocTypes));
+        return { ok: true, data: null, info: "Additional documents requested." };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to request documents.") };
+      }
+    },
+    async uploadAdditionalDocuments(applicationId, docs, note) {
+      if (!isBackendAuthConfigured()) {
+        const res = submitAdditionalDocuments(
+          readStore(),
+          applicationId,
+          docs,
+          note,
+          new Date().toISOString()
+        );
+        if (!res.ok) return res;
+        writeStore(res.data);
+        return { ok: true, data: null, info: res.info };
+      }
+      const current = readStore().applications.find((row) => row.id === applicationId);
+      if (!current) {
+        return { ok: false, error: "Look up the application with reference and email first." };
+      }
+      try {
+        upsertBundle(
+          await nestUploadAdditionalDocuments(applicationId, current.contactEmail, docs, note)
+        );
+        return { ok: true, data: null, info: "Follow-up documents submitted." };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to upload documents.") };
+      }
+    },
+    async verifyLicenceManually(actor, applicationId, input) {
+      if (!isBackendAuthConfigured()) {
+        const res = recordLicenceVerification(
+          readStore(),
+          actor,
+          applicationId,
+          input,
+          new Date().toISOString()
+        );
+        if (!res.ok) return res;
+        writeStore(res.data);
+        return { ok: true, data: null, info: res.info };
+      }
+      try {
+        upsertBundle(
+          await nestRecordLicenceCheck(applicationId, {
+            method: input.verificationMethod,
+            result: input.result,
+            notes: input.notes,
+          })
+        );
+        return { ok: true, data: null, info: "Licence verification recorded." };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to record licence verification.") };
+      }
+    },
+    async decideApplication(actor, applicationId, decision, reason, initialInviteRole) {
+      const nowIso = new Date().toISOString();
+      if (!isBackendAuthConfigured()) {
+        const res = decideInsurerApplication(
+          readStore(),
+          actor,
+          applicationId,
+          decision,
+          reason,
+          nowIso,
+          initialInviteRole
+        );
+        if (!res.ok) return res;
+        writeStore(res.data.state);
+        const approved = res.data.application;
+        if (
+          decision === "Approved" &&
+          approved.approvedInsurerId &&
+          approved.status === "Approved"
+        ) {
+          upsertApprovedCompanyWorkspace({
+            id: approved.approvedInsurerId,
+            name: approved.companyName,
+            applicationId: approved.id,
+            administratorName: approved.contactPersonName,
+            nowIso,
+            licenseVerification: "Verified",
+          });
+        }
+        return {
+          ok: true,
+          data: { application: res.data.application, invitation: res.data.invitation },
+          info: res.info,
+        };
+      }
+      try {
+        const result = await nestDecideApplication(applicationId, decision, reason);
+        if (decision === "Rejected" && result.application) {
+          upsertBundle(result.application);
+          return {
+            ok: true,
+            data: { application: result.application.application },
+            info: "Application rejected.",
+          };
+        }
+        const refreshed = await nestGetApplication(applicationId).catch(() => null);
+        if (refreshed) upsertBundle(refreshed);
+        const application =
+          refreshed?.application ??
+          readStore().applications.find((row) => row.id === applicationId);
+        if (result.companyId && application) {
+          upsertApprovedCompanyWorkspace({
+            id: result.companyId,
+            name: application.companyName,
+            applicationId: application.id,
+            administratorName: application.contactPersonName,
+            nowIso,
+            licenseVerification: "Verified",
+          });
+        }
+        return {
+          ok: true,
+          data: { application: application ?? ({} as InsurerApplication) },
+          info:
+            decision === "Approved"
+              ? "Company workspace created. An activation invite was emailed to the official contact."
+              : "Application updated.",
+        };
+      } catch (error) {
+        return { ok: false, error: tenantErrorMessage(error, "Unable to record the decision.") };
+      }
     },
     setDocumentVerification(actor, documentId, verificationStatus, reviewerFeedback) {
       const res = updateDocumentVerification(
@@ -331,7 +516,8 @@ export function PlatformOnboardingProvider({ children }: { children: ReactNode }
       }
       return swept.expiredCount;
     },
-  }), [state, isHydrated]);
+  };
+  }, [state, isHydrated]);
 
   return (
     <PlatformOnboardingContext.Provider value={value}>

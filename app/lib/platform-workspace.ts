@@ -189,6 +189,10 @@ function writePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {
   window.dispatchEvent(new Event(WORKSPACE_CHANGE_EVENT));
 }
 
+export function replacePlatformWorkspaces(workspaces: PlatformCompanyWorkspace[]) {
+  writePlatformWorkspaces(workspaces);
+}
+
 export function subscribePlatformWorkspaces(listener: () => void) {
   if (typeof window === "undefined") return () => {};
   const onStorage = (event: StorageEvent) => {

@@ -6,7 +6,6 @@ import {
   ActionButton,
   AlertBanner,
   Button,
-  CheckboxField,
   DatePicker,
   SelectDropdown,
   TextArea,
@@ -14,7 +13,6 @@ import {
 } from "@/app/components/ui";
 import { ACCIDENT_TYPE_OPTIONS } from "@/app/accidents/accident-list-core";
 import {
-  CLAIM_CURRENCIES,
   listEligiblePoliciesForClaim,
   listEligibleVehiclesForClaim,
   listReviewedAccidents,
@@ -24,19 +22,12 @@ import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { customerDisplayName } from "@/app/vehicles/vehicle-list-core";
 import {
   accidentPrefillMessage,
-  canSubmitWithDuplicates,
   defaultPolicyForAccident,
   defaultVehicleForPolicy,
   emptyClaimFormValues,
-  openDuplicateClaims,
   toClaimCreatePayload,
   type ClaimFormValues,
 } from "../claim-form-core";
-
-const CURRENCY_OPTIONS = [
-  { value: "", label: "Select currency" },
-  ...CLAIM_CURRENCIES.map((value) => ({ value, label: value })),
-];
 
 export function ClaimForm({
   state,
@@ -50,7 +41,7 @@ export function ClaimForm({
   cancelHref: string;
   submit: (
     payload: Exclude<ReturnType<typeof toClaimCreatePayload>, string>
-  ) => OpsActionResult;
+  ) => OpsActionResult | Promise<OpsActionResult>;
   onSuccess: (claimId: string) => void;
 }) {
   const today = useTodayDateOnly();
@@ -93,8 +84,6 @@ export function ClaimForm({
   const customer = state.customers.find(
     (entry) => entry.id === accident?.reportingCustomerId
   );
-  const duplicates = openDuplicateClaims(state, values);
-
   function setField<Key extends keyof ClaimFormValues>(
     key: Key,
     value: ClaimFormValues[Key]
@@ -143,22 +132,16 @@ export function ClaimForm({
     [reviewedAccidents]
   );
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    if (!canSubmitWithDuplicates(state, values)) {
-      setError(
-        "Review the possible duplicate claims and confirm before registering."
-      );
-      return;
-    }
     const payload = toClaimCreatePayload(values);
     if (typeof payload === "string") {
       setError(payload);
       return;
     }
     setSubmitting(true);
-    const result = submit(payload);
+    const result = await submit(payload);
     if (!result.ok) {
       setError(result.error);
       setSubmitting(false);
@@ -287,31 +270,18 @@ export function ClaimForm({
             }
             helperText="Optional request. This is not an approved settlement amount."
           />
-          <SelectDropdown
+          <TextInput
             label="Currency"
-            value={values.currency}
-            options={CURRENCY_OPTIONS}
-            onChange={(event) => setField("currency", event.target.value)}
+            value={
+              policies.find((policy) => policy.id === values.policyId)?.currency ??
+              "From the selected policy"
+            }
+            readOnly
+            disabled
+            helperText="The claim uses the policy currency. There is no currency picker."
           />
         </div>
       </section>
-
-      {duplicates.length > 0 && (
-        <AlertBanner
-          type="warning"
-          title="Possible duplicate claims"
-          message={`Open claims already exist for this accident, policy, and vehicle: ${duplicates
-            .map((claim) => claim.referenceNumber)
-            .join(", ")}. One accident may still have more than one claim.`}
-        />
-      )}
-      {duplicates.length > 0 && (
-        <CheckboxField
-          label="I reviewed the possible duplicate and want to register this report."
-          checked={values.duplicateAcknowledged}
-          onChange={(checked) => setField("duplicateAcknowledged", checked)}
-        />
-      )}
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-5">
         <Link href={cancelHref}>

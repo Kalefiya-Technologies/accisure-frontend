@@ -6,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Customer } from "@/app/lib/insurance-ops-types";
 
 const mocks = vi.hoisted(() => ({
+  apiMode: false,
   canEdit: true,
   findVehicleOwnerByEmail: vi.fn(),
   linkPortalAccount: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/app/context/AuthContext", () => ({
 
 vi.mock("@/app/context/InsuranceOpsContext", () => ({
   useInsuranceOps: () => ({
+    apiMode: mocks.apiMode,
     linkPortalAccount: mocks.linkPortalAccount,
     unlinkPortalAccount: mocks.unlinkPortalAccount,
   }),
@@ -102,6 +104,7 @@ async function renderCustomer(linkedAccountId?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.apiMode = false;
   mocks.canEdit = true;
   mocks.findVehicleOwnerByEmail.mockReturnValue({
     id: "USR-1001",
@@ -190,6 +193,27 @@ test("hides link and unlink controls without customer edit permission", async ()
     expect(container.textContent).toContain("USR-1001");
     expect(container.querySelector("button")).toBeNull();
     expect(container.querySelector("input")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+test("lets the server find the portal account in a company API session", async () => {
+  mocks.apiMode = true;
+  const { container, root } = await renderCustomer();
+  try {
+    await enterEmail(container, customer.email);
+    await submitFindForm(container);
+
+    expect(mocks.findVehicleOwnerByEmail).not.toHaveBeenCalled();
+    await act(async () => findButton(container, "Link portal account").click());
+    expect(mocks.linkPortalAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "staff-1" }),
+      customer.id,
+      { id: "", email: customer.email, role: "Vehicle Owner" }
+    );
+    expect(container.textContent).toContain("Portal account linked.");
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

@@ -178,7 +178,7 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     description:
       "Define motor premium rules for coverage types, base rates, deductibles, and risk loading. Underwriters submit rules for approval; authorized managers activate them. Historical policies keep the premium calculation recorded at issue.",
     breadcrumb: "Premium Rules",
-    requiredPermission: "premium-rule:manage",
+    requiredPermission: "premium-rule:view",
     columns: {
       idLabel: "Rule Name",
       primaryLabel: "Coverage & Vehicle Category",
@@ -194,7 +194,7 @@ const SECTION_SCHEMAS: Record<string, OperationsSectionPayload> = {
     description:
       "Maker-checker review queue for approving or returning proposed claim settlements prior to payout.",
     breadcrumb: "Settlement Approvals",
-    requiredPermission: "settlement:approve",
+    requiredPermission: "settlement:view",
     columns: {
       idLabel: "Settlement ID",
       primaryLabel: "Claim & Policyholder",

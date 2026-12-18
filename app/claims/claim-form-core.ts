@@ -1,11 +1,10 @@
 import {
-  CLAIM_CURRENCIES,
   findOpenClaimsForTriplet,
   listEligiblePoliciesForClaim,
   listEligibleVehiclesForClaim,
   type ClaimCreateInput,
 } from "@/app/lib/insurance-ops-core";
-import type { ClaimCurrency, InsuranceOpsState } from "@/app/lib/insurance-ops-types";
+import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 
 export type ClaimFormValues = {
   accidentId: string;
@@ -45,6 +44,9 @@ export function accidentPrefillMessage(
   if (!accident) {
     return "That accident was not found. Select a Reviewed accident to continue.";
   }
+  if (accident.access === "Involved") {
+    return "This accident was reported by another insurer and cannot be used to register a claim.";
+  }
   if (accident.status !== "Reviewed") {
     return `Accident ${accident.referenceNumber} cannot be used because it is ${accident.status}. Only Reviewed accidents are eligible.`;
   }
@@ -57,7 +59,9 @@ export function resolvePrefillAccidentId(
 ): string {
   if (!accidentId) return "";
   const accident = state.accidents.find((entry) => entry.id === accidentId);
-  return accident?.status === "Reviewed" ? accident.id : "";
+  return accident?.status === "Reviewed" && accident.access !== "Involved"
+    ? accident.id
+    : "";
 }
 
 export function toClaimCreatePayload(
@@ -74,16 +78,11 @@ export function toClaimCreatePayload(
 
   const compensationText = values.requestedCompensation.trim();
   let requestedCompensation: number | undefined;
-  let currency: ClaimCurrency | undefined;
   if (compensationText) {
     requestedCompensation = Number(compensationText);
     if (!Number.isFinite(requestedCompensation) || requestedCompensation < 0) {
       return "Requested compensation must be zero or greater.";
     }
-    if (!CLAIM_CURRENCIES.includes(values.currency as ClaimCurrency)) {
-      return "Currency is required when compensation is provided.";
-    }
-    currency = values.currency as ClaimCurrency;
   }
 
   return {
@@ -94,7 +93,6 @@ export function toClaimCreatePayload(
     description: values.description.trim(),
     damageType: values.damageType.trim(),
     requestedCompensation,
-    currency,
   };
 }
 

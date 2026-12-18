@@ -70,7 +70,7 @@ interface CustomerFormProps {
   submit: (
     payload: CustomerFormPayload,
     review?: DuplicateReview
-  ) => OpsActionResult;
+  ) => OpsActionResult | Promise<OpsActionResult>;
   onSuccess: (customerId: string) => void;
 }
 
@@ -144,6 +144,7 @@ export function CustomerForm({
   const [filledFromScan, setFilledFromScan] = useState<
     FilledIdentificationField[]
   >([]);
+  const [submitting, setSubmitting] = useState(false);
 
   function setField<Key extends keyof CustomerFormValues>(
     key: Key,
@@ -175,23 +176,32 @@ export function CustomerForm({
     }
   }
 
+  async function send(payload: CustomerFormPayload, review?: DuplicateReview) {
+    setSubmitting(true);
+    try {
+      handleResult(await submit(payload, review), payload);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     const payload = toPayload(values);
     setError(null);
     setDuplicates([]);
     setPendingPayload(payload);
-    handleResult(submit(payload), payload);
+    void send(payload);
   }
 
   function handleDuplicateConfirmation() {
-    if (!pendingPayload || duplicates.length === 0) return;
-    const result = submit(pendingPayload, {
+    if (submitting || !pendingPayload || duplicates.length === 0) return;
+    setConfirmOpen(false);
+    void send(pendingPayload, {
       acknowledgeDuplicates: true,
       reviewedDuplicateIds: duplicates.map((duplicate) => duplicate.id),
     });
-    setConfirmOpen(false);
-    handleResult(result, pendingPayload);
   }
 
   const actionLabel =
@@ -390,7 +400,7 @@ export function CustomerForm({
           <Link href={cancelHref}>
             <ActionButton intent="cancel" />
           </Link>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" loading={submitting}>
             {actionLabel}
           </Button>
         </div>

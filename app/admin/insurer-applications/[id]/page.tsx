@@ -164,9 +164,9 @@ export default function InsurerApplicationDetailPage() {
       }
     : null;
 
-  function handleStartReview() {
+  async function handleStartReview() {
     if (!application) return;
-    const res = startReview(actor, application.id);
+    const res = await startReview(actor, application.id);
     if (!res.ok) {
       showToast({ type: "error", title: "Unable to start review", message: res.error });
       return;
@@ -174,11 +174,11 @@ export default function InsurerApplicationDetailPage() {
     showToast({ type: "info", title: "Review started", message: `${application.companyName} moved to Under Review.` });
   }
 
-  function handleRecordVerification(e: React.FormEvent) {
+  async function handleRecordVerification(e: React.FormEvent) {
     e.preventDefault();
     if (!application) return;
     setVerificationError(null);
-    const res = verifyLicenceManually(actor, application.id, {
+    const res = await verifyLicenceManually(actor, application.id, {
       verificationMethod,
       verificationDate,
       result: verificationResult,
@@ -212,11 +212,11 @@ export default function InsurerApplicationDetailPage() {
     );
   }
 
-  function handleRequestDocuments(e: React.FormEvent) {
+  async function handleRequestDocuments(e: React.FormEvent) {
     e.preventDefault();
     if (!application) return;
     setDocsError(null);
-    const res = requestMoreDocuments(actor, application.id, docsReason, selectedDocTypes);
+    const res = await requestMoreDocuments(actor, application.id, docsReason, selectedDocTypes);
     if (!res.ok) {
       setDocsError(res.error);
       return;
@@ -240,11 +240,11 @@ export default function InsurerApplicationDetailPage() {
     setDocsReason("");
   }
 
-  function handleConfirmDecision(e: React.FormEvent) {
+  async function handleConfirmDecision(e: React.FormEvent) {
     e.preventDefault();
     if (!application || !decisionModal) return;
     setDecisionError(null);
-    const res = decideApplication(
+    const res = await decideApplication(
       actor,
       application.id,
       decisionModal,

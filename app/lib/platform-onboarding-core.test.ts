@@ -12,7 +12,10 @@ import {
   submitInsurerApplication,
   sweepExpiredInvitations,
 } from "./platform-onboarding-core";
-import { createPlatformOnboardingSeed } from "./platform-onboarding-seed";
+import {
+  createPlatformOnboardingReviewFixture,
+  createPlatformOnboardingSeed,
+} from "./platform-onboarding-seed";
 import type { LicenceVerificationMethod, PlatformActor } from "./platform-onboarding-types";
 
 const adminActor: PlatformActor = {
@@ -66,7 +69,7 @@ describe("ACC-PLAT-03: Insurer Application Review & Manual Licence Verification"
   });
 
   it("enforces manual-only verification and blocks approval without a Verified licence record and reason", () => {
-    const seed = createPlatformOnboardingSeed();
+    const seed = createPlatformOnboardingReviewFixture();
     const appId = "APP-ETH-2026-001";
 
     // Non-admin cannot verify or decide
@@ -177,7 +180,7 @@ describe("ACC-PLAT-03: Insurer Application Review & Manual Licence Verification"
   });
 
   it("supports requesting additional documents and append-only applicant resubmission", () => {
-    const seed = createPlatformOnboardingSeed();
+    const seed = createPlatformOnboardingReviewFixture();
     const reqRes = requestAdditionalDocuments(
       seed,
       adminActor,

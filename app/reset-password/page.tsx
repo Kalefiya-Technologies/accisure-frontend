@@ -11,11 +11,17 @@ import {
   Phone,
   RefreshCw,
 } from "lucide-react";
-import { useAuth, type OtpChallengeSummary } from "@/app/context/AuthContext";
+import type { OtpChallengeSummary } from "@/app/context/AuthContext";
 import {
   normalizeAuthIdentifier,
   normalizeEthiopianPhone,
 } from "@/app/lib/auth-core";
+import {
+  isBackendAuthConfigured,
+  isNestAuthError,
+  nestForgotPassword,
+  nestResetPassword,
+} from "@/app/lib/backend-auth";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
@@ -43,20 +49,11 @@ function secondsUntil(iso?: string, nowMs = 0): number {
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
-  const {
-    pendingEmail,
-    pendingIdentifier,
-    resetPassword,
-    requestPasswordReset,
-    getOtpChallenge,
-  } = useAuth();
   const { showToast } = useToast();
 
   const initialIdentifier =
     searchParams.get("identifier") ??
     searchParams.get("email") ??
-    pendingIdentifier ??
-    pendingEmail ??
     "";
   const initialCode = searchParams.get("code") ?? "";
 
@@ -65,12 +62,11 @@ function ResetPasswordForm() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [completed, setCompleted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(() =>
-    initialIdentifier ? getOtpChallenge(initialIdentifier, "recovery") : null
-  );
+  const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(null);
   const [nowMs, setNowMs] = useState(0);
 
   useEffect(() => {
@@ -83,9 +79,7 @@ function ResetPasswordForm() {
   }, []);
 
   const normalizedPhone = normalizeEthiopianPhone(identifier);
-  const activeChallenge =
-    challenge ??
-    (identifier.trim() ? getOtpChallenge(identifier, "recovery") : null);
+  const activeChallenge = challenge;
   const expiresRemaining = secondsUntil(activeChallenge?.expiresAt, nowMs);
   const resendRemaining = secondsUntil(activeChallenge?.resendAvailableAt, nowMs);
 
@@ -95,32 +89,42 @@ function ResetPasswordForm() {
     }
   }
 
-  function handleResend() {
+  async function handleResend() {
     setError(null);
     setInfo(null);
     const parsed = normalizeAuthIdentifier(identifier);
-    if (!parsed) {
+    if (!parsed || parsed.kind !== "email") {
       setFieldErrors({
-        identifier: "Enter a valid +251 phone number or email address first.",
+        identifier: "Enter a valid email address first.",
       });
       return;
     }
-    setIdentifier(parsed.value);
-    const result = requestPasswordReset(parsed.value);
-    if (result.otpChallenge) {
-      setChallenge(result.otpChallenge);
-    }
-    if (!result.ok) {
-      setError(result.error ?? "Unable to resend recovery OTP.");
+    if (!isBackendAuthConfigured()) {
+      setError("Authentication API is not configured.");
       return;
     }
-    if (result.recoveryCode) {
-      setCode(result.recoveryCode);
+    setIdentifier(parsed.value);
+    try {
+      await nestForgotPassword(parsed.value);
+      setChallenge({
+        identifier: parsed.value,
+        purpose: "recovery",
+        status: "sent",
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        resendAvailableAt: new Date(Date.now() + 60 * 1000).toISOString(),
+        remainingResends: 2,
+      });
+      setInfo("A fresh recovery code was sent to your email.");
+    } catch (err) {
+      setError(
+        isNestAuthError(err)
+          ? err.message
+          : "Unable to resend recovery OTP."
+      );
     }
-    setInfo(result.info ?? "A fresh recovery OTP has been sent.");
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setInfo(null);
@@ -128,9 +132,9 @@ function ResetPasswordForm() {
     const nextErrors: Record<string, string> = {};
     const parsed = normalizeAuthIdentifier(identifier);
     if (!identifier.trim()) {
-      nextErrors.identifier = "Phone number (+251) or email is required.";
-    } else if (!parsed) {
-      nextErrors.identifier = "Enter a valid +251 phone number or email address.";
+      nextErrors.identifier = "Email is required.";
+    } else if (!parsed || parsed.kind !== "email") {
+      nextErrors.identifier = "Enter a valid email address.";
     }
     if (!code.trim()) nextErrors.code = "Recovery OTP code is required.";
     if (!newPassword || newPassword.length < 8) {
@@ -143,22 +147,32 @@ function ResetPasswordForm() {
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0 || !parsed) return;
 
-    setIdentifier(parsed.value);
-    const result = resetPassword(parsed.value, code, newPassword);
-    if (result.otpChallenge) {
-      setChallenge(result.otpChallenge);
-    }
-    if (!result.ok) {
-      setError(result.error ?? "Unable to reset password.");
+    if (!isBackendAuthConfigured()) {
+      setError("Authentication API is not configured.");
       return;
     }
 
-    setCompleted(true);
-    showToast({
-      type: "success",
-      title: "Password updated",
-      message: "You can now sign in with your new password.",
-    });
+    setIdentifier(parsed.value);
+    setSubmitting(true);
+    try {
+      await nestResetPassword({
+        email: parsed.value,
+        otpCode: code.trim(),
+        newPassword,
+      });
+      setCompleted(true);
+      showToast({
+        type: "success",
+        title: "Password updated",
+        message: "You can now sign in with your new password.",
+      });
+    } catch (err) {
+      setError(
+        isNestAuthError(err) ? err.message : "Unable to reset password."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -221,7 +235,11 @@ function ResetPasswordForm() {
       )}
 
       {!completed ? (
-        <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          noValidate
+          className="mt-6 space-y-4"
+        >
           {activeChallenge && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/6 px-4 py-3 text-xs text-navy/80">
               <span>
@@ -237,19 +255,14 @@ function ResetPasswordForm() {
           )}
 
           <TextInput
-            label="Phone Number (+251) or Email"
-            type="text"
+            label="Email"
+            type="email"
             required
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             onBlur={handleNormalizeBlur}
-            placeholder="+251911000000 or owner@accisure.com"
+            placeholder="you@example.com"
             leftIcon={<Phone className="h-4 w-4" />}
-            helperText={
-              normalizedPhone
-                ? `Normalized Ethiopian phone: ${normalizedPhone}`
-                : undefined
-            }
             error={fieldErrors.identifier}
           />
 
@@ -290,8 +303,8 @@ function ResetPasswordForm() {
               type="button"
               variant="outline"
               size="lg"
-              disabled={resendRemaining > 0}
-              onClick={handleResend}
+              disabled={submitting || resendRemaining > 0}
+              onClick={() => void handleResend()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               {resendRemaining > 0
@@ -303,9 +316,10 @@ function ResetPasswordForm() {
               variant="primary"
               size="lg"
               className="flex-1"
+              disabled={submitting}
               rightIcon={<ArrowRight className="h-4 w-4" />}
             >
-              Update password
+              {submitting ? "Updating…" : "Update password"}
             </Button>
           </div>
         </form>
@@ -321,7 +335,7 @@ function ResetPasswordForm() {
             </p>
           </div>
           <Link
-            href="/login"
+            href="/platform/login"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-card transition hover:bg-primary/90"
           >
             Sign in

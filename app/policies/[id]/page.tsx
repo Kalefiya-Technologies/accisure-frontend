@@ -121,6 +121,7 @@ export function PolicyDetailContent() {
   const [activateError, setActivateError] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [activating, setActivating] = useState(false);
 
   function actor() {
     if (!currentUser) return null;
@@ -131,8 +132,9 @@ export function PolicyDetailContent() {
     };
   }
 
-  function handleActivate(event: React.FormEvent<HTMLFormElement>) {
+  async function handleActivate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (activating) return;
     setActivateError(null);
 
     if (!policy) return;
@@ -172,7 +174,9 @@ export function PolicyDetailContent() {
       periodLabel: schedule.periodLabel.trim(),
     };
 
-    const result = activatePolicy(currentActor, policy.id, payload);
+    setActivating(true);
+    const result = await activatePolicy(currentActor, policy.id, payload);
+    setActivating(false);
     if (!result.ok) {
       setActivateError(result.error);
       return;
@@ -186,7 +190,7 @@ export function PolicyDetailContent() {
     setActivateError(null);
   }
 
-  function handleConfirmCancel() {
+  async function handleConfirmCancel() {
     setConfirmCancelOpen(false);
     setCancelError(null);
     if (!policy) return;
@@ -196,7 +200,7 @@ export function PolicyDetailContent() {
       return;
     }
 
-    const result = cancelPolicy(currentActor, policy.id);
+    const result = await cancelPolicy(currentActor, policy.id);
     if (!result.ok) {
       setCancelError(result.error);
       return;
@@ -536,7 +540,7 @@ export function PolicyDetailContent() {
                     }}
                   />
                   <div className="md:col-span-2 flex justify-end">
-                    <Button type="submit" variant="primary">
+                    <Button type="submit" variant="primary" loading={activating}>
                       Activate Policy
                     </Button>
                   </div>

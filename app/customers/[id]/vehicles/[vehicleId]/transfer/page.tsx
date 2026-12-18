@@ -88,14 +88,14 @@ export function TransferVehicleContent() {
     setConfirmOpen(true);
   }
 
-  function handleConfirmTransfer() {
+  async function handleConfirmTransfer() {
     setConfirmOpen(false);
     if (!currentUser || !vehicle) {
       setError("No authenticated user.");
       return;
     }
 
-    const result = transferVehicle(
+    const result = await transferVehicle(
       {
         accountId: currentUser.id,
         name: `${currentUser.firstName} ${currentUser.lastName}`,

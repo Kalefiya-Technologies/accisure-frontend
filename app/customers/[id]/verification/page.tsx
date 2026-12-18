@@ -189,20 +189,20 @@ export function CustomerVerificationContent() {
     setPendingDecision(decision);
   }
 
-  function confirmDecision() {
+  async function confirmDecision() {
     if (!pendingDecision || !actor) {
       setActionError("No authenticated user.");
       setPendingDecision(null);
       return;
     }
     const decision = pendingDecision;
-    const result = decideCustomerVerification(
+    setPendingDecision(null);
+    const result = await decideCustomerVerification(
       actor,
       customerId,
       decision,
       note.trim()
     );
-    setPendingDecision(null);
     if (!result.ok) {
       setActionError(result.error);
       return;
@@ -218,23 +218,23 @@ export function CustomerVerificationContent() {
     }
   }
 
-  function submitForReview() {
+  async function submitForReview() {
     if (!actor) {
       setActionError("No authenticated user.");
       return;
     }
-    const result = submitCustomerForReview(actor, customerId);
+    const result = await submitCustomerForReview(actor, customerId);
     setActionError(result.ok ? "" : result.error);
   }
 
-  function suspendCustomer() {
+  async function suspendCustomer() {
     if (!actor) {
       setActionError("No authenticated user.");
       setShowSuspendPrompt(false);
       return;
     }
-    const result = setCustomerAccountStatus(actor, customerId, "Suspended");
     setShowSuspendPrompt(false);
+    const result = await setCustomerAccountStatus(actor, customerId, "Suspended");
     setActionError(result.ok ? "" : result.error);
   }
 

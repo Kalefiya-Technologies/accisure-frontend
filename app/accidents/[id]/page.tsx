@@ -4,10 +4,13 @@ import { Suspense, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
+import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import {
   accidentEditHref,
   accidentReviewHref,
+  canEditAccidentFacts,
   isAccidentEligibleForClaim,
+  isLinkedAccident,
 } from "@/app/accidents/accident-list-core";
 import { EMPTY_AUTHORITY, readAuthority, saveAuthorityReferral, subscribeAuthority } from "@/app/authority/authority-store";
 import { AlertBanner, Button, PageLoader, TextArea, TextInput } from "@/app/components/ui";
@@ -91,14 +94,15 @@ function AccidentDetailContent() {
   const canEdit = hasPermission("accident:edit");
   const canReview = hasPermission("accident:review");
   const canCreateClaim = hasPermission("claim:create");
+  const linked = accident ? isLinkedAccident(accident) : false;
 
   return (
     <AccidentDetailShell
       accidentId={id}
       actions={
-        accident ? (
+        accident && !linked ? (
           <>
-            {canEdit && accident.status !== "Closed" && (
+            {canEdit && canEditAccidentFacts(accident.status) && (
               <Button
                 variant="outline"
                 onClick={() => router.push(accidentEditHref(accident.id))}
@@ -129,7 +133,38 @@ function AccidentDetailContent() {
         ) : null
       }
     >
-      {accident && (
+      {accident && linked && (
+        <section className={`${panel} space-y-4 p-5`}>
+          <AlertBanner
+            type="info"
+            message="Another insurer reported this accident. Only the details about your insured vehicles are shared."
+          />
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Reference" value={accident.referenceNumber} />
+            <Field
+              label="Date / time"
+              value={`${formatDisplayDate(accident.accidentDate)} ${accident.accidentTime}`}
+            />
+            <Field label="Category" value={accident.accidentType} />
+            <Field label="Location" value={accident.location} />
+            <Field label="Region" value={accident.region} />
+            <Field label="City" value={accident.city} />
+            <Field
+              label="Police report reference"
+              value={accident.policeReportRef}
+            />
+            <Field label="Driver" value={accident.driver.name} />
+            <Field
+              label="Other parties"
+              value={
+                accident.otherParties.map((person) => person.name).join(", ") ||
+                undefined
+              }
+            />
+          </dl>
+        </section>
+      )}
+      {accident && !linked && (
         <div className="space-y-4">
           <section className={`${panel} space-y-4 p-5`}>
             <h2 className="text-sm font-semibold text-midnight">
@@ -165,6 +200,7 @@ function AccidentDetailContent() {
                 label="Reporter relationship"
                 value={accident.reporterRelationship}
               />
+              <Field label="Reporting channel" value={accident.reportingChannel} />
               <Field
                 label="Weather"
                 value={accident.weatherConditions}
@@ -179,6 +215,19 @@ function AccidentDetailContent() {
                 value={accident.anotherPartyInvolved ? "Yes" : "No"}
               />
             </dl>
+            {accident.latitude != null && accident.longitude != null ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+                  OpenStreetMap
+                </p>
+                <AccidentLocationMap
+                  point={{
+                    latitude: accident.latitude,
+                    longitude: accident.longitude,
+                  }}
+                />
+              </div>
+            ) : null}
             <Field label="Description" value={accident.description} />
             <p className="text-xs text-navy/60">
               This accident record is not a claim. An eligible insurer opens a

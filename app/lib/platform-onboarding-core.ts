@@ -216,7 +216,7 @@ export function submitInsurerApplication(
   }
 
   const id = nextSeqId(
-    "APP-ETH-2026",
+    `APP-ETH-${new Date(nowIso).getFullYear()}`,
     state.applications.map((a) => a.id)
   );
 
