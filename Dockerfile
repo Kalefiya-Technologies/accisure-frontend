@@ -1,13 +1,10 @@
-
 FROM node:22-alpine
 
 WORKDIR /app
 
-ENV NODE_TLS_REJECT_UNAUTHORIZED=0
-
 COPY package*.json ./
 
-RUN npm ci --strict-ssl=false \
+RUN npm ci \
   && cp -a /app/node_modules /opt/node_modules
 
 COPY . .
