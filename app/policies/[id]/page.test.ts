@@ -3,7 +3,7 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, test, vi } from "vitest";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "@/app/lib/insurance-ops-test-seed";
 import type { InsuranceOpsState, Policy } from "@/app/lib/insurance-ops-types";
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   ] as string[],
   state: undefined as InsuranceOpsState | undefined,
   activatePolicy: vi.fn(),
+  renewPolicy: vi.fn(),
   cancelPolicy: vi.fn(),
   push: vi.fn(),
   showToast: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("@/app/context/InsuranceOpsContext", () => ({
     state: mocks.state,
     isHydrated: true,
     activatePolicy: mocks.activatePolicy,
+    renewPolicy: mocks.renewPolicy,
     cancelPolicy: mocks.cancelPolicy,
   }),
 }));
@@ -236,6 +238,128 @@ test("cancel control appears with policy:cancel and opens confirmation", async (
 
     expect(container.textContent).toContain("Cancel this policy?");
     expect(container.textContent).toContain("policy:cancel");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("hides Renew on a Draft even when the user can create policies", async () => {
+  mocks.permissions = ["policy:view", "policy:create"];
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+  try {
+    await act(async () => {
+      root.render(createElement(PolicyDetailContent));
+    });
+
+    const renewButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Renew"
+    );
+    expect(renewButton).toBeUndefined();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("shows Renew for an Expired policy when the user can create policies", async () => {
+  mocks.policyId = "policy-expired-001";
+  mocks.permissions = ["policy:view", "policy:create"];
+  const seed = createInsuranceOpsSeed();
+  mocks.state = {
+    ...seed,
+    policies: [
+      ...seed.policies,
+      {
+        id: "policy-expired-001",
+        policyNumber: "POL-EXPIRED-1001",
+        customerId: "customer-demo-001",
+        vehicleId: "vehicle-demo-001",
+        insuranceCompanyId: "insurer-demo-001",
+        productType: "Comprehensive",
+        coverageDetails: "Cover",
+        sumInsured: 20000,
+        deductible: 400,
+        startDate: "2025-01-01",
+        endDate: "2025-12-31",
+        status: "Expired",
+        createdAt: "2025-01-01T10:00:00.000Z",
+        updatedAt: "2025-01-01T10:00:00.000Z",
+      },
+    ],
+  };
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+  try {
+    await act(async () => {
+      root.render(createElement(PolicyDetailContent));
+    });
+
+    const renewButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Renew"
+    );
+    expect(renewButton).toBeTruthy();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test("renews an Active policy and opens the new draft", async () => {
+  mocks.policyId = "policy-active-001";
+  mocks.permissions = ["policy:view", "policy:create"];
+  const seed = createInsuranceOpsSeed();
+  mocks.state = {
+    ...seed,
+    policies: [
+      ...seed.policies,
+      {
+        id: "policy-active-001",
+        policyNumber: "POL-ACTIVE-1001",
+        customerId: "customer-demo-001",
+        vehicleId: "vehicle-demo-001",
+        insuranceCompanyId: "insurer-demo-001",
+        productType: "Comprehensive",
+        coverageDetails: "Cover",
+        sumInsured: 20000,
+        deductible: 400,
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        status: "Active",
+        createdAt: "2026-01-01T10:00:00.000Z",
+        updatedAt: "2026-01-01T10:00:00.000Z",
+      },
+    ],
+  };
+  mocks.renewPolicy.mockResolvedValue({ ok: true, id: "policy-renewed-001" });
+
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+  try {
+    await act(async () => {
+      root.render(createElement(PolicyDetailContent));
+    });
+
+    const renewButton = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Renew"
+    );
+    expect(renewButton).toBeTruthy();
+
+    await act(async () => {
+      renewButton?.click();
+    });
+
+    expect(mocks.renewPolicy).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "staff-1" }),
+      "policy-active-001"
+    );
+    expect(mocks.push).toHaveBeenCalledWith("/policies/policy-renewed-001");
   } finally {
     await act(async () => root.unmount());
   }

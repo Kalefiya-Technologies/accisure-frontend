@@ -318,8 +318,14 @@ function ClaimsListContent() {
           resetPage();
         }}
         onRowClick={({ claim }) => router.push(claimDetailHref(claim.id))}
-        emptyTitle="No claims match your filters"
-        emptyDescription="Adjust the search text or filter selections."
+        emptyTitle={rows.length === 0 ? "No claims yet" : "No claims match your filters"}
+        emptyDescription={
+          rows.length === 0
+            ? canCreate
+              ? "Register a claim from a reviewed accident that has an eligible policy and vehicle."
+              : "Claims registered by staff will appear here."
+            : "Adjust the search text or filter selections."
+        }
       />
 
       <Pagination

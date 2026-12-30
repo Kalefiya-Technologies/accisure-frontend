@@ -31,13 +31,33 @@ export interface OfficialPoliceReport {
   recordedAt: string;
 }
 
+export type PoliceInvestigationSource =
+  | "INSURER_REFERRAL"
+  | "DIRECT_ROADSIDE"
+  | "GUEST_REPORT";
+
+export interface PoliceLinkedInsurer {
+  id: string;
+  insurerId: string;
+  companyName: string;
+  reason: "REFERRING_INSURER" | "PLATE_MATCH";
+  matchedPlate: string | null;
+  createdAt: string;
+}
+
 export interface PoliceInvestigation {
   id: string;
   /** Set on server records: the API already limited this record to what the viewer may see. */
   access?: "FULL" | "OPERATIONAL" | "PERMITTED";
   referenceNumber: string;
+  source?: PoliceInvestigationSource;
+  policeOrganizationId?: string;
+  policeOrganizationName?: string;
   accidentId: string;
   accidentReference: string;
+  guestReportId?: string;
+  plateNumbers?: string[];
+  linkedInsurers?: PoliceLinkedInsurer[];
   location: string;
   summary: string;
   status: PoliceInvestigationStatus;
@@ -77,6 +97,7 @@ export const EMPTY_POLICE: PoliceState = { investigations: [] };
 export interface PoliceCreateInput {
   accidentId: string;
   accidentReference: string;
+  policeOrganizationId?: string;
   location: string;
   summary: string;
 }

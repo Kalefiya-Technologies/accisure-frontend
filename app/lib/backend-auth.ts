@@ -1,6 +1,14 @@
 /** NestJS Identity & Access client (platform / company login + TOTP MFA). */
 
-export type AuthPortal = "PLATFORM" | "COMPANY" | "GARAGE" | "CUSTOMER" | "BUYER";
+export type AuthPortal =
+  | "PLATFORM"
+  | "COMPANY"
+  | "GARAGE"
+  | "CUSTOMER"
+  | "BUYER"
+  | "RSIFS"
+  | "POLICE"
+  | "ASSESSOR";
 
 export type TokenPair = {
   accessToken: string;
@@ -28,6 +36,11 @@ export type NestLoginSuccess =
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
+export const AUTH_SERVICE_UNAVAILABLE_MESSAGE =
+  "The sign-in service is starting. Wait a moment and try again.";
+
+const LOGIN_TRANSIENT_ATTEMPTS = 6;
+
 export function isBackendAuthConfigured(): boolean {
   return (
     Boolean(API_BASE) || process.env.NEXT_PUBLIC_USE_NEST_API === "true"
@@ -54,6 +67,12 @@ export function portalPath(portal: AuthPortal): string {
       return "buyer";
     case "CUSTOMER":
       return "customer";
+    case "RSIFS":
+      return "rsifs";
+    case "POLICE":
+      return "police";
+    case "ASSESSOR":
+      return "assessor";
     default:
       return "company";
   }
@@ -105,6 +124,41 @@ function isMfaRequired(body: unknown): body is MfaRequired {
   return o.requiresTotp === true && typeof o.mfaToken === "string";
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function bodyMessage(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  if (typeof record.message === "string" && record.message.trim()) {
+    return record.message;
+  }
+  if (Array.isArray(record.message)) {
+    const joined = record.message
+      .filter((item): item is string => typeof item === "string")
+      .join(", ");
+    return joined || null;
+  }
+  return null;
+}
+
+function isTransientLoginFailure(status: number, body: unknown): boolean {
+  if (status === 502 || status === 503 || status === 504) return true;
+  if (status !== 500) return false;
+  return bodyMessage(body) === null;
+}
+
+function unavailableLoginError(status: number, body: unknown): NestAuthError {
+  return {
+    code: status === 0 ? "NETWORK" : "AUTH_SERVICE_UNAVAILABLE",
+    message: bodyMessage(body) ?? AUTH_SERVICE_UNAVAILABLE_MESSAGE,
+    status,
+  };
+}
+
 export async function nestLogin(
   portal: AuthPortal,
   email: string,
@@ -118,45 +172,55 @@ export async function nestLogin(
     } satisfies NestAuthError;
   }
 
-  let response: Response;
-  try {
-    response = await fetch(
-      nestApiUrl(`/api/v1/auth/${portalPath(portal)}/login`),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-        cache: "no-store",
+  for (let attempt = 1; attempt <= LOGIN_TRANSIENT_ATTEMPTS; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(
+        nestApiUrl(`/api/v1/auth/${portalPath(portal)}/login`),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+          cache: "no-store",
+        }
+      );
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      if (attempt < LOGIN_TRANSIENT_ATTEMPTS) {
+        await delay(attempt * 1000);
+        continue;
       }
-    );
-  } catch (error) {
-    if (error instanceof TypeError) {
+      throw unavailableLoginError(0, null);
+    }
+
+    const body = await parseJson(response);
+
+    if (response.ok) {
+      if (isMfaRequired(body)) {
+        return { kind: "mfa", mfaToken: body.mfaToken };
+      }
+      if (isTokenPair(body)) {
+        return { kind: "tokens", tokens: body };
+      }
       throw {
-        code: "NETWORK",
-        message: "Unable to reach the authentication service.",
-        status: 0,
+        code: "HTTP_ERROR",
+        message: "Unexpected login response from server.",
+        status: response.status,
       } satisfies NestAuthError;
     }
-    throw error;
+
+    if (isTransientLoginFailure(response.status, body)) {
+      if (attempt < LOGIN_TRANSIENT_ATTEMPTS) {
+        await delay(attempt * 1000);
+        continue;
+      }
+      throw unavailableLoginError(response.status, body);
+    }
+
+    throw asError(response.status, body, "Unable to sign in.");
   }
 
-  const body = await parseJson(response);
-
-  if (response.ok) {
-    if (isMfaRequired(body)) {
-      return { kind: "mfa", mfaToken: body.mfaToken };
-    }
-    if (isTokenPair(body)) {
-      return { kind: "tokens", tokens: body };
-    }
-    throw {
-      code: "HTTP_ERROR",
-      message: "Unexpected login response from server.",
-      status: response.status,
-    } satisfies NestAuthError;
-  }
-
-  throw asError(response.status, body, "Unable to sign in.");
+  throw unavailableLoginError(0, null);
 }
 
 export async function nestForgotPassword(email: string): Promise<{ ok: true }> {

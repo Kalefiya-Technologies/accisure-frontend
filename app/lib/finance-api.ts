@@ -2,6 +2,22 @@ import { nestFetch } from "@/app/lib/nest-fetch";
 import type { Settlement, SettlementKind, SettlementStatus } from "@/app/lib/staff-workflow-core";
 
 const SETTLEMENTS = "/api/v1/finance/settlements";
+const PAYABLE_CLAIMS = "/api/v1/finance/payable-claims";
+
+const PAYABLE_STATUS_LABEL: Record<string, string> = {
+  APPROVED: "Approved",
+  PARTIALLY_APPROVED: "Partially Approved",
+  SETTLEMENT_PENDING: "Settlement Pending",
+};
+
+export type PayableClaim = {
+  id: string;
+  referenceNumber: string;
+  customerName: string;
+  status: string;
+  approvedAmount: string | null;
+  currency: string;
+};
 
 const STATUS: Record<string, SettlementStatus> = {
   DRAFT: "Draft",
@@ -107,6 +123,35 @@ export function mapSettlement(row: NestSettlement): Settlement {
     lastPaymentAttemptAt: processedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+export async function listPayableClaims(): Promise<PayableClaim[]> {
+  const body = await nestFetch<{ items: PayableClaim[] }>(PAYABLE_CLAIMS);
+  return body.items;
+}
+
+export function payableClaimSelectOptions(
+  claims: PayableClaim[]
+): Array<{ value: string; label: string }> {
+  return [
+    { value: "", label: "Select claim" },
+    ...claims.map((claim) => ({
+      value: claim.id,
+      label: `${claim.referenceNumber} · ${claim.customerName} · ${
+        PAYABLE_STATUS_LABEL[claim.status] ?? claim.status
+      }`,
+    })),
+  ];
+}
+
+export function settlementDraftFromPayableClaim(claim: PayableClaim): {
+  payee: string;
+  amount: string;
+} {
+  return {
+    payee: claim.customerName,
+    amount: claim.approvedAmount ?? "",
   };
 }
 

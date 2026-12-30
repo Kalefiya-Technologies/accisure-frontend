@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardList, MailCheck, Rocket } from "lucide-react";
 import { RoleGuard } from "@/app/components/auth/RoleGuard";
@@ -8,18 +7,11 @@ import { AppShell } from "@/app/components/layout/AppShell";
 import { PageHeader, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
-import {
-  readPlatformWorkspaces,
-  type PlatformCompanyWorkspace,
-} from "@/app/lib/platform-workspace";
+import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
 
 export default function PlatformOnboardingPage() {
   const { state } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
-
-  useEffect(() => {
-    setWorkspaces(readPlatformWorkspaces());
-  }, []);
+  const workspaces = usePlatformWorkspaces();
 
   const approved = state.applications.filter((app) => app.status === "Approved");
   const pendingActivation = workspaces.filter(

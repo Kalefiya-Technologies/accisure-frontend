@@ -1,8 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -26,7 +25,6 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
-  LoadingSpinner,
   PasswordInput,
   StatusBadge,
   TextInput,
@@ -48,17 +46,10 @@ function secondsUntil(iso?: string, nowMs = 0): number {
 }
 
 function ResetPasswordForm() {
-  const searchParams = useSearchParams();
   const { showToast } = useToast();
 
-  const initialIdentifier =
-    searchParams.get("identifier") ??
-    searchParams.get("email") ??
-    "";
-  const initialCode = searchParams.get("code") ?? "";
-
-  const [identifier, setIdentifier] = useState(initialIdentifier);
-  const [code, setCode] = useState(initialCode);
+  const [identifier, setIdentifier] = useState("");
+  const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [completed, setCompleted] = useState(false);
@@ -70,6 +61,13 @@ function ResetPasswordForm() {
   const [nowMs, setNowMs] = useState(0);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextIdentifier =
+      params.get("identifier") ?? params.get("email") ?? "";
+    const nextCode = params.get("code") ?? "";
+    if (nextIdentifier) setIdentifier(nextIdentifier);
+    if (nextCode) setCode(nextCode);
+
     const immediate = window.setTimeout(() => setNowMs(Date.now()), 0);
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
@@ -359,9 +357,7 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <AuthPageShell maxWidth="md">
-      <Suspense fallback={<LoadingSpinner label="Loading..." />}>
-        <ResetPasswordForm />
-      </Suspense>
+      <ResetPasswordForm />
     </AuthPageShell>
   );
 }

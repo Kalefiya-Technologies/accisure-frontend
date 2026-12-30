@@ -188,12 +188,20 @@ export const CLAIM_BRANCH_STATUSES: ReadonlyArray<{
 
 /** Damage assessment fields people see during review. */
 export const AI_ASSESSMENT_FIELDS = [
-  { key: "damageTypes", label: "Damage types" },
-  { key: "severity", label: "Severity" },
-  { key: "confidence", label: "Confidence" },
-  { key: "suggestedParts", label: "Suggested parts" },
-  { key: "explanation", label: "Explanation" },
-  { key: "assessorNotes", label: "Assessor notes" },
+  { key: "damageTypes", label: "Damage types", value: "Front bumper, headlamp" },
+  { key: "severity", label: "Severity", value: "Moderate" },
+  { key: "confidence", label: "Confidence", value: "High" },
+  { key: "suggestedParts", label: "Suggested parts", value: "Bumper cover, headlamp" },
+  {
+    key: "explanation",
+    label: "Explanation",
+    value: "Impact is concentrated on the front-left corner.",
+  },
+  {
+    key: "assessorNotes",
+    label: "Assessor notes",
+    value: "Confirm paint and sensor fit before quoting.",
+  },
 ] as const;
 
 export const ASSESSOR_DECISIONS: ReadonlyArray<{

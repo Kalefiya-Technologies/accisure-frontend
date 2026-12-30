@@ -63,6 +63,7 @@ import * as recoveryApi from "./recovery-api";
 import {
   isCompanyApiSession,
   isGarageApiSession,
+  isGarageSupplierSession,
   nestErrorMessage,
 } from "./nest-fetch";
 
@@ -101,6 +102,7 @@ let remoteSettlements: Settlement[] | null = null;
 let remoteRecoveries: RecoveryCase[] | null = null;
 let remoteAssessments: AiAssessment[] | null = null;
 let remoteGarages: Garage[] | null = null;
+let remoteSupplier: garagesApi.NestGarageSupplier | null = null;
 let remoteRepairs: RepairJob[] | null = null;
 let remoteQuotes: GarageQuote[] | null = null;
 let remoteFraudCases: FraudCase[] | null = null;
@@ -108,6 +110,8 @@ let remoteLoad = 0;
 let remoteRecoveryLoad = 0;
 let remoteAssessmentLoad = 0;
 let remoteGarageLoad = 0;
+let remoteSupplierLoad = 0;
+let remoteRepairLoad = 0;
 let remoteInvestigationLoad = 0;
 let merged: {
   base: StaffWorkflowState;
@@ -141,6 +145,7 @@ if (typeof window !== "undefined") {
     remoteRecoveries = null;
     remoteAssessments = null;
     remoteGarages = null;
+    remoteSupplier = null;
     remoteRepairs = null;
     remoteQuotes = null;
     remoteFraudCases = null;
@@ -148,6 +153,8 @@ if (typeof window !== "undefined") {
     remoteRecoveryLoad += 1;
     remoteAssessmentLoad += 1;
     remoteGarageLoad += 1;
+    remoteSupplierLoad += 1;
+    remoteRepairLoad += 1;
     remoteInvestigationLoad += 1;
     notify();
   });
@@ -279,10 +286,35 @@ function apply(
   return result;
 }
 
+export function readGarageSupplier(): garagesApi.NestGarageSupplier | null {
+  if (!isGarageSupplierSession()) return null;
+  return remoteSupplier;
+}
+
+export async function syncGarageSupplierFromServer(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  if (!isGarageSupplierSession()) return { ok: true };
+  const load = ++remoteSupplierLoad;
+  try {
+    const supplier = await garagesApi.getOwnGarageSupplier();
+    if (load === remoteSupplierLoad) {
+      remoteSupplier = supplier;
+      notify();
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: nestErrorMessage(error) };
+  }
+}
+
 export async function syncGaragesFromServer(): Promise<
   { ok: true } | { ok: false; error: string }
 > {
   if (!isCompanyApiSession() && !isGarageApiSession()) return { ok: true };
+  if (isGarageSupplierSession()) {
+    return syncGarageSupplierFromServer();
+  }
   const load = ++remoteGarageLoad;
   try {
     const garages = isGarageApiSession()
@@ -302,12 +334,12 @@ export async function syncRepairsFromServer(): Promise<
   { ok: true } | { ok: false; error: string }
 > {
   if (!isCompanyApiSession() && !isGarageApiSession()) return { ok: true };
-  const load = ++remoteGarageLoad;
+  const load = ++remoteRepairLoad;
   try {
     const result = isGarageApiSession()
       ? await garagesApi.listGarageRepairs()
       : await garagesApi.listCompanyRepairs();
-    if (load === remoteGarageLoad) {
+    if (load === remoteRepairLoad) {
       remoteRepairs = result.repairs;
       remoteQuotes = result.quotes;
       notify();
@@ -436,6 +468,19 @@ export async function openRepairTender(repairId: string, actorId: string) {
   return apply(publishRepairTender(read(), repairId, actorId));
 }
 
+export async function joinRepairTender(repairId: string): Promise<PremiumRuleResult> {
+  if (!isGarageApiSession()) {
+    return { ok: true, id: repairId };
+  }
+  try {
+    await garagesApi.joinGarageRepairTender(repairId);
+    await syncRepairsFromServer();
+    return { ok: true, id: repairId };
+  } catch (error) {
+    return { ok: false, error: nestErrorMessage(error) };
+  }
+}
+
 export async function submitRepairQuote(
   actorId: string,
   input: Parameters<typeof submitGarageQuote>[2]
@@ -458,9 +503,15 @@ export async function submitRepairQuote(
   }
 }
 
-export async function startRepairEvaluation(repairId: string) {
+export async function startRepairEvaluation(repairId: string): Promise<PremiumRuleResult> {
   if (isCompanyApiSession()) {
-    return { ok: true, id: repairId };
+    try {
+      await garagesApi.evaluateCompanyRepair(repairId);
+      await syncRepairsFromServer();
+      return { ok: true, id: repairId };
+    } catch (error) {
+      return { ok: false, error: nestErrorMessage(error) };
+    }
   }
   return apply(beginQuoteEvaluation(read(), repairId));
 }

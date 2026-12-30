@@ -38,6 +38,9 @@ export function AuthPageShell({
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           {showBrandMark ? <BrandLogo href="/" /> : <span className="sr-only">AcciSure</span>}
+          {headerLabel ? (
+            <p className="text-sm font-semibold text-slate-700">{headerLabel}</p>
+          ) : null}
           <div className="ml-auto flex items-center">
             <Link
               href={backHref}

@@ -75,6 +75,8 @@ describe("portal-api", () => {
         description: "Two vehicles collided at the junction.",
         driverName: "Amina Bekele",
         vehicleId: "veh-1",
+        latitude: 9.0054,
+        longitude: 38.7636,
       })
     ).resolves.toMatchObject({ referenceNumber: "ACC-2026-00001" });
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API}/api/v1/portal/accidents`);

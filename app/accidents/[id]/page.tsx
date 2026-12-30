@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AccidentDetailShell } from "@/app/accidents/_components/AccidentDetailShell";
+import { CompanyAssessorSection } from "@/app/components/assessors/CompanyAssessorSection";
 import { AccidentLocationMap } from "@/app/components/map/AccidentLocationMap";
 import {
   accidentEditHref,
@@ -13,7 +14,14 @@ import {
   isLinkedAccident,
 } from "@/app/accidents/accident-list-core";
 import { EMPTY_AUTHORITY, readAuthority, saveAuthorityReferral, subscribeAuthority } from "@/app/authority/authority-store";
-import { AlertBanner, Button, PageLoader, TextArea, TextInput } from "@/app/components/ui";
+import {
+  AlertBanner,
+  Button,
+  PageLoader,
+  SelectDropdown,
+  TextArea,
+  TextInput,
+} from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
@@ -21,9 +29,25 @@ import { accidentVisibleToInsurer, presentAccident } from "@/app/lib/insurer-sco
 import { accidentAllowedForPortal, isBasicPortalRole } from "@/app/lib/record-access";
 import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 import { formatDisplayDate } from "@/app/lib/date-utils";
+import {
+  listCompanyPoliceOrganizations,
+  type PoliceOrganizationSummary,
+} from "@/app/lib/police-api";
 import { presentPoliceInvestigation } from "@/app/police/police-core";
-import { EMPTY_POLICE, readPolice, savePoliceInvestigation, subscribePolice } from "@/app/police/police-store";
+import {
+  EMPTY_POLICE,
+  readPolice,
+  savePoliceInvestigation,
+  subscribePolice,
+  syncPoliceFromServer,
+} from "@/app/police/police-store";
 import { customerDisplayName } from "@/app/vehicles/vehicle-list-core";
+import {
+  companyRsifsOrganizations,
+  companyRsifsReferrals,
+  createCompanyRsifsReferral,
+} from "@/app/lib/rsifs-api";
+import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
 
 function Field({ label, value }: { label: string; value?: string }) {
   return (
@@ -51,9 +75,49 @@ function AccidentDetailContent() {
     () => EMPTY_AUTHORITY
   );
   const [referralError, setReferralError] = useState("");
+  const [policeStations, setPoliceStations] = useState<PoliceOrganizationSummary[]>([]);
+  const [policeStationId, setPoliceStationId] = useState("");
   const [authorityName, setAuthorityName] = useState("");
   const [authorityReason, setAuthorityReason] = useState("");
+  const [rsifsOrganizations, setRsifsOrganizations] = useState<Array<{ id: string; legalName: string }>>([]);
+  const [rsifsOrganizationId, setRsifsOrganizationId] = useState("");
+  const [rsifsVictimName, setRsifsVictimName] = useState("");
+  const [rsifsVictimOutcome, setRsifsVictimOutcome] = useState("TEMPORARY_INJURY");
+  const [rsifsCoverStatus, setRsifsCoverStatus] = useState("UNKNOWN");
+  const [rsifsMessage, setRsifsMessage] = useState("");
+  const [rsifsReferralStatus, setRsifsReferralStatus] = useState<string | null>(null);
   const basicPortal = isBasicPortalRole(currentUser?.roles);
+
+  useEffect(() => {
+    void syncPoliceFromServer();
+    if (!hasPermission("police:refer") || !isCompanyApiSession()) return;
+    listCompanyPoliceOrganizations()
+      .then((rows) => {
+        setPoliceStations(rows);
+        if (rows.length > 0) {
+          setPoliceStationId((prev) => prev || rows[0].id);
+        }
+      })
+      .catch((caught) => setReferralError(nestErrorMessage(caught)));
+  }, [hasPermission]);
+
+  useEffect(() => {
+    if (!hasPermission("rsifs:refer") || !id) return;
+    companyRsifsReferrals()
+      .then((rows) => {
+        const match = rows.find((row) => String(row.sourceAccidentId) === id);
+        if (!match) {
+          setRsifsReferralStatus(null);
+          return;
+        }
+        setRsifsReferralStatus(
+          `${String(match.referenceNumber)} · ${String(match.status)}${
+            match.decisionReason ? ` · ${String(match.decisionReason)}` : ""
+          }`
+        );
+      })
+      .catch((caught) => setRsifsMessage(nestErrorMessage(caught)));
+  }, [hasPermission, id]);
   const found = state.accidents.find((entry) => entry.id === id);
   const portalAllowed =
     !found ||
@@ -297,25 +361,50 @@ function AccidentDetailContent() {
 
           {referralError ? <AlertBanner type="error" message={referralError} /> : null}
           {hasPermission("police:refer") && !openPoliceCase ? (
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (!actor || !accident) return;
-                const summary =
-                  accident.description.trim().length >= 10
-                    ? accident.description
-                    : `Accident ${accident.referenceNumber} at ${accident.location || "unspecified location"}. ${accident.description}`.trim();
-                const result = savePoliceInvestigation(actor, {
-                  accidentId: accident.id,
-                  accidentReference: accident.referenceNumber,
-                  location: accident.location,
-                  summary,
-                });
-                setReferralError(result.error ?? "");
-              }}
-            >
-              Refer to police
-            </Button>
+            <section className={`${panel} flex flex-wrap items-end gap-3 p-5`}>
+              {isCompanyApiSession() ? (
+                <SelectDropdown
+                  className="min-w-[260px] flex-1"
+                  label="Traffic Police station"
+                  value={policeStationId}
+                  options={[
+                    {
+                      value: "",
+                      label:
+                        policeStations.length > 0
+                          ? "Select Traffic Police station"
+                          : "No active Traffic Police stations registered",
+                    },
+                    ...policeStations.map((station) => ({
+                      value: station.id,
+                      label: `${station.stationName} (${station.stationCode})`,
+                    })),
+                  ]}
+                  onChange={(event) => setPoliceStationId(event.target.value)}
+                />
+              ) : null}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (!actor || !accident) return;
+                  const summary =
+                    accident.description.trim().length >= 10
+                      ? accident.description
+                      : `Accident ${accident.referenceNumber} at ${accident.location || "unspecified location"}. ${accident.description}`.trim();
+                  void savePoliceInvestigation(actor, {
+                    accidentId: accident.id,
+                    accidentReference: accident.referenceNumber,
+                    policeOrganizationId: policeStationId || undefined,
+                    location: accident.location,
+                    summary,
+                  }).then((result) => {
+                    setReferralError(result.error ?? "");
+                  });
+                }}
+              >
+                Refer to police
+              </Button>
+            </section>
           ) : null}
           {openPoliceCase && hasPermission("police:view") ? (
             <Link
@@ -388,6 +477,97 @@ function AccidentDetailContent() {
                 }}
               >
                 Refer to authority
+              </Button>
+            </section>
+          ) : null}
+          {accident ? <CompanyAssessorSection accidentId={accident.id} /> : null}
+          {hasPermission("rsifs:refer") && accident ? (
+            <section className={`${panel} space-y-3 p-5`}>
+              <h2 className="text-sm font-semibold text-midnight">Refer to RSIFS</h2>
+              <p className="text-sm text-navy/70">
+                Submit a snapshot of this accident to RSIFS. RSIFS decides eligibility. Insurance claim files are not shared.
+              </p>
+              {rsifsMessage ? <p className="text-sm text-navy">{rsifsMessage}</p> : null}
+              {rsifsReferralStatus ? (
+                <p className="text-sm text-navy">Referral status: {rsifsReferralStatus}</p>
+              ) : null}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  companyRsifsOrganizations()
+                    .then((rows) => {
+                      setRsifsOrganizations(rows);
+                      if (rows[0]) setRsifsOrganizationId(rows[0].id);
+                    })
+                    .catch((caught) => setRsifsMessage(nestErrorMessage(caught)));
+                }}
+              >
+                Load RSIFS organizations
+              </Button>
+              {rsifsOrganizations.length > 0 ? (
+                <select
+                  className="w-full rounded-md border border-navy/20 px-3 py-2 text-sm"
+                  value={rsifsOrganizationId}
+                  onChange={(event) => setRsifsOrganizationId(event.target.value)}
+                >
+                  {rsifsOrganizations.map((organization) => (
+                    <option key={organization.id} value={organization.id}>
+                      {organization.legalName}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <TextInput
+                label="Victim full name"
+                value={rsifsVictimName}
+                onChange={(event) => setRsifsVictimName(event.target.value)}
+              />
+              <select
+                className="w-full rounded-md border border-navy/20 px-3 py-2 text-sm"
+                value={rsifsVictimOutcome}
+                onChange={(event) => setRsifsVictimOutcome(event.target.value)}
+              >
+                <option value="TEMPORARY_INJURY">Temporary injury</option>
+                <option value="PERMANENT_INJURY">Permanent injury</option>
+                <option value="DEATH">Death</option>
+              </select>
+              <select
+                className="w-full rounded-md border border-navy/20 px-3 py-2 text-sm"
+                value={rsifsCoverStatus}
+                onChange={(event) => setRsifsCoverStatus(event.target.value)}
+              >
+                <option value="UNINSURED">Uninsured</option>
+                <option value="UNIDENTIFIED">Unidentified</option>
+                <option value="INSURED">Insured</option>
+                <option value="UNKNOWN">Unknown</option>
+              </select>
+              <Button
+                onClick={() => {
+                  createCompanyRsifsReferral({
+                    organizationId: rsifsOrganizationId,
+                    accidentId: accident.id,
+                    vehicleCoverStatus: rsifsCoverStatus,
+                    victims: [
+                      {
+                        fullName: rsifsVictimName,
+                        outcome: rsifsVictimOutcome,
+                      },
+                    ],
+                  })
+                    .then(() => {
+                      setRsifsMessage("Referral submitted to RSIFS.");
+                      return companyRsifsReferrals();
+                    })
+                    .then((rows) => {
+                      const match = rows.find((row) => String(row.sourceAccidentId) === accident.id);
+                      if (match) {
+                        setRsifsReferralStatus(`${String(match.referenceNumber)} · ${String(match.status)}`);
+                      }
+                    })
+                    .catch((caught) => setRsifsMessage(nestErrorMessage(caught)));
+                }}
+              >
+                Submit RSIFS referral
               </Button>
             </section>
           ) : null}

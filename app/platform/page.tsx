@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
@@ -11,11 +11,10 @@ import { panel } from "@/app/components/ui/styles";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import {
   platformWorkspaceSummary,
-  readPlatformWorkspaces,
   recentlyActivatedCompanies,
   workspaceHealthSummary,
-  type PlatformCompanyWorkspace,
 } from "@/app/lib/platform-workspace";
+import { usePlatformWorkspaces } from "@/app/lib/use-platform-workspaces";
 
 const PENDING_APPLICATION_STATUSES = new Set([
   "Submitted",
@@ -26,15 +25,11 @@ const PENDING_APPLICATION_STATUSES = new Set([
 export default function PlatformPage() {
   const router = useRouter();
   const { state: onboarding } = usePlatformOnboarding();
-  const [workspaces, setWorkspaces] = useState<PlatformCompanyWorkspace[]>([]);
+  const workspaces = usePlatformWorkspaces();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<
     "companies" | "applications" | "invitations"
   >("companies");
-
-  useEffect(() => {
-    setWorkspaces(readPlatformWorkspaces());
-  }, []);
 
   const workspaceSummary = platformWorkspaceSummary(workspaces);
   const health = workspaceHealthSummary(workspaces);
@@ -276,6 +271,9 @@ export default function PlatformPage() {
               {[
                 ["Review applications", "/admin/insurer-applications"],
                 ["Insurance companies", "/platform/companies"],
+                ["RSIFS organizations", "/platform/rsifs"],
+                ["Traffic Police stations", "/platform/police"],
+                ["Independent assessors", "/platform/assessors"],
                 ["Onboarding", "/platform/onboarding"],
                 ["Subscriptions", "/platform/subscriptions"],
                 ["Subscription Plans", "/platform/plans"],

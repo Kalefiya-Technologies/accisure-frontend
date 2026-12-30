@@ -39,6 +39,10 @@ describe("homePathForRoles", () => {
     expect(homePathForRoles(["Insurer Applicant"])).toBe("/insurer-application");
     expect(homePathForRoles(["Insurance Officer"])).toBe("/dashboard");
   });
+
+  it("sends company management to the company dashboard", () => {
+    expect(homePathForRoles(["Management"])).toBe("/dashboard");
+  });
 });
 
 describe("migrateLegacyPlatformRole", () => {
@@ -170,6 +174,11 @@ describe("resolveEffectivePermissions", () => {
       "role:manage",
       "notification:view",
       "profile:password",
+      "subscription:platform:view",
+      "subscription:platform:manage",
+      "subscription:plan:manage",
+      "subscription:payment:verify",
+      "subscription:report:view",
     ]);
     expect(operationsGrantsFor("Insurance Officer")).toEqual(operationsPermissions);
   });
@@ -202,15 +211,68 @@ describe("resolveEffectivePermissions", () => {
     expect(perms).toEqual(
       expect.arrayContaining([
         "dashboard:view",
-        "accident:view",
+        "police:guest:view",
+        "police:view",
+        "police:investigate",
+        "police:record-report",
+      ])
+    );
+    expect(perms).not.toContain("accident:view");
+    expect(perms).not.toContain("claim:view");
+    expect(perms).not.toContain("user:manage");
+    expect(perms).not.toContain("police:refer");
+  });
+
+  it("gives Traffic Police Admin station management plus investigation permissions", () => {
+    const perms = resolveEffectivePermissions({
+      role: "Traffic Police Admin",
+      roles: ["Traffic Police Admin"],
+    });
+    expect(perms).toEqual(
+      expect.arrayContaining([
+        "police:org:view",
+        "police:org:manage",
+        "police:guest:view",
         "police:view",
         "police:investigate",
         "police:record-report",
       ])
     );
     expect(perms).not.toContain("claim:view");
-    expect(perms).not.toContain("user:manage");
-    expect(perms).not.toContain("police:refer");
+    expect(homePathForRoles(["Traffic Police Admin"])).toBe("/police");
+  });
+
+  it("isolates Independent Assessor and Assessor Firm Admin permissions and home path", () => {
+    const assessorPerms = resolveEffectivePermissions({
+      role: "Independent Assessor",
+      roles: ["Independent Assessor"],
+    });
+    expect(assessorPerms).toEqual(
+      expect.arrayContaining([
+        "dashboard:view",
+        "assessor:view",
+        "assessor:inspect",
+        "assessor:submit",
+      ])
+    );
+    expect(assessorPerms).not.toContain("assessor:org:manage");
+    expect(assessorPerms).not.toContain("claim:view");
+    expect(homePathForRoles(["Independent Assessor"])).toBe("/assessor");
+
+    const adminPerms = resolveEffectivePermissions({
+      role: "Assessor Firm Admin",
+      roles: ["Assessor Firm Admin"],
+    });
+    expect(adminPerms).toEqual(
+      expect.arrayContaining([
+        "assessor:org:view",
+        "assessor:org:manage",
+        "assessor:assign",
+        "assessor:inspect",
+        "assessor:submit",
+      ])
+    );
+    expect(homePathForRoles(["Assessor Firm Admin"])).toBe("/assessor");
   });
 
   it("lets officers refer cases and keeps admin operational-only on police records", () => {

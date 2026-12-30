@@ -5,7 +5,8 @@ import { RoleGuard } from "@/app/components/auth/RoleGuard";
 import { AppShell } from "@/app/components/layout/AppShell";
 import { Button, PageHeader, StatusBadge, TextArea, TextInput, useToast } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
-import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 import {
   nestCreateCompanyTicket,
   nestListCompanyTickets,
@@ -16,7 +17,7 @@ import {
 
 export default function CompanySupportPage() {
   const { showToast } = useToast();
-  const nestOn = isCompanyApiSession();
+  const nestOn = useCompanyApiSession();
   const [tickets, setTickets] = useState<NestSupportTicket[]>([]);
   const [activeId, setActiveId] = useState("");
   const [subject, setSubject] = useState("");

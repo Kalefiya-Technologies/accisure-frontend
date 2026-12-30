@@ -38,9 +38,9 @@ const ethiopic = Noto_Sans_Ethiopic({
 });
 
 export const metadata: Metadata = {
-  title: "AcciSure | Multi-insurer platform",
+  title: "AcciSure | Car Accident Management Platform",
   description:
-    "AcciSure manages insurance companies as its customers. Each insurance company manages its own insurance business in a separate workspace.",
+    "One platform for car accident reporting, police investigations, insurance claims, vehicle repairs and settlements.",
 };
 
 export default function RootLayout({

@@ -10,6 +10,7 @@ import {
   type TokenPair,
 } from "@/app/lib/backend-auth";
 import { loadBackendTokens } from "@/app/lib/backend-session";
+import { refreshBackendSession } from "@/app/lib/nest-fetch";
 import type {
   PublicKeyCreationOptionsJSON,
   PublicKeyRequestOptionsJSON,
@@ -81,11 +82,27 @@ export function extractTotpSecretFromUri(otpauthUrl: string): string | null {
   }
 }
 
-export async function nestTotpStatus(): Promise<{ enabled: boolean }> {
-  const response = await fetch(nestApiUrl("/api/v1/auth/totp/status"), {
+async function mfaFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const first = await fetch(nestApiUrl(path), {
+    ...init,
     headers: authHeaders(),
     cache: "no-store",
   });
+  if (first.status !== 401) return first;
+  const fresh = await refreshBackendSession();
+  if (!fresh) return first;
+  return fetch(nestApiUrl(path), {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${fresh}`,
+    },
+    cache: "no-store",
+  });
+}
+
+export async function nestTotpStatus(): Promise<{ enabled: boolean }> {
+  const response = await mfaFetch("/api/v1/auth/totp/status");
   const body = await parseJson(response);
   if (response.ok && body && typeof body === "object") {
     return { enabled: Boolean((body as { enabled?: boolean }).enabled) };
@@ -97,10 +114,8 @@ export async function nestTotpSetup(): Promise<{
   otpauthUrl: string;
   qrCodeDataUrl: string;
 }> {
-  const response = await fetch(nestApiUrl("/api/v1/auth/totp/setup"), {
+  const response = await mfaFetch("/api/v1/auth/totp/setup", {
     method: "POST",
-    headers: authHeaders(),
-    cache: "no-store",
   });
   const body = await parseJson(response);
   if (
@@ -116,11 +131,9 @@ export async function nestTotpSetup(): Promise<{
 }
 
 export async function nestTotpEnable(code: string): Promise<void> {
-  const response = await fetch(nestApiUrl("/api/v1/auth/totp/enable"), {
+  const response = await mfaFetch("/api/v1/auth/totp/enable", {
     method: "POST",
-    headers: authHeaders(),
     body: JSON.stringify({ code }),
-    cache: "no-store",
   });
   if (response.ok) return;
   throw asError(
@@ -131,11 +144,9 @@ export async function nestTotpEnable(code: string): Promise<void> {
 }
 
 export async function nestTotpDisable(code: string): Promise<void> {
-  const response = await fetch(nestApiUrl("/api/v1/auth/totp/disable"), {
+  const response = await mfaFetch("/api/v1/auth/totp/disable", {
     method: "POST",
-    headers: authHeaders(),
     body: JSON.stringify({ code }),
-    cache: "no-store",
   });
   if (response.ok) return;
   throw asError(
@@ -155,13 +166,7 @@ export type PasskeyCredentialSummary = {
 };
 
 export async function nestListPasskeys(): Promise<PasskeyCredentialSummary[]> {
-  const response = await fetch(
-    nestApiUrl("/api/v1/auth/webauthn/credentials"),
-    {
-      headers: authHeaders(),
-      cache: "no-store",
-    }
-  );
+  const response = await mfaFetch("/api/v1/auth/webauthn/credentials");
   const body = await parseJson(response);
   if (response.ok && Array.isArray(body)) {
     return body as PasskeyCredentialSummary[];
@@ -170,12 +175,10 @@ export async function nestListPasskeys(): Promise<PasskeyCredentialSummary[]> {
 }
 
 export async function nestDeletePasskey(id: string): Promise<void> {
-  const response = await fetch(
-    nestApiUrl(`/api/v1/auth/webauthn/credentials/${encodeURIComponent(id)}`),
+  const response = await mfaFetch(
+    `/api/v1/auth/webauthn/credentials/${encodeURIComponent(id)}`,
     {
       method: "DELETE",
-      headers: authHeaders(),
-      cache: "no-store",
     }
   );
   if (response.ok) return;
@@ -187,14 +190,9 @@ export async function nestDeletePasskey(id: string): Promise<void> {
 }
 
 export async function nestPasskeyRegisterOptions(): Promise<PublicKeyCreationOptionsJSON> {
-  const response = await fetch(
-    nestApiUrl("/api/v1/auth/webauthn/register/options"),
-    {
-      method: "POST",
-      headers: authHeaders(),
-      cache: "no-store",
-    }
-  );
+  const response = await mfaFetch("/api/v1/auth/webauthn/register/options", {
+    method: "POST",
+  });
   const body = await parseJson(response);
   if (response.ok && body && typeof body === "object") {
     return body as PublicKeyCreationOptionsJSON;
@@ -205,15 +203,10 @@ export async function nestPasskeyRegisterOptions(): Promise<PublicKeyCreationOpt
 export async function nestPasskeyRegisterVerify(
   responsePayload: Record<string, unknown>
 ): Promise<void> {
-  const response = await fetch(
-    nestApiUrl("/api/v1/auth/webauthn/register/verify"),
-    {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ response: responsePayload }),
-      cache: "no-store",
-    }
-  );
+  const response = await mfaFetch("/api/v1/auth/webauthn/register/verify", {
+    method: "POST",
+    body: JSON.stringify({ response: responsePayload }),
+  });
   if (response.ok) return;
   throw asError(
     response.status,

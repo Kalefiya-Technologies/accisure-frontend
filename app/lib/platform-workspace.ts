@@ -6,7 +6,7 @@ export type SubscriptionDisplayStatus =
   | "Past Due"
   | "Suspended"
   | "Pending";
-export type SubscriptionPlan = "Starter" | "Professional" | "Enterprise";
+export type SubscriptionPlan = "Starter" | "Business" | "Professional" | "Enterprise" | "Custom";
 
 const WORKSPACE_CHANGE_EVENT = "accisure-platform-workspaces";
 

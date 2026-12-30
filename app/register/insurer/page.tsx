@@ -14,12 +14,30 @@ import {
   writePendingCompanyRegistration,
 } from "@/app/lib/tenants-api";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
+import { CompanyPlanChoice } from "@/app/components/auth/CompanyPlanChoice";
+import {
+  buildOnboardingRequirementNote,
+  DEFAULT_PLAN_OPTIONS,
+  mapModeQueryToChoice,
+  mapPlanQueryToCode,
+  toPlanOptionItems,
+  type CompanyOnboardingChoice,
+  type PlanOptionItem,
+} from "@/app/components/auth/company-plan-option";
 import { RegisterInsurerHero } from "@/app/components/auth/RegisterInsurerHero";
+import { nestListPublicPlans } from "@/app/lib/public-api";
+import {
+  companyPositionError,
+  companyPositionOptions,
+  isOtherCompanyPosition,
+  resolveCompanyPosition,
+} from "@/app/lib/company-positions";
 import {
   AlertBanner,
   Button,
   CheckboxField,
   CountryPhoneInput,
+  SelectDropdown,
   TextInput,
   useToast,
 } from "@/app/components/ui";
@@ -34,6 +52,12 @@ export default function RegisterInsurerApplicantPage() {
   const [companyPhone, setCompanyPhone] = useState("");
   const [representativeName, setRepresentativeName] = useState("");
   const [representativeTitle, setRepresentativeTitle] = useState("");
+  const [otherPosition, setOtherPosition] = useState("");
+  const [onboardingChoice, setOnboardingChoice] =
+    useState<CompanyOnboardingChoice>("trial");
+  const [preferredPlanCode, setPreferredPlanCode] = useState("starter");
+  const [planOptions, setPlanOptions] =
+    useState<PlanOptionItem[]>(DEFAULT_PLAN_OPTIONS);
   const [agreed, setAgreed] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -41,6 +65,30 @@ export default function RegisterInsurerApplicantPage() {
 
   useEffect(() => {
     setStatusHref(pendingCompanyTrackHref(readPendingCompanyRegistration()));
+    const searchParams = new URLSearchParams(window.location.search);
+    const planParam = searchParams.get("plan");
+    const modeParam = searchParams.get("mode");
+    const mappedPlan = mapPlanQueryToCode(planParam);
+    if (planParam) {
+      setPreferredPlanCode(mappedPlan);
+    }
+    if (modeParam || planParam) {
+      setOnboardingChoice(mapModeQueryToChoice(modeParam, mappedPlan));
+    }
+
+    let cancelled = false;
+    void nestListPublicPlans()
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) {
+          setPlanOptions(toPlanOptionItems(rows));
+        }
+      })
+      .catch(() => {
+        // Keep default plan options when the catalog endpoint is unavailable.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSubmit(event: React.FormEvent) {
@@ -72,9 +120,16 @@ export default function RegisterInsurerApplicantPage() {
       nextErrors.representativeName =
         "Enter the authorized representative's full name.";
     }
-    if (!representativeTitle.trim()) {
-      nextErrors.representativeTitle =
-        "Enter the representative's company position.";
+    const positionError = companyPositionError(
+      representativeTitle,
+      otherPosition
+    );
+    if (positionError) {
+      if (isOtherCompanyPosition(representativeTitle)) {
+        nextErrors.otherPosition = positionError;
+      } else {
+        nextErrors.representativeTitle = positionError;
+      }
     }
 
     if (!agreed) {
@@ -90,14 +145,26 @@ export default function RegisterInsurerApplicantPage() {
       return;
     }
 
+    const contactPosition = resolveCompanyPosition(
+      representativeTitle,
+      otherPosition
+    );
+
     setSubmitting(true);
     try {
+      const onboardingNote = buildOnboardingRequirementNote({
+        choice: onboardingChoice,
+        planCode: preferredPlanCode,
+        plans: planOptions,
+      });
       const bundle = await nestRegisterCompany({
         companyLegalName: companyLegalName.trim(),
         contactEmail: email.trim().toLowerCase(),
         contactPhone: normalizedPhone ?? companyPhone,
         contactPersonName: representativeName.trim(),
-        contactPosition: representativeTitle.trim(),
+        contactPosition,
+        preferredPlanCode,
+        additionalRequirements: onboardingNote,
       });
       const reference = bundle.application.id;
       const contactEmail = email.trim().toLowerCase();
@@ -106,9 +173,11 @@ export default function RegisterInsurerApplicantPage() {
         email: contactEmail,
         legalName: companyLegalName.trim(),
         phone: normalizedPhone ?? companyPhone,
-        representativeTitle: representativeTitle.trim(),
+        representativeTitle: contactPosition,
         representativeName: representativeName.trim(),
         reference,
+        preferredPlanCode,
+        onboardingChoice,
       });
       setStatusHref(pendingCompanyTrackHref({ reference, email: contactEmail }));
 
@@ -147,12 +216,6 @@ export default function RegisterInsurerApplicantPage() {
         <h1 className="font-display text-3xl tracking-tight text-navy">
           Register company
         </h1>
-        <p className="text-sm text-navy/65">
-          For insurance companies. After you register, AcciSure emails a 6-digit
-          code and assigns an application reference. Sign in opens only after a
-          platform admin approves the application, which emails the invitation
-          to this register address, and you activate that invitation.
-        </p>
       </div>
 
       {formError && (
@@ -207,15 +270,34 @@ export default function RegisterInsurerApplicantPage() {
             leftIcon={<User className="h-4 w-4" />}
             error={errors.representativeName}
           />
-          <TextInput
+          <SelectDropdown
             label="Position at company"
             required
             value={representativeTitle}
             onChange={(event) => setRepresentativeTitle(event.target.value)}
-            placeholder=""
+            placeholder="Select position"
+            options={companyPositionOptions()}
             error={errors.representativeTitle}
           />
         </div>
+        {isOtherCompanyPosition(representativeTitle) ? (
+          <TextInput
+            label="Other position"
+            required
+            value={otherPosition}
+            onChange={(event) => setOtherPosition(event.target.value)}
+            placeholder=""
+            error={errors.otherPosition}
+          />
+        ) : null}
+
+        <CompanyPlanChoice
+          choice={onboardingChoice}
+          onChoiceChange={setOnboardingChoice}
+          selectedPlanCode={preferredPlanCode}
+          onPlanCodeChange={setPreferredPlanCode}
+          plans={planOptions}
+        />
 
         <CheckboxField
           checked={agreed}

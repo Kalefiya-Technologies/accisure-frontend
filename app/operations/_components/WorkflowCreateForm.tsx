@@ -17,10 +17,28 @@ import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import { useNotifications } from "@/app/context/NotificationContext";
 import type { Permission } from "@/app/lib/auth-types";
 import { ASSESSMENT_SEVERITIES } from "@/app/lib/assessments-api";
-import { fetchAiProviderStatus, suggestDamage, suggestFraud } from "@/app/lib/ai-api";
+import {
+  damageSuggestionFromClaim,
+  fetchAiProviderStatus,
+  nvidiaFillBlockedReason,
+  suggestDamage,
+  suggestFraud,
+} from "@/app/lib/ai-api";
+import { listClaims, type Claim } from "@/app/lib/claims-api";
 import { listEligibleInvestigators } from "@/app/lib/investigations-api";
-import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 import { isRealInsurerScope } from "@/app/lib/insurer-scope";
+import {
+  listPayableClaims,
+  payableClaimSelectOptions,
+  settlementDraftFromPayableClaim,
+  type PayableClaim,
+} from "@/app/lib/finance-api";
+import {
+  listRecoveryCounterparties,
+  type RecoveryCounterparty,
+} from "@/app/lib/recovery-api";
 import {
   saveAiAssessment,
   saveFraudCase,
@@ -78,6 +96,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const state = useScopedOpsState(rawState);
   const { emitSystemNotification } = useNotifications();
   const { showToast } = useToast();
+  const nestOn = useCompanyApiSession();
   const meta = SECTION_META[section];
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -86,23 +105,67 @@ export function WorkflowCreateForm({ section }: { section: string }) {
   const [remoteInvestigators, setRemoteInvestigators] = useState<
     Array<{ id: string; name: string }>
   >([]);
+  const [payableClaims, setPayableClaims] = useState<PayableClaim[]>([]);
+  const [assessmentClaims, setAssessmentClaims] = useState<Claim[]>([]);
+  const [recoveryCounterparties, setRecoveryCounterparties] = useState<
+    RecoveryCounterparty[]
+  >([]);
 
   useEffect(() => {
-    if (section !== "investigations" || !isCompanyApiSession()) return;
+    if (section !== "investigations" || !nestOn) return;
     void listEligibleInvestigators()
       .then((rows) => setRemoteInvestigators(rows))
       .catch(() => setRemoteInvestigators([]));
-  }, [section]);
+  }, [section, nestOn]);
 
   useEffect(() => {
-    if (!isCompanyApiSession()) {
+    if (section !== "settlements" || !nestOn) {
+      setPayableClaims([]);
+      return;
+    }
+    void listPayableClaims()
+      .then((rows) => setPayableClaims(rows))
+      .catch((caught) => {
+        setPayableClaims([]);
+        setError(nestErrorMessage(caught));
+      });
+  }, [section, nestOn]);
+
+  useEffect(() => {
+    if (section !== "assessments" || !nestOn) {
+      setAssessmentClaims([]);
+      return;
+    }
+    void listClaims()
+      .then((rows) => setAssessmentClaims(rows))
+      .catch((caught) => {
+        setAssessmentClaims([]);
+        setError(nestErrorMessage(caught));
+      });
+  }, [section, nestOn]);
+
+  useEffect(() => {
+    if (!nestOn) {
       setAiConfigured(false);
       return;
     }
     void fetchAiProviderStatus()
       .then((status) => setAiConfigured(status.configured))
       .catch(() => setAiConfigured(false));
-  }, []);
+  }, [nestOn]);
+
+  useEffect(() => {
+    if (section !== "recovery" || !nestOn) {
+      setRecoveryCounterparties([]);
+      return;
+    }
+    void listRecoveryCounterparties()
+      .then((rows) => setRecoveryCounterparties(rows))
+      .catch((caught) => {
+        setRecoveryCounterparties([]);
+        setError(nestErrorMessage(caught));
+      });
+  }, [section, nestOn]);
   const [values, setValues] = useState<Record<string, string>>(() =>
     section === "premium-rules"
       ? ({
@@ -118,24 +181,45 @@ export function WorkflowCreateForm({ section }: { section: string }) {
             severity: "Moderate",
             confidence: "80",
           } satisfies Record<string, string>)
-        : ({} as Record<string, string>)
+        : section === "recovery"
+          ? ({ counterpartyKind: "ACCISURE" } satisfies Record<string, string>)
+          : ({} as Record<string, string>)
   );
 
-  const claimOptions = useMemo(
-    () => [
+  const claimOptions = useMemo(() => {
+    if (section === "settlements" && nestOn) {
+      return payableClaimSelectOptions(payableClaims);
+    }
+    if (section === "assessments" && nestOn) {
+      return [
+        { value: "", label: "Select claim" },
+        ...assessmentClaims.map((claim) => ({
+          value: claim.id,
+          label: `${claim.referenceNumber} · ${claim.status}`,
+        })),
+      ];
+    }
+    const claims =
+      section === "settlements"
+        ? state.claims.filter((claim) =>
+            ["Approved", "Partially Approved", "Settlement Pending"].includes(
+              claim.status
+            )
+          )
+        : state.claims;
+    return [
       { value: "", label: "Select claim" },
-      ...state.claims.map((claim) => ({
+      ...claims.map((claim) => ({
         value: claim.id,
         label: `${claim.referenceNumber} · ${claim.status}`,
       })),
-    ],
-    [state.claims]
-  );
+    ];
+  }, [assessmentClaims, nestOn, payableClaims, section, state.claims]);
 
   const investigatorOptions = useMemo(
     () => [
       { value: "", label: "Assign later" },
-      ...(isCompanyApiSession()
+      ...(nestOn
         ? remoteInvestigators.map((row) => ({ value: row.id, label: row.name }))
         : accounts
             .filter((account) =>
@@ -149,7 +233,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
               label: `${account.firstName} ${account.lastName}`,
             }))),
     ],
-    [accounts, currentUser?.id, remoteInvestigators]
+    [accounts, currentUser?.id, nestOn, remoteInvestigators]
   );
 
   if (!meta) {
@@ -168,41 +252,37 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
   async function fillDamageFromNvidia() {
     setError(null);
-    if (!isCompanyApiSession()) {
+    if (!nestOn) {
       setError(
         "NVIDIA suggestions need a company sign-in. You can still type the fields."
       );
       return;
     }
-    const claim = state.claims.find((entry) => entry.id === values.claimId);
-    const accident = state.accidents.find(
-      (entry) =>
-        entry.id === (values.accidentId || claim?.accidentId)
+    const blocked = nvidiaFillBlockedReason(
+      values.claimId ?? "",
+      assessmentClaims.length
     );
-    const description = (
-      accident?.description ||
-      claim?.description ||
-      values.explanation ||
-      ""
-    ).trim();
-    if (description.length < 15) {
-      setError(
-        "Select a claim (or accident) with a description of at least 15 characters, or type an explanation first."
-      );
+    if (blocked) {
+      setError(blocked);
       return;
     }
+    let request: { claimId: string; notes?: string };
+    try {
+      request = damageSuggestionFromClaim(
+        values.claimId ?? "",
+        values.explanation
+      );
+    } catch (caught) {
+      setError(nestErrorMessage(caught));
+      return;
+    }
+    const selected = assessmentClaims.find((claim) => claim.id === request.claimId);
     setSuggesting(true);
     try {
-      const photo = accident?.attachments.find((attachment) =>
-        attachment.fileType === "image/jpeg" || attachment.fileType === "image/png"
-      );
-      const suggestion = await suggestDamage({
-        description,
-        notes: values.explanation?.trim() || undefined,
-        ...(photo ? { attachmentId: photo.id } : {}),
-      });
+      const suggestion = await suggestDamage(request);
       setValues((current) => ({
         ...current,
+        accidentId: current.accidentId || selected?.accidentId || "",
         damageTypes: suggestion.damageTypes.join(", "),
         severity: suggestion.severity,
         confidence: suggestion.confidence,
@@ -223,7 +303,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
   async function fillFraudFromNvidia() {
     setError(null);
-    if (!isCompanyApiSession()) {
+    if (!nestOn) {
       setError(
         "NVIDIA risk signals need a company sign-in. You can still type the fields."
       );
@@ -282,18 +362,39 @@ export function WorkflowCreateForm({ section }: { section: string }) {
       setSaving(false);
     } else if (section === "recovery") {
       setSaving(true);
+      const counterpartyKind =
+        values.counterpartyKind === "EXTERNAL" ? "EXTERNAL" : "ACCISURE";
+      const selectedCompany = recoveryCounterparties.find(
+        (row) => row.id === values.counterpartyCompanyId
+      );
       result = await saveRecoveryCase(currentUser.id, {
         claimId: values.claimId ?? "",
-        thirdParty: values.thirdParty ?? "",
+        thirdParty:
+          counterpartyKind === "ACCISURE"
+            ? selectedCompany?.legalName ?? values.thirdParty ?? ""
+            : values.thirdParty ?? "",
         amountToRecover: Number(values.amountToRecover),
         correspondence: values.correspondence,
         insurerId: scopedInsurer,
+        counterpartyKind,
+        counterpartyCompanyId: values.counterpartyCompanyId,
+        officialEmail: values.officialEmail,
       });
       setSaving(false);
     } else if (section === "settlements") {
+      const selectedPayable = payableClaims.find(
+        (claim) => claim.id === values.claimId
+      );
+      const selectedLocal = state.claims.find(
+        (claim) => claim.id === values.claimId
+      );
       setSaving(true);
       result = await saveSettlement(currentUser.id, {
-        claimId: values.claimId ?? "",
+        claimId:
+          selectedPayable?.referenceNumber ??
+          selectedLocal?.referenceNumber ??
+          values.claimId ??
+          "",
         kind: values.kind === "Repair-based" ? "Repair-based" : "Cash in lieu",
         amount: values.amount ?? "",
         breakdown: values.breakdown ?? "",
@@ -406,7 +507,41 @@ export function WorkflowCreateForm({ section }: { section: string }) {
               required
               value={values.claimId ?? ""}
               options={claimOptions}
-              onChange={(event) => setField("claimId", event.target.value)}
+              helperText={
+                section === "settlements" &&
+                nestOn &&
+                payableClaims.length === 0
+                  ? "No approved claims are waiting for payment."
+                  : section === "assessments" &&
+                      nestOn &&
+                      assessmentClaims.length === 0
+                    ? "No claims yet. Register a claim with an accident description and photo first."
+                    : section === "assessments"
+                      ? "NVIDIA reads this claim's accident description and damage photo."
+                      : undefined
+              }
+              onChange={(event) => {
+                const claimId = event.target.value;
+                const payable = payableClaims.find((claim) => claim.id === claimId);
+                if (payable) {
+                  const draft = settlementDraftFromPayableClaim(payable);
+                  setValues((current) => ({
+                    ...current,
+                    claimId,
+                    payee: current.payee?.trim() ? current.payee : draft.payee,
+                    amount: current.amount?.trim() ? current.amount : draft.amount,
+                  }));
+                  return;
+                }
+                const assessmentClaim = assessmentClaims.find(
+                  (claim) => claim.id === claimId
+                );
+                setValues((current) => ({
+                  ...current,
+                  claimId,
+                  accidentId: assessmentClaim?.accidentId ?? current.accidentId,
+                }));
+              }}
             />
           )}
 
@@ -456,12 +591,63 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
           {section === "recovery" ? (
             <>
-              <TextInput
-                label="Responsible third party"
+              <SelectDropdown
+                label="Receiving insurer"
                 required
-                value={values.thirdParty ?? ""}
-                onChange={(event) => setField("thirdParty", event.target.value)}
+                value={values.counterpartyKind ?? "ACCISURE"}
+                options={[
+                  { value: "ACCISURE", label: "AcciSure company" },
+                  { value: "EXTERNAL", label: "External insurer" },
+                ]}
+                onChange={(event) =>
+                  setField("counterpartyKind", event.target.value)
+                }
               />
+              {(values.counterpartyKind ?? "ACCISURE") === "ACCISURE" ? (
+                <SelectDropdown
+                  label="AcciSure company"
+                  required
+                  value={values.counterpartyCompanyId ?? ""}
+                  options={[
+                    { value: "", label: "Select insurer" },
+                    ...recoveryCounterparties.map((row) => ({
+                      value: row.id,
+                      label: row.tradeName
+                        ? `${row.legalName} (${row.tradeName})`
+                        : row.legalName,
+                    })),
+                  ]}
+                  helperText={
+                    nestOn && recoveryCounterparties.length === 0
+                      ? "No other AcciSure insurers are available. Choose External insurer to email a demand."
+                      : "The demand is delivered in-app when you issue notice."
+                  }
+                  onChange={(event) =>
+                    setField("counterpartyCompanyId", event.target.value)
+                  }
+                />
+              ) : (
+                <>
+                  <TextInput
+                    label="External insurer legal name"
+                    required
+                    value={values.thirdParty ?? ""}
+                    onChange={(event) =>
+                      setField("thirdParty", event.target.value)
+                    }
+                  />
+                  <TextInput
+                    label="Official email"
+                    type="email"
+                    required
+                    value={values.officialEmail ?? ""}
+                    onChange={(event) =>
+                      setField("officialEmail", event.target.value)
+                    }
+                    helperText="Issue notice emails the official PDF demand to this address."
+                  />
+                </>
+              )}
               <TextInput
                 label="Amount to recover"
                 required
@@ -691,27 +877,24 @@ export function WorkflowCreateForm({ section }: { section: string }) {
 
           {section === "assessments" ? (
             <>
-              <AlertBanner
-                type="info"
-                title="NVIDIA is assistive only"
-                message="Ask NVIDIA to fill suggestion fields. You still Accept, Edit or Reject. This never approves or settles the claim."
-              />
-              {isCompanyApiSession() && aiConfigured === false ? (
-                <p className="text-xs text-navy/70">
-                  NVIDIA API is not configured on the server. Enter assessment fields
-                  manually.
-                </p>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  loading={suggesting}
-                  disabled={isCompanyApiSession() && aiConfigured === null}
-                  onClick={() => void fillDamageFromNvidia()}
-                >
-                  Fill with NVIDIA suggestion
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                loading={suggesting}
+                disabled={
+                  nestOn &&
+                  (aiConfigured === null ||
+                    Boolean(
+                      nvidiaFillBlockedReason(
+                        values.claimId ?? "",
+                        assessmentClaims.length
+                      )
+                    ))
+                }
+                onClick={() => void fillDamageFromNvidia()}
+              >
+                Fill with NVIDIA suggestion
+              </Button>
               <TextInput
                 label="Accident ID"
                 value={values.accidentId ?? ""}
@@ -765,7 +948,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                 value={values.reasons ?? ""}
                 onChange={(event) => setField("reasons", event.target.value)}
               />
-              {isCompanyApiSession() && aiConfigured === false ? (
+              {nestOn && aiConfigured === false ? (
                 <p className="text-xs text-navy/70">
                   NVIDIA API is not configured. Type risk indicators yourself.
                 </p>
@@ -774,7 +957,7 @@ export function WorkflowCreateForm({ section }: { section: string }) {
                   type="button"
                   variant="outline"
                   loading={suggesting}
-                  disabled={isCompanyApiSession() && aiConfigured === null}
+                  disabled={nestOn && aiConfigured === null}
                   onClick={() => void fillFraudFromNvidia()}
                 >
                   Fill NVIDIA risk indicators

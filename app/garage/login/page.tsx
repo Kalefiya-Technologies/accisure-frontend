@@ -183,9 +183,9 @@ export default function GarageLoginPage() {
         )}
 
         <p className="text-center text-xs text-navy/60">
-          Insurer staff?{" "}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
-            Sign in on the Company Portal
+          New workshop supplier?{" "}
+          <Link href="/garage/register" className="font-semibold text-primary hover:underline">
+            Register your garage
           </Link>
         </p>
       </div>

@@ -44,7 +44,7 @@ export default function CustomerPortalPage() {
   if (loading) {
     return (
       <AuthPageShell maxWidth="lg">
-        <PageLoader label="Loading your policyholder portal..." />
+        <PageLoader />
       </AuthPageShell>
     );
   }

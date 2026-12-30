@@ -152,6 +152,7 @@ test("turns refusals and network failures into messages", async () => {
 
 test("knows which context actions are CRM actions", () => {
   expect(isCrmAction("activatePolicy")).toBe(true);
+  expect(isCrmAction("renewPolicy")).toBe(true);
   expect(isCrmAction("createAccident")).toBe(true);
   expect(isCrmAction("addAccidentAttachment")).toBe(true);
   expect(isCrmAction("createClaim")).toBe(true);

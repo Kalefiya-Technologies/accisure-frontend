@@ -21,7 +21,14 @@ vi.mock("next/link", () => ({
 }));
 
 const baseAuth = {
-  currentUser: { id: "owner", firstName: "Jo", lastName: "Li", email: "jo@example.test", roles: ["Vehicle Owner"] },
+  currentUser: {
+    id: "owner",
+    firstName: "Jo",
+    lastName: "Li",
+    email: "jo@example.test",
+    roles: ["Vehicle Owner"],
+    companyLegalName: undefined as string | undefined,
+  },
   effectivePermissions: ["claim:view", "notification:view"],
   logout: vi.fn(),
 };
@@ -112,6 +119,46 @@ test("keeps permitted navigation during and after a failed same-account refresh"
     auth = baseAuth;
     fetchDashboard.mockRestore();
     vi.unstubAllGlobals();
+  }
+});
+
+test("shows the company legal name in workspace chrome", () => {
+  auth = {
+    ...baseAuth,
+    currentUser: {
+      ...baseAuth.currentUser,
+      companyLegalName: "kalfiya techinologu",
+      roles: ["Management"],
+    },
+  };
+  try {
+    const markup = renderShell({ children: "Dashboard content" });
+    expect(markup).toContain("kalfiya techinologu");
+    expect(markup).not.toContain("Insurer workspace");
+  } finally {
+    auth = baseAuth;
+  }
+});
+
+test("labels the profile menu with the signed-in person on every workspace", () => {
+  auth = {
+    ...baseAuth,
+    currentUser: {
+      ...baseAuth.currentUser,
+      firstName: "kalkidan",
+      lastName: "fisha",
+      email: "+251924704376",
+      companyLegalName: "kalfiya techinologu",
+      roles: ["Underwriter"],
+    },
+  };
+  try {
+    const markup = renderShell({ children: "Underwriter content" });
+    expect(markup).toContain('aria-label="Profile menu for kalkidan fisha"');
+    expect(markup).toContain("kalkidan fisha");
+    expect(markup).not.toContain("malefiya abebawu");
+  } finally {
+    auth = baseAuth;
   }
 });
 

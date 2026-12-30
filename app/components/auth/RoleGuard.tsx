@@ -69,22 +69,15 @@ export function RoleGuard({
     signInPath,
   ]);
 
-  if (!isHydrated) {
-    return (
-      <div className="mx-auto max-w-5xl p-6">
-        <PageLoader label="Initializing the AcciSure platform..." />
-      </div>
-    );
-  }
-
   if (
+    !isHydrated ||
     !currentUser ||
     accessAllowed !== true ||
     !hasRequiredPermission
   ) {
     return (
       <div className="mx-auto max-w-5xl p-6">
-        <PageLoader label="Verifying access permissions..." />
+        <PageLoader />
       </div>
     );
   }

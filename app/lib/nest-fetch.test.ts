@@ -157,6 +157,22 @@ describe("nestFetch", () => {
     });
   });
 
+  it("shows the real Error message instead of a generic fallback", async () => {
+    const { client } = await setup();
+    expect(
+      client.nestErrorMessage(
+        new Error("Select a claim first so NVIDIA can read the accident and photos.")
+      )
+    ).toBe("Select a claim first so NVIDIA can read the accident and photos.");
+  });
+
+  it("keeps the generic fallback for unknown thrown values", async () => {
+    const { client } = await setup();
+    expect(client.nestErrorMessage("not-an-error")).toBe(
+      "Something went wrong. Try again."
+    );
+  });
+
   it("is a company API session only for company tokens", async () => {
     const { client, session } = await setup();
     expect(client.isCompanyApiSession()).toBe(true);

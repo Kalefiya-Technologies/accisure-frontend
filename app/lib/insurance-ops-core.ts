@@ -90,6 +90,24 @@ export function addCalendarMonths(date: string, months: number): string {
   ].join("-");
 }
 
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+export function nextPolicyTerm(
+  startDate: string,
+  endDate: string
+): { startDate: string; endDate: string } {
+  const nextStart = addDays(endDate, 1);
+  const spanDays = Math.round(
+    (Date.parse(`${endDate}T00:00:00.000Z`) -
+      Date.parse(`${startDate}T00:00:00.000Z`)) /
+      86_400_000
+  );
+  return { startDate: nextStart, endDate: addDays(nextStart, spanDays) };
+}
+
 export function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
@@ -1608,6 +1626,58 @@ export function activatePolicy(
     state: next,
     result: { ok: true, id: policyId, ids: invoices.map((invoice) => invoice.id) },
   };
+}
+
+export function renewPolicy(
+  state: InsuranceOpsState,
+  actor: OpsActor,
+  policyId: string
+): OpsMutation {
+  const permissionError = denied(state, actor, "policy:create");
+  if (permissionError) return permissionError;
+  const current = state.policies.find((policy) => policy.id === policyId);
+  if (!current || !policyVisibleToInsurer(current, staffInsurerId(actor))) {
+    return failed(state, "Policy not found");
+  }
+  const status = derivePolicyStatus(current, todayDateOnly());
+  if (status !== "Active" && status !== "Expired") {
+    return failed(state, "Only Active or Expired policies can be renewed");
+  }
+  const openRenewal = state.policies.find(
+    (policy) =>
+      policy.renewedFromPolicyId === policyId && policy.status !== "Cancelled"
+  );
+  if (openRenewal) {
+    return failed(state, "This policy already has an open renewal");
+  }
+  const term = nextPolicyTerm(current.startDate, current.endDate);
+  const draft: Policy = {
+    ...current,
+    id: createId("policy"),
+    policyNumber: createId("POL").toUpperCase(),
+    startDate: term.startDate,
+    endDate: term.endDate,
+    status: "Draft",
+    renewedFromPolicyId: current.id,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  if (!policyOwnershipIsValid(state, draft)) {
+    return failed(state, "Customer does not own the vehicle on policy start");
+  }
+  const next = withActivity(
+    { ...state, policies: [...state.policies, draft] },
+    activity(
+      actor,
+      "policy",
+      draft.id,
+      "renewed",
+      `Renewed from ${current.policyNumber}`,
+      draft.customerId,
+      { fromPolicyId: current.id }
+    )
+  );
+  return { state: next, result: { ok: true, id: draft.id } };
 }
 
 export function cancelPolicy(

@@ -30,6 +30,7 @@ import {
   DataTable,
   DataTableColumn,
   PageHeader,
+  PageLoader,
   Pagination,
   PasswordInput,
   SearchInput,
@@ -55,7 +56,6 @@ const ALL_ROLES: UserRole[] = [
   "Customer Service",
   "Auditor",
   "Management",
-  "Traffic Police",
   "Platform Administrator",
 ];
 
@@ -854,13 +854,7 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-navy/60">
-          Loading administration workspace...
-        </div>
-      }
-    >
+    <Suspense fallback={<PageLoader />}>
       <AdminUsersContent />
     </Suspense>
   );

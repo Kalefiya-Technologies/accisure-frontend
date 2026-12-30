@@ -63,4 +63,31 @@ describe("staff workflow", () => {
     expect(outstandingRecovery(paid.state.recoveries[0])).toBe(3000);
     expect(paid.state.recoveries[0].status).toBe("Partial");
   });
+
+  it("requires an AcciSure company or an external insurer name and email", () => {
+    const missingCompany = createRecoveryCase(EMPTY_WORKFLOW, "USR-1", {
+      claimId: "claim-1",
+      thirdParty: "",
+      amountToRecover: 1000,
+      counterpartyKind: "ACCISURE",
+    });
+    expect(missingCompany.ok).toBe(false);
+
+    const missingEmail = createRecoveryCase(EMPTY_WORKFLOW, "USR-1", {
+      claimId: "claim-1",
+      thirdParty: "Outside Insurer",
+      amountToRecover: 1000,
+      counterpartyKind: "EXTERNAL",
+    });
+    expect(missingEmail.ok).toBe(false);
+
+    const external = createRecoveryCase(EMPTY_WORKFLOW, "USR-1", {
+      claimId: "claim-1",
+      thirdParty: "Outside Insurer",
+      amountToRecover: 1000,
+      counterpartyKind: "EXTERNAL",
+      officialEmail: "claims@outside.example",
+    });
+    expect(external.ok).toBe(true);
+  });
 });

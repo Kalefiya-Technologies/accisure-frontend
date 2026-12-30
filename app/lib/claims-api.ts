@@ -11,6 +11,8 @@ import type {
   PolicyStatus,
   ProductType,
 } from "@/app/lib/insurance-ops-types";
+
+export type { Claim };
 import { nestFetch, nestFetchBlob } from "@/app/lib/nest-fetch";
 
 const CRM = "/api/v1/company";
@@ -374,6 +376,15 @@ export async function downloadClaimAttachment(downloadPath: string): Promise<Blo
     throw new Error("This file is not stored on the server.");
   }
   return nestFetchBlob(downloadPath);
+}
+
+export async function listClaims(): Promise<Claim[]> {
+  const rows = await nestFetch<NestClaim[]>(`${CRM}/claims?take=200`);
+  return rows.map(mapClaim);
+}
+
+export async function fetchClaim(claimId: string): Promise<Claim> {
+  return mapClaim(await nestFetch<NestClaim>(`${CRM}/claims/${claimId}`));
 }
 
 export function listClaimAssignees() {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "@/app/lib/insurance-ops-test-seed";
 import type { InsuranceOpsState, PaymentTransaction } from "@/app/lib/insurance-ops-types";
 import {
   buildPremiumListRows,

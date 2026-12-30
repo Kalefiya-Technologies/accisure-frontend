@@ -62,7 +62,7 @@ export function LoginEcosystemHero() {
           AcciSure
         </p>
         <h2 className="max-w-xl text-2xl font-semibold leading-snug text-navy sm:text-3xl">
-          Motor insurance tools built for insurance companies
+          Car insurance tools built for insurance companies
         </h2>
         <p className="max-w-lg text-base leading-relaxed text-navy/70">
           Your company gets its own secure space to look after customers,

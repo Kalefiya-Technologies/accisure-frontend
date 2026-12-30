@@ -8,10 +8,12 @@ import {
 } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
-import { garageRepairsByStatus, linkedGarage } from "@/app/lib/garage-portal";
+import { garageRepairsByStatusForIds, linkedGarage } from "@/app/lib/garage-portal";
+import { isGarageSupplierSession } from "@/app/lib/nest-fetch";
 import type { RepairJob } from "@/app/lib/staff-workflow-core";
 import {
   EMPTY_WORKFLOW,
+  readGarageSupplier,
   readWorkflow,
   subscribeWorkflow,
 } from "@/app/lib/staff-workflow-store";
@@ -21,12 +23,23 @@ function useWorkflow() {
   return useSyncExternalStore(subscribeWorkflow, readWorkflow, () => EMPTY_WORKFLOW);
 }
 
+function useSupplier() {
+  return useSyncExternalStore(subscribeWorkflow, readGarageSupplier, () => null);
+}
+
 export default function GarageCompletedPage() {
   const { currentUser } = useAuth();
   const workflow = useWorkflow();
+  const supplier = useSupplier();
+  const isSupplier = isGarageSupplierSession();
   const garage = linkedGarage(workflow, currentUser?.id);
-  const rows = garage
-    ? garageRepairsByStatus(workflow, garage.id, "Completed")
+  const garageIds = isSupplier
+    ? (supplier?.partnerships ?? []).map((p) => p.garageId)
+    : garage
+      ? [garage.id]
+      : [];
+  const rows = garageIds.length
+    ? garageRepairsByStatusForIds(workflow, garageIds, "Completed")
     : [];
 
   const columns: DataTableColumn<RepairJob>[] = [
@@ -71,14 +84,14 @@ export default function GarageCompletedPage() {
   ];
 
   return (
-    <GarageGuard breadcrumbs={[{ label: "Completed Repairs" }]}>
+    <GarageGuard requiredPermission="repair:manage" breadcrumbs={[{ label: "Completed Repairs" }]}>
       <div className="space-y-5">
         <PageHeader
           title="Completed Repairs"
           description="Finished jobs from your garage. Insurer settlement remains on the company side."
         />
 
-        {!garage ? (
+        {!isSupplier && !garage ? (
           <p className={`${panel} p-5 text-sm text-navy/70`}>
             Link a garage profile to see completed repairs.
           </p>

@@ -74,6 +74,10 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "investigation:view",
   "investigation:manage",
   "garage:view",
+  "garage:manage",
+  "garage:users:manage",
+  "garage:partnership:apply",
+  "garage:invoice:manage",
   "repair:manage",
   "quotation:manage",
   "payment:view",
@@ -104,10 +108,52 @@ export const ALL_GRANULAR_PERMISSIONS: Permission[] = [
   "platform:view",
   "insurer-application:view",
   "insurer-application:edit",
+  "police:org:view",
+  "police:org:manage",
+  "police:guest:view",
   "police:view",
   "police:refer",
   "police:investigate",
   "police:record-report",
+  "assessor:org:view",
+  "assessor:org:manage",
+  "assessor:view",
+  "assessor:assign",
+  "assessor:inspect",
+  "assessor:submit",
+  "assessor:instruct",
+  "subscription:company:view",
+  "subscription:company:manage",
+  "subscription:platform:view",
+  "subscription:platform:manage",
+  "subscription:plan:manage",
+  "subscription:payment:verify",
+  "subscription:report:view",
+  "rsifs:refer",
+  "rsifs:org:view",
+  "rsifs:org:manage",
+  "rsifs:users:view",
+  "rsifs:users:manage",
+  "rsifs:referral:view",
+  "rsifs:referral:review",
+  "rsifs:claim:register",
+  "rsifs:victim:manage",
+  "rsifs:document:view",
+  "rsifs:document:upload",
+  "rsifs:eligibility:review",
+  "rsifs:assessment:view",
+  "rsifs:assessment:write",
+  "rsifs:assessment:submit",
+  "rsifs:committee:decide",
+  "rsifs:formula:view",
+  "rsifs:formula:draft",
+  "rsifs:formula:approve",
+  "rsifs:payment:view",
+  "rsifs:payment:record",
+  "rsifs:report:view",
+  "rsifs:audit:view",
+  "platform.rsifs.read",
+  "platform.rsifs.write",
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -153,6 +199,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accident:review",
     "police:view",
     "police:refer",
+    "rsifs:refer",
+    "assessor:view",
+    "assessor:instruct",
     "claim:view",
     "claim:create",
     "claim:edit",
@@ -173,6 +222,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accident:view",
     "claim:view",
     "claim:evaluate",
+    "assessor:view",
+    "assessor:instruct",
     "assessment:view",
     "assessment:review",
     "notification:view",
@@ -182,6 +233,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "dashboard:view",
     "accident:view",
     "claim:view",
+    "assessor:view",
+    "assessor:instruct",
     "investigation:view",
     "investigation:manage",
     "notification:view",
@@ -191,8 +244,32 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   "Garage Manager": [
     "dashboard:view",
     "garage:view",
+    "garage:users:manage",
+    "garage:partnership:apply",
     "repair:manage",
     "quotation:manage",
+    "garage:invoice:manage",
+    "notification:view",
+    "profile:password",
+  ],
+  "Garage Tender Officer": [
+    "dashboard:view",
+    "garage:view",
+    "quotation:manage",
+    "notification:view",
+    "profile:password",
+  ],
+  "Garage Operations Officer": [
+    "dashboard:view",
+    "garage:view",
+    "repair:manage",
+    "notification:view",
+    "profile:password",
+  ],
+  "Garage Finance Officer": [
+    "dashboard:view",
+    "garage:view",
+    "garage:invoice:manage",
     "notification:view",
     "profile:password",
   ],
@@ -223,6 +300,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "role:manage",
     "notification:view",
     "profile:password",
+    "subscription:platform:view",
+    "subscription:platform:manage",
+    "subscription:plan:manage",
+    "subscription:payment:verify",
+    "subscription:report:view",
+    "platform.rsifs.read",
+    "platform.rsifs.write",
   ],
   "System Administrator": [
     "platform:view",
@@ -230,6 +314,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "role:manage",
     "notification:view",
     "profile:password",
+    "subscription:platform:view",
+    "subscription:platform:manage",
+    "platform.rsifs.read",
+    "platform.rsifs.write",
+    "subscription:plan:manage",
+    "subscription:payment:verify",
+    "subscription:report:view",
   ],
   Underwriter: [
     "dashboard:view",
@@ -299,6 +390,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "accident:edit",
     "claim:view",
     "claim:create",
+    "rsifs:refer",
     "notification:view",
     "profile:password",
   ],
@@ -330,6 +422,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "premium-rule:view",
     "premium-rule:approve",
     "accident:view",
+    "rsifs:refer",
     "claim:view",
     "assessment:view",
     "investigation:view",
@@ -342,25 +435,166 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     "analytics:view",
     "notification:view",
     "profile:password",
+    "subscription:company:view",
+    "subscription:company:manage",
   ],
-  "Traffic Police": [
+  "Traffic Police Admin": [
     "dashboard:view",
-    "accident:view",
+    "police:org:view",
+    "police:org:manage",
+    "police:guest:view",
     "police:view",
     "police:investigate",
     "police:record-report",
     "notification:view",
     "profile:password",
   ],
+  "Traffic Police": [
+    "dashboard:view",
+    "police:guest:view",
+    "police:view",
+    "police:refer",
+    "police:investigate",
+    "police:record-report",
+    "notification:view",
+    "profile:password",
+  ],
+  "Accident Investigator": [
+    "dashboard:view",
+    "police:view",
+    "police:investigate",
+    "police:record-report",
+    "notification:view",
+    "profile:password",
+  ],
+  "Assessor Firm Admin": [
+    "dashboard:view",
+    "assessor:org:view",
+    "assessor:org:manage",
+    "assessor:view",
+    "assessor:assign",
+    "assessor:inspect",
+    "assessor:submit",
+    "notification:view",
+    "profile:password",
+  ],
+  "Independent Assessor": [
+    "dashboard:view",
+    "assessor:view",
+    "assessor:inspect",
+    "assessor:submit",
+    "notification:view",
+    "profile:password",
+  ],
+  "RSIFS Administrator": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:org:view",
+    "rsifs:org:manage",
+    "rsifs:users:view",
+    "rsifs:users:manage",
+    "rsifs:referral:view",
+    "rsifs:referral:review",
+    "rsifs:claim:register",
+    "rsifs:victim:manage",
+    "rsifs:document:view",
+    "rsifs:document:upload",
+    "rsifs:eligibility:review",
+    "rsifs:formula:view",
+    "rsifs:formula:draft",
+    "rsifs:report:view",
+    "rsifs:audit:view",
+  ],
+  "RSIFS Claims Officer": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:referral:view",
+    "rsifs:referral:review",
+    "rsifs:claim:register",
+    "rsifs:victim:manage",
+    "rsifs:document:view",
+    "rsifs:document:upload",
+    "rsifs:eligibility:review",
+    "rsifs:report:view",
+  ],
+  "RSIFS Assessor": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:referral:view",
+    "rsifs:document:view",
+    "rsifs:victim:manage",
+    "rsifs:assessment:view",
+    "rsifs:assessment:write",
+    "rsifs:assessment:submit",
+    "rsifs:report:view",
+  ],
+  "RSIFS Committee Approver": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:referral:view",
+    "rsifs:document:view",
+    "rsifs:assessment:view",
+    "rsifs:committee:decide",
+    "rsifs:formula:view",
+    "rsifs:formula:approve",
+    "rsifs:report:view",
+  ],
+  "RSIFS Payment Officer": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:referral:view",
+    "rsifs:document:view",
+    "rsifs:payment:view",
+    "rsifs:payment:record",
+    "rsifs:report:view",
+  ],
+  "RSIFS Auditor": [
+    "dashboard:view",
+    "notification:view",
+    "profile:password",
+    "rsifs:referral:view",
+    "rsifs:document:view",
+    "rsifs:assessment:view",
+    "rsifs:formula:view",
+    "rsifs:payment:view",
+    "rsifs:report:view",
+    "rsifs:audit:view",
+  ],
 };
 
 /** Role-specific landing path after a successful sign-in. */
 export function homePathForRoles(roles: UserRole[]): string {
-  if (roles.includes("Traffic Police")) return "/police";
+  if (roles.includes("Accident Investigator") && !roles.includes("Traffic Police") && !roles.includes("Traffic Police Admin")) {
+    return "/police/investigator";
+  }
+  if (roles.includes("Traffic Police") || roles.includes("Traffic Police Admin")) return "/police";
+  if (roles.includes("Assessor Firm Admin") || roles.includes("Independent Assessor")) return "/assessor";
   if (roles.includes("Surveyor")) return "/operations/assessments";
   if (roles.includes("Claims Fraud Investigator"))
     return "/operations/investigations";
-  if (roles.includes("Garage Manager")) return "/garage";
+  if (
+    roles.includes("Garage Manager") ||
+    roles.includes("Garage Tender Officer") ||
+    roles.includes("Garage Operations Officer") ||
+    roles.includes("Garage Finance Officer")
+  ) {
+    return "/garage";
+  }
+  if (
+    roles.includes("RSIFS Administrator") ||
+    roles.includes("RSIFS Claims Officer") ||
+    roles.includes("RSIFS Assessor") ||
+    roles.includes("RSIFS Committee Approver") ||
+    roles.includes("RSIFS Payment Officer") ||
+    roles.includes("RSIFS Auditor")
+  ) {
+    return "/rsifs";
+  }
   if (roles.includes("Salvage Buyer")) return "/buyer";
   if (roles.includes("Payment Administrator")) return "/operations/finance";
   if (roles.includes("Recovery Officer")) return "/operations/recovery";
@@ -368,7 +602,7 @@ export function homePathForRoles(roles: UserRole[]): string {
   if (roles.includes("Settlement Approver")) return "/operations/settlements";
   if (roles.includes("Underwriter")) return "/operations/premium-rules";
   if (roles.includes("Auditor")) return "/operations/audit";
-  if (roles.includes("Management")) return "/operations/analytics";
+  if (roles.includes("Management")) return "/dashboard";
   if (
     (roles.includes("Platform Administrator") || roles.includes("System Administrator")) &&
     !roles.some(isInsurerWorkspaceRole)
@@ -416,6 +650,11 @@ export const PLATFORM_ADMIN_PERMISSIONS: Permission[] = [
   "role:manage",
   "notification:view",
   "profile:password",
+  "subscription:platform:view",
+  "subscription:platform:manage",
+  "subscription:plan:manage",
+  "subscription:payment:verify",
+  "subscription:report:view",
 ];
 
 const INSURER_WORKSPACE_ROLES = new Set<UserRole>([
@@ -431,7 +670,6 @@ const INSURER_WORKSPACE_ROLES = new Set<UserRole>([
   "Customer Service",
   "Auditor",
   "Management",
-  "Traffic Police",
 ]);
 
 export function isInsurerWorkspaceRole(role: UserRole): boolean {

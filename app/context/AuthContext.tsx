@@ -40,17 +40,30 @@ import type {
   UserAccount,
   UserRole,
 } from "@/app/lib/auth-types";
-import type { AuthPortal, TokenPair } from "@/app/lib/backend-auth";
 import {
+  isBackendAuthConfigured,
+  type AuthPortal,
+  type TokenPair,
+} from "@/app/lib/backend-auth";
+import {
+  applyCompanyAccessClaims,
+  isContactPersonOverlay,
+  isPlaceholderPersonName,
+  sessionPersonName,
+} from "@/app/lib/company-workspace-display";
+import {
+  BACKEND_SESSION_EVENT,
   clearBackendMfaChallenge,
   clearBackendTokens,
   decodeAccessToken,
   frontendPermissionsFromClaims,
+  loadBackendTokens,
   mapNestRolesToFrontend,
   redirectForBackendPortal,
   saveBackendMfaChallenge,
   saveBackendTokens,
 } from "@/app/lib/backend-session";
+import { refreshBackendSession } from "@/app/lib/nest-fetch";
 
 export {
   ALL_GRANULAR_PERMISSIONS,
@@ -453,17 +466,61 @@ function subscribe(listener: () => void) {
   const onStorage = ({ key }: StorageEvent) => {
     if (key === STORAGE_KEY || key === null) listener();
   };
+  const onBackendSession = () => listener();
   listeners.add(listener);
-  window.addEventListener("storage", onStorage);
+  window.addEventListener?.("storage", onStorage);
+  window.addEventListener?.(BACKEND_SESSION_EVENT, onBackendSession);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
+    window.removeEventListener?.("storage", onStorage);
+    window.removeEventListener?.(BACKEND_SESSION_EVENT, onBackendSession);
   };
 }
 
 function activeUser(state: AuthStoreState): UserAccount | null {
   const user = state.accounts.find(({ id }) => id === state.currentUserId);
-  return user && canAccessProtectedApp(user).ok ? user : null;
+  if (!user || !canAccessProtectedApp(user).ok) return null;
+  if (isBackendAuthConfigured()) {
+    const session = loadBackendTokens();
+    const claims = decodeAccessToken(session?.accessToken ?? "");
+    if (!session || !claims || claims.sub !== user.id) return null;
+  }
+  return applyCompanyAccessClaims(
+    user,
+    decodeAccessToken(loadBackendTokens()?.accessToken ?? "")
+  );
+}
+
+/** Pull company legal name and signed-in person name onto the stored session without signing in again. */
+export async function syncCompanyWorkspaceIdentity(): Promise<boolean> {
+  if (typeof window === "undefined" || !isBackendAuthConfigured()) return false;
+  const session = loadBackendTokens();
+  if (!session || session.portal !== "COMPANY") return false;
+
+  let claims = decodeAccessToken(session.accessToken);
+  const state = readStore();
+  const account =
+    state.accounts.find((row) => row.id === claims?.sub) ??
+    (state.currentUserId
+      ? state.accounts.find((row) => row.id === state.currentUserId)
+      : undefined);
+  if (!account) return false;
+
+  const needsCompanyName = !claims?.companyName?.trim();
+  const needsOwnName =
+    !claims?.firstName?.trim() &&
+    isContactPersonOverlay(account, claims?.contactPersonName);
+  if (needsCompanyName || needsOwnName) {
+    const accessToken = await refreshBackendSession();
+    if (!accessToken) return false;
+    claims = decodeAccessToken(accessToken);
+  }
+  if (!claims) return false;
+
+  const next = applyCompanyAccessClaims(account, claims);
+  if (next === account) return Boolean(next.companyLegalName);
+  writeStore({ ...state, accounts: replaceAccount(state, next) });
+  return true;
 }
 
 function authorized(state: AuthStoreState, ...permissions: Permission[]): boolean {
@@ -1011,10 +1068,25 @@ const actions = {
       (account) => account.id === claims.sub || emailKey(account.email) === emailNormalized
     );
 
+    const person = sessionPersonName(
+      existing ?? { firstName: "", lastName: "" },
+      claims
+    );
+    const companyLegalName =
+      claims.companyName?.trim() || existing?.companyLegalName?.trim() || undefined;
+    const firstName =
+      claims.portal === "PLATFORM" && isPlaceholderPersonName(person.firstName)
+        ? "Platform"
+        : person.firstName;
+    const lastName =
+      claims.portal === "PLATFORM" && !person.lastName.trim()
+        ? "Admin"
+        : person.lastName;
+
     const account: UserAccount = {
       id: claims.sub,
-      firstName: existing?.firstName ?? (claims.portal === "PLATFORM" ? "Platform" : "Company"),
-      lastName: existing?.lastName ?? "Admin",
+      firstName,
+      lastName,
       email: emailNormalized,
       phone: existing?.phone ?? "",
       password: "",
@@ -1022,6 +1094,7 @@ const actions = {
       roles: frontendRoles,
       customPermissions: frontendPermissionsFromClaims(claims),
       insurerId: claims.insurerId ?? undefined,
+      companyLegalName,
       status: "Active",
       emailVerified: true,
       phoneVerified: true,
@@ -1051,7 +1124,9 @@ const actions = {
 
     return {
       ok: true,
-      redirectTo: redirectForBackendPortal(claims.portal, frontendRoles),
+      redirectTo: claims.mustChangePassword
+        ? "/change-password"
+        : redirectForBackendPortal(claims.portal, frontendRoles),
     };
   },
 
@@ -1543,6 +1618,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     syncSessionTenant(currentUser);
   }, [currentUser]);
+  useEffect(() => {
+    if (!isHydrated) return;
+    void syncCompanyWorkspaceIdentity();
+  }, [isHydrated]);
 
   const value = useMemo<AuthContextValue>(() => {
     const {

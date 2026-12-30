@@ -80,7 +80,7 @@ export function buildClaimListRows(state: InsuranceOpsState): ClaimListRow[] {
       vehicleExists: Boolean(vehicle),
       policyNumber:
         policy?.policyNumber ??
-        claim.coverageSnapshot.policyNumber ??
+        claim.coverageSnapshot?.policyNumber ??
         claim.policyId,
       policyExists: Boolean(policy),
       accidentReference: accident?.referenceNumber ?? claim.accidentId,

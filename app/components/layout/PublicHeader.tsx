@@ -39,6 +39,7 @@ export function PublicHeader() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={`relative text-sm font-medium transition ${
                   active
                     ? "text-navy after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:bg-primary"
@@ -55,6 +56,7 @@ export function PublicHeader() {
           <div className="hidden items-center gap-3 lg:flex">
             <Link
               href="/login"
+              prefetch={false}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card transition hover:bg-primary/90"
             >
               Insurance company sign in
@@ -86,6 +88,7 @@ export function PublicHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   onClick={() => setMobileOpen(false)}
                   className={`rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                     active
@@ -103,6 +106,7 @@ export function PublicHeader() {
             <div className="mt-4 border-t border-navy/8 pt-4">
               <Link
                 href="/login"
+                prefetch={false}
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-card"
               >

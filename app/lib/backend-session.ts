@@ -25,7 +25,14 @@ export type NestAccessClaims = {
   portal: AuthPortal;
   roles: string[];
   insurerId: string | null;
+  garageSupplierId?: string | null;
+  rsifsOrganizationId?: string | null;
   permissions: string[];
+  companyName?: string;
+  contactPersonName?: string;
+  firstName?: string;
+  lastName?: string;
+  mustChangePassword?: boolean;
   exp?: number;
   iat?: number;
 };
@@ -160,9 +167,22 @@ const NEST_ROLE_TO_FRONTEND: Record<string, UserRole> = {
   VEHICLE_OWNER: "Vehicle Owner",
   RECOVERY_OFFICER: "Recovery Officer",
   TENDER_OFFICER: "Tender Officer",
+  POLICE_ADMIN: "Traffic Police Admin",
   TRAFFIC_POLICE: "Traffic Police",
+  ACCIDENT_INVESTIGATOR: "Accident Investigator",
+  ASSESSOR_ADMIN: "Assessor Firm Admin",
+  INDEPENDENT_ASSESSOR: "Independent Assessor",
   GARAGE_MANAGER: "Garage Manager",
+  GARAGE_TENDER_OFFICER: "Garage Tender Officer",
+  GARAGE_OPERATIONS_OFFICER: "Garage Operations Officer",
+  GARAGE_FINANCE_OFFICER: "Garage Finance Officer",
   SALVAGE_BUYER: "Salvage Buyer",
+  RSIFS_ADMIN: "RSIFS Administrator",
+  RSIFS_CLAIMS_OFFICER: "RSIFS Claims Officer",
+  RSIFS_ASSESSOR: "RSIFS Assessor",
+  RSIFS_COMMITTEE_APPROVER: "RSIFS Committee Approver",
+  RSIFS_PAYMENT_OFFICER: "RSIFS Payment Officer",
+  RSIFS_AUDITOR: "RSIFS Auditor",
 };
 
 /** Map Nest Prisma roles → frontend display roles used by navigation. */
@@ -224,6 +244,9 @@ export function redirectForBackendPortal(
   if (portal === "GARAGE") return "/garage";
   if (portal === "BUYER") return "/buyer";
   if (portal === "CUSTOMER") return "/portal";
+  if (portal === "RSIFS") return "/rsifs";
+  if (portal === "POLICE") return "/police";
+  if (portal === "ASSESSOR") return "/assessor";
   if (frontendRoles.includes("Management")) return "/dashboard";
   return "/dashboard";
 }

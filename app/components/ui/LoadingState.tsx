@@ -6,7 +6,7 @@ import { panel } from "./styles";
 
 /** Inline or centered spinner with optional label. */
 export function LoadingSpinner({
-  label = "Loading...",
+  label,
   size = "md",
   className = "",
 }: {
@@ -31,17 +31,19 @@ export function LoadingSpinner({
 
 /** Full-area loading card for protected routes and async sections. */
 export function PageLoader({
-  label = "Loading AcciSure workspace...",
+  label = "Loading",
 }: {
   label?: string;
 }) {
   return (
-    <div role="status" className={`flex min-h-[320px] w-full flex-col items-center justify-center p-8 text-center ${panel}`}>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className={`flex min-h-[320px] w-full flex-col items-center justify-center p-8 text-center ${panel}`}
+    >
       <Loader2 className="size-6 text-navy/70 motion-safe:animate-spin" />
-      <p className="mt-3 text-sm font-semibold text-midnight">{label}</p>
-      <p className="mt-1 text-xs text-navy/70">
-        Verifying session permissions and fetching records.
-      </p>
+      <span className="sr-only">{label}</span>
     </div>
   );
 }

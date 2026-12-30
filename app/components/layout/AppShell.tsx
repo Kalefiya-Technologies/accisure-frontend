@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle, BarChart3, Bell, Building2, CarFront, CheckCheck, ChevronDown,
   ChevronRight, ClipboardCheck, DollarSign, FilePlus2, FileText, Gavel, KeyRound,
-  LayoutDashboard, LifeBuoy, LogOut, MailCheck, Menu, Package, PanelLeftClose, PanelLeftOpen, Plug, Scale, SearchCheck,
+  LayoutDashboard, LifeBuoy, LogOut, MailCheck, MapPin, Menu, Package, PanelLeftClose, PanelLeftOpen, Plug, Scale, SearchCheck,
   ShieldAlert, ShieldCheck, SlidersHorizontal, UserRound, Users, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { ActionButton, Button, ConfirmDialog, DemoModeBanner, StatusBadge, useToast } from "@/app/components/ui";
@@ -16,12 +16,23 @@ import { useNotifications } from "@/app/context/NotificationContext";
 import { fetchAuthorizedDashboard } from "@/app/lib/api-client";
 import { homePathForRoles, normalizePermission } from "@/app/lib/auth-core";
 import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
+import {
+  BACKEND_SESSION_EVENT,
+  decodeAccessToken,
+  loadBackendTokens,
+} from "@/app/lib/backend-session";
+import {
+  companyWorkspaceTitle,
+  signedInDisplayName,
+} from "@/app/lib/company-workspace-display";
 import type { Permission } from "@/app/lib/auth-types";
 import type { DashboardNotification, NavigationGroupConfig } from "@/app/lib/dashboard-types";
 import {
   filterPlatformDemoNavigation,
   PLATFORM_NAVIGATION_GROUPS,
 } from "@/app/lib/platform-nav";
+import { SubscriptionAccessBanner } from "@/app/components/layout/SubscriptionAccessBanner";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 
 export interface BreadcrumbItem {
   label: string;
@@ -45,7 +56,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   settlements: CheckCheck, audit: FileText, analytics: BarChart3,
   notifications: Bell, reports: BarChart3, users: Users, insurers: Building2,
   invitations: MailCheck, security: KeyRound, alert: AlertTriangle,
-  support: LifeBuoy, control: SlidersHorizontal, packages: Package, integrations: Plug,
+  support: LifeBuoy, control: SlidersHorizontal, packages: Package, integrations: Plug, locations: MapPin,
 };
 
 const iconButton = `relative inline-flex size-10 shrink-0 items-center justify-center rounded-md text-navy hover:bg-mist ${focusRing}`;
@@ -183,7 +194,24 @@ function AppWorkspace({
 }: AppShellProps & { auth: ReturnType<typeof useAuth> }) {
   const pathname = usePathname();
   const router = useRouter();
+  const nestOn = useCompanyApiSession();
   const { currentUser, effectivePermissions, logout } = auth;
+
+  useEffect(() => {
+    if (pathname === "/change-password") return;
+    const redirectIfPasswordChangeRequired = () => {
+      const session = loadBackendTokens();
+      if (!session) return;
+      const claims = decodeAccessToken(session.accessToken);
+      if (claims?.mustChangePassword) {
+        router.replace("/change-password");
+      }
+    };
+    redirectIfPasswordChangeRequired();
+    window.addEventListener(BACKEND_SESSION_EVENT, redirectIfPasswordChangeRequired);
+    return () =>
+      window.removeEventListener(BACKEND_SESSION_EVENT, redirectIfPasswordChangeRequired);
+  }, [pathname, router]);
   const { notifications: liveNotifications, markAsRead, markAllAsRead } = useNotifications();
   const { showToast } = useToast();
   const id = useId();
@@ -205,7 +233,13 @@ function AppWorkspace({
 
   const request = useMemo(() => currentUser && navigationGroupsOverride === undefined ? {
     userId: currentUser.id,
-    fullName: `${currentUser.firstName} ${currentUser.lastName}`,
+    fullName: signedInDisplayName({
+      firstName: currentUser.firstName,
+      middleName: currentUser.middleName,
+      lastName: currentUser.lastName,
+      email: currentUser.email,
+      companyLegalName: currentUser.companyLegalName,
+    }),
     roles: currentUser.roles,
     permissions: effectivePermissions,
   } : null, [currentUser, effectivePermissions, navigationGroupsOverride]);
@@ -306,7 +340,14 @@ function AppWorkspace({
   }
 
   function finishLogout() {
-    const nextLogin = homeHref === "/platform" ? "/platform/login" : "/login";
+    const nextLogin =
+      homeHref === "/platform"
+        ? "/platform/login"
+        : homeHref === "/rsifs"
+          ? "/rsifs/login"
+          : homeHref === "/garage"
+            ? "/garage/login"
+            : "/login";
     setConfirmLogout(false);
     logout();
     showToast({ type: "info", title: "Signed out of AcciSure" });
@@ -314,14 +355,17 @@ function AppWorkspace({
   }
 
   const garageHome = homeHref === "/garage";
+  const rsifsHome = homeHref === "/rsifs";
   const surveyorHome = homeHref === "/operations/assessments";
   const fraudInvestigatorHome = homeHref === "/operations/investigations";
   const paymentAdminHome = homeHref === "/operations/finance";
   const underwriterHome = homeHref === "/operations/premium-rules";
   const shellTitle = platformHome
     ? "AcciSure Platform"
-    : garageHome
+      : garageHome
       ? "Garage workspace"
+      : rsifsHome
+        ? "RSIFS workspace"
       : surveyorHome
         ? "Surveyor Workspace"
         : fraudInvestigatorHome
@@ -332,9 +376,27 @@ function AppWorkspace({
               ? "Underwriter Workspace"
               : homeHref === "/insurer-application"
                 ? "Insurer application"
-                : "Insurer workspace";
-  const fullName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "Guest";
-  const initials = currentUser ? `${currentUser.firstName[0] ?? ""}${currentUser.lastName[0] ?? ""}`.toUpperCase() : "AS";
+                : companyWorkspaceTitle(currentUser?.companyLegalName);
+  const fullName = currentUser
+    ? signedInDisplayName({
+        firstName: currentUser.firstName,
+        middleName: currentUser.middleName,
+        lastName: currentUser.lastName,
+        email: currentUser.email,
+        companyLegalName: currentUser.companyLegalName,
+      })
+    : "Guest";
+  const initials = currentUser
+    ? (
+        `${currentUser.firstName?.[0] ?? ""}${currentUser.lastName?.[0] ?? ""}`.toUpperCase() ||
+        fullName
+          .split(/\s+|@/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0]?.toUpperCase() ?? "")
+          .join("")
+      ) || "AS"
+    : "AS";
   const segments = pathname.split("/").filter(Boolean);
   const onHome = pathname === homeHref;
   const trail = [
@@ -487,6 +549,7 @@ function AppWorkspace({
                   className={`flex h-10 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-navy hover:bg-mist ${focusRing}`}
                   onClick={() => setPopover(popover === "profile" ? null : "profile")}>
                   <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full bg-navy text-xs font-bold text-card">{initials}</span>
+                  <span className="hidden max-w-[9rem] truncate sm:inline">{fullName}</span>
                   <ChevronDown aria-hidden="true" className="size-4 text-navy/70" />
                 </button>
               )}
@@ -494,7 +557,10 @@ function AppWorkspace({
               {popover === "profile" && currentUser && (
                 <div id={`${id}-profile`} className={`absolute top-full right-4 mt-2 w-64 max-w-[calc(100vw-2rem)] p-2 shadow-lg sm:right-6 lg:right-8 ${panel}`}>
                   <div className="border-b border-border px-3 py-2">
-                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{currentUser.email}</p>
+                    <p className="wrap-anywhere text-sm font-semibold text-midnight">{fullName}</p>
+                    {currentUser.email && fullName !== currentUser.email && (
+                      <p className="wrap-anywhere mt-1 text-xs text-navy/70">{currentUser.email}</p>
+                    )}
                     <p className="mt-1 text-xs text-navy/70">{currentUser.roles.join(" · ")}</p>
                   </div>
                   <Link href="/profile" onNavigate={() => setPopover(null)} className={navLink}>
@@ -524,6 +590,7 @@ function AppWorkspace({
           {platformHome && !isBackendAuthConfigured() ? (
             <DemoModeBanner className="mb-4" />
           ) : null}
+          {nestOn ? <SubscriptionAccessBanner /> : null}
           {children}
         </main>
         <footer className="border-t border-border bg-card px-4 py-4 text-xs text-navy/70 sm:px-6 lg:px-8">

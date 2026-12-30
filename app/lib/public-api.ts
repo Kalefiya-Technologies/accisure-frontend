@@ -26,6 +26,7 @@ export type GuestAccidentResponse = {
   plateNumber: string | null;
   latitude: number | null;
   longitude: number | null;
+  photoMimeType?: string | null;
   status: string;
   createdAt: string;
 };
@@ -94,6 +95,36 @@ export function nestVerifyGuestOtp(
   );
 }
 
+export type AccidentPhotoClassification =
+  | "ACCIDENT_DAMAGE"
+  | "PROPERTY_DAMAGE"
+  | "UNDAMAGED_VEHICLE"
+  | "NOT_ACCIDENT"
+  | "SCREEN_OR_POSTER"
+  | "BLURRY_OR_DARK";
+
+export function nestDescribeGuestAccidentPhoto(input: {
+  guestToken: string;
+  imageBase64: string;
+  imageMimeType: "image/jpeg" | "image/png";
+}): Promise<{
+  description: string;
+  isAccidentOrDamage?: boolean;
+  classification?: AccidentPhotoClassification;
+  flaggedForStaffReview?: boolean;
+  message?: string;
+}> {
+  return postPublic(
+    "/api/v1/public/guest-accidents/describe",
+    {
+      guestToken: input.guestToken,
+      imageBase64: input.imageBase64,
+      imageMimeType: input.imageMimeType,
+    },
+    "AI could not write the description from this photo right now. Type what happened below, then submit."
+  );
+}
+
 export function nestSubmitGuestAccident(input: {
   guestToken: string;
   location: string;
@@ -101,6 +132,8 @@ export function nestSubmitGuestAccident(input: {
   plateNumber?: string;
   latitude: number;
   longitude: number;
+  imageBase64: string;
+  imageMimeType: "image/jpeg" | "image/png";
 }): Promise<GuestAccidentResponse> {
   return postPublic(
     "/api/v1/public/guest-accidents",
@@ -111,6 +144,8 @@ export function nestSubmitGuestAccident(input: {
       plateNumber: input.plateNumber,
       latitude: input.latitude,
       longitude: input.longitude,
+      imageBase64: input.imageBase64,
+      imageMimeType: input.imageMimeType,
     },
     "Unable to submit the guest accident report."
   );
@@ -124,4 +159,78 @@ export function nestSubmitContact(input: {
   message: string;
 }): Promise<ContactResponse> {
   return postPublic("/api/v1/public/contact", input, "Unable to send the message.");
+}
+
+export type PublicBillingPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  monthlyPriceEtb: number;
+  yearlyPriceEtb: number;
+  maxUsers: number | null;
+  maxCustomers: number | null;
+  maxClaimsPerMonth: number | null;
+  maxBranches?: number | null;
+  maxStorageMb?: number | null;
+  modules?: string[];
+  supportLevel?: string;
+  trialEligible?: boolean;
+  trialDays?: number;
+  features: string[];
+};
+
+export async function nestListPublicPlans(): Promise<PublicBillingPlan[]> {
+  const response = await fetch(nestApiUrl("/api/v1/public/plans"), {
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !Array.isArray(data)) {
+    throw {
+      code: "HTTP_ERROR",
+      message: "Unable to load subscription plans.",
+      status: response.status,
+    } satisfies NestPublicError;
+  }
+  return data as PublicBillingPlan[];
+}
+
+export type RegisterPoliceOrganizationInput = {
+  name: string;
+  stationCode: string;
+  jurisdiction?: string;
+  region?: string;
+  city?: string;
+  address?: string;
+  contactEmail: string;
+  contactPhone?: string;
+  adminFirstName: string;
+  adminLastName: string;
+  adminEmail: string;
+  adminPhone: string;
+  password: string;
+};
+
+export type RegisterPoliceOrganizationResponse = {
+  organization: {
+    id: string;
+    name: string;
+    stationCode: string;
+    status: string;
+  };
+  initialAdmin: {
+    id: string;
+    email: string | null;
+    phone: string | null;
+  };
+};
+
+export function nestRegisterPoliceOrganization(
+  input: RegisterPoliceOrganizationInput
+): Promise<RegisterPoliceOrganizationResponse> {
+  return postPublic(
+    "/api/v1/public/police/register",
+    input,
+    "Unable to register the Traffic Police organization."
+  );
 }

@@ -25,6 +25,7 @@ const TONE_BG_CLASS: Record<StatusTone, string> = {
 
 const CHART_TYPE_LABELS: Record<DashboardChartConfig["type"], string> = {
   bar: "Bar Chart",
+  "bar-horizontal": "Horizontal bar",
   line: "Line Chart",
   donut: "Doughnut Chart",
   area: "Area Chart",
@@ -42,9 +43,15 @@ export function DashboardChartCard({
   emptyMessage?: string;
 }) {
   const points = chart.points ?? [];
-  const hasData = points.length > 0;
+  const series = chart.series?.length
+    ? chart.series
+    : points.length
+      ? [{ id: chart.id, label: chart.title, tone: "info" as const, points }]
+      : [];
+  const plotted = series.flatMap((entry) => entry.points);
+  const hasData = plotted.some((pt) => pt.value > 0) || points.some((pt) => pt.value > 0);
   const total = points.reduce((acc, p) => acc + p.value, 0);
-  const maxVal = Math.max(1, ...points.map((p) => p.value));
+  const maxVal = Math.max(1, ...plotted.map((p) => p.value), ...points.map((p) => p.value));
 
   return (
     <article className={`flex min-w-0 flex-col justify-between p-4 ${panel}`}>
@@ -67,6 +74,29 @@ export function DashboardChartCard({
           <p className="mt-1 max-w-xs text-xs leading-relaxed text-navy/70">
             {emptyMessage}
           </p>
+        </div>
+      ) : chart.type === "bar-horizontal" ? (
+        <div className="space-y-3">
+          {points.map((pt) => {
+            const widthPct = Math.max(4, Math.round((pt.value / maxVal) * 100));
+            return (
+              <div key={pt.label} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-navy">{pt.label}</span>
+                  <span className="font-mono font-semibold text-midnight">
+                    {pt.formattedValue ?? pt.value.toLocaleString()}
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-page">
+                  <div
+                    className={`h-full rounded-full ${TONE_BG_CLASS[pt.tone]}`}
+                    style={{ width: `${widthPct}%` }}
+                    title={`${pt.label}: ${pt.formattedValue ?? pt.value}`}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : chart.type === "bar" ? (
         <div className="space-y-2">
@@ -118,27 +148,19 @@ export function DashboardChartCard({
               const padBottom = 18;
               const width = 380 - padLeft - padRight;
               const height = 150 - padTop - padBottom;
-
-              const coords = points.map((pt, idx) => {
-                const x =
-                  points.length === 1
-                    ? padLeft + width / 2
-                    : padLeft + (idx / (points.length - 1)) * width;
-                const y = padTop + height - (pt.value / maxVal) * height;
-                return { x, y, pt };
-              });
-
-              const linePath = coords
-                .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x} ${c.y}`)
-                .join(" ");
-
+              const labels = series[0]?.points.map((pt) => pt.label) ?? [];
               const baselineY = padTop + height;
-              const areaPath =
-                coords.length > 0
-                  ? `${linePath} L ${coords[coords.length - 1].x} ${baselineY} L ${coords[0].x} ${baselineY} Z`
-                  : "";
-
               const yTicks = [0, 0.5, 1];
+
+              const coordsFor = (entryPoints: typeof points) =>
+                entryPoints.map((pt, idx) => {
+                  const x =
+                    entryPoints.length === 1
+                      ? padLeft + width / 2
+                      : padLeft + (idx / (entryPoints.length - 1)) * width;
+                  const y = padTop + height - (pt.value / maxVal) * height;
+                  return { x, y, pt };
+                });
 
               return (
                 <>
@@ -168,54 +190,77 @@ export function DashboardChartCard({
                     );
                   })}
 
-                  {chart.type === "area" && areaPath && (
-                    <path
-                      d={areaPath}
-                      className="fill-accent/15"
-                    />
-                  )}
+                  {series.map((entry) => {
+                    const coords = coordsFor(entry.points);
+                    const linePath = coords
+                      .map((c, idx) => `${idx === 0 ? "M" : "L"} ${c.x} ${c.y}`)
+                      .join(" ");
+                    const areaPath =
+                      coords.length > 0
+                        ? `${linePath} L ${coords[coords.length - 1].x} ${baselineY} L ${coords[0].x} ${baselineY} Z`
+                        : "";
+                    return (
+                      <g key={entry.id}>
+                        {chart.type === "area" && areaPath && (
+                          <path
+                            d={areaPath}
+                            fill={TONE_HEX[entry.tone]}
+                            opacity="0.16"
+                          />
+                        )}
+                        <path
+                          d={linePath}
+                          fill="none"
+                          stroke={TONE_HEX[entry.tone]}
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {coords.map((c) => (
+                          <circle
+                            key={`${entry.id}-${c.pt.label}`}
+                            cx={c.x}
+                            cy={c.y}
+                            r="4"
+                            className="fill-card"
+                            stroke={TONE_HEX[entry.tone]}
+                            strokeWidth="2.5"
+                          />
+                        ))}
+                      </g>
+                    );
+                  })}
 
-                  <path
-                    d={linePath}
-                    fill="none"
-                    className="stroke-accent"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {coords.map((c) => (
-                    <g key={c.pt.label}>
-                      <circle
-                        cx={c.x}
-                        cy={c.y}
-                        r="4"
-                        className="fill-card stroke-accent"
-                        strokeWidth="2.5"
-                      />
+                  {labels.map((label, idx) => {
+                    const x =
+                      labels.length === 1
+                        ? padLeft + width / 2
+                        : padLeft + (idx / (labels.length - 1)) * width;
+                    return (
                       <text
-                        x={c.x}
+                        key={label}
+                        x={x}
                         y={baselineY + 13}
                         textAnchor="middle"
                         fontSize="9"
                         className="fill-navy"
                       >
-                        {c.pt.label}
+                        {label}
                       </text>
-                    </g>
-                  ))}
+                    );
+                  })}
                 </>
               );
             })()}
           </svg>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-page px-3 py-2 text-xs">
-            {points.map((pt) => (
-              <span key={pt.label} className="text-navy">
-                {pt.label}:{" "}
-                <strong className="font-mono text-midnight">
-                  {pt.formattedValue ?? pt.value.toLocaleString()}
-                </strong>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-page px-3 py-2 text-xs">
+            {series.map((entry) => (
+              <span key={entry.id} className="flex items-center gap-2 text-navy">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${TONE_BG_CLASS[entry.tone]}`}
+                />
+                {entry.label}
               </span>
             ))}
           </div>
