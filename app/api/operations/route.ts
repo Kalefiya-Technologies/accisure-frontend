@@ -277,20 +277,24 @@ export async function POST(request: NextRequest) {
 
   const externalBackend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
   if (externalBackend) {
-    const upstream = await fetch(`${externalBackend}/api/operations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store",
-    });
-    const text = await upstream.text();
-    return new Response(text, {
-      status: upstream.status,
-      headers: {
-        "Content-Type":
-          upstream.headers.get("Content-Type") ?? "application/json",
-      },
-    });
+    try {
+      const upstream = await fetch(`${externalBackend}/api/operations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+      const contentType = upstream.headers.get("Content-Type") ?? "";
+      if (upstream.ok && contentType.includes("application/json")) {
+        const text = await upstream.text();
+        return new Response(text, {
+          status: upstream.status,
+          headers: { "Content-Type": contentType },
+        });
+      }
+    } catch {
+      // Nest has no POST /api/operations; this Next BFF owns the module schema.
+    }
   }
 
   return Response.json(schema);

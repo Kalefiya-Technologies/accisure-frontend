@@ -4,6 +4,8 @@ import {
   actorHasPermission,
   addCustomerDocument,
   addCalendarMonths,
+  addDays,
+  nextPolicyTerm,
   canCallerViewClaim,
   seesOnlyReferredClaims,
   cancelPolicy,
@@ -13,6 +15,7 @@ import {
   createCustomer,
   listEligiblePoliciesForClaim,
   createPolicy,
+  renewPolicy,
   createPremium,
   createVehicle,
   customerHasBlockingRelations,
@@ -327,6 +330,20 @@ describe("samePhysicalIdentity", () => {
 describe("addCalendarMonths", () => {
   it("steps date-only months", () => {
     expect(addCalendarMonths("2026-01-31", 1)).toBe("2026-02-28");
+  });
+});
+
+describe("nextPolicyTerm", () => {
+  it("starts the day after the old end and keeps the same day span", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(nextPolicyTerm("2026-02-01", "2027-01-31")).toEqual({
+      startDate: "2027-02-01",
+      endDate: "2028-01-31",
+    });
+    expect(nextPolicyTerm("2026-11-01", "2027-10-31")).toEqual({
+      startDate: "2027-11-01",
+      endDate: "2028-10-30",
+    });
   });
 });
 
@@ -1274,6 +1291,71 @@ describe("permission-gated domain mutations", () => {
     expect(activated.result.ok).toBe(false);
     expect(activated.state.premiums).toEqual([]);
   });
+
+  it("renews an Active policy into a Draft for the next term", () => {
+    const state = {
+      ...emptyState(),
+      customers: [owner],
+      vehicles: [ownedVehicle],
+      policies: [policy],
+    };
+    const renewed = renewPolicy(state, actor, "p1");
+    expect(renewed.result.ok).toBe(true);
+    const renewedId = renewed.result.ok ? renewed.result.id : undefined;
+    const draft = renewed.state.policies.find((row) => row.id === renewedId);
+    expect(draft).toMatchObject({
+      status: "Draft",
+      customerId: "c1",
+      vehicleId: "v1",
+      startDate: "2027-11-01",
+      endDate: "2028-10-30",
+      renewedFromPolicyId: "p1",
+    });
+    expect(
+      renewPolicy(renewed.state, actor, "p1").result
+    ).toMatchObject({ ok: false });
+  });
+
+  it("renews an Expired policy into a Draft for the next term", () => {
+    const expired: Policy = {
+      ...policy,
+      status: "Expired",
+      startDate: "2025-11-01",
+      endDate: "2026-10-31",
+    };
+    const state = {
+      ...emptyState(),
+      customers: [owner],
+      vehicles: [ownedVehicle],
+      policies: [expired],
+    };
+    const renewed = renewPolicy(state, actor, "p1");
+    expect(renewed.result.ok).toBe(true);
+    const renewedId = renewed.result.ok ? renewed.result.id : undefined;
+    expect(
+      renewed.state.policies.find((row) => row.id === renewedId)
+    ).toMatchObject({
+      status: "Draft",
+      startDate: "2026-11-01",
+      endDate: "2027-10-31",
+      renewedFromPolicyId: "p1",
+    });
+  });
+
+  it.each(["Draft", "Pending", "Cancelled"] as const)(
+    "refuses to renew a %s policy",
+    (status) => {
+      const state = {
+        ...emptyState(),
+        customers: [owner],
+        vehicles: [ownedVehicle],
+        policies: [{ ...policy, status }],
+      };
+      const renewed = renewPolicy(state, actor, "p1");
+      expect(renewed.result.ok).toBe(false);
+      expect(renewed.state.policies).toHaveLength(1);
+    }
+  );
 
   it("requires policy:cancel rather than policy:edit to cancel", () => {
     const state = { ...emptyState(), policies: [policy] };

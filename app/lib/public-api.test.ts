@@ -50,9 +50,38 @@ describe("public-api", () => {
         summary: "Two vehicles collided.",
         latitude: 9.01,
         longitude: 38.76,
+        imageBase64: "abc123",
+        imageMimeType: "image/jpeg",
       })
     ).resolves.toMatchObject({ referenceNumber: "GST-2026-00001" });
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/public/guest-accidents");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      imageBase64: "abc123",
+      imageMimeType: "image/jpeg",
+    });
+  });
+
+  it("asks Nest to write the guest incident description from the photo", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        description: "Two cars collided and the front bumper is crushed.",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { nestDescribeGuestAccidentPhoto } = await import("./public-api");
+    await expect(
+      nestDescribeGuestAccidentPhoto({
+        guestToken: "token",
+        imageBase64: "abc123",
+        imageMimeType: "image/jpeg",
+      })
+    ).resolves.toEqual({
+      description: "Two cars collided and the front bumper is crushed.",
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/v1/public/guest-accidents/describe"
+    );
   });
 
   it("surfaces Nest contact errors", async () => {

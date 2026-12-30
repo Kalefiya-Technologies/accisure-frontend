@@ -9,13 +9,16 @@ vi.mock("@/app/lib/nest-fetch", () => nest);
 import {
   approveSettlement,
   createSettlement,
+  listPayableClaims,
   listSettlements,
   mapSettlement,
   parseSettlementAmount,
+  payableClaimSelectOptions,
   processSettlementPayment,
   retrySettlementPayment,
   returnSettlement,
   reverseSettlement,
+  settlementDraftFromPayableClaim,
 } from "./finance-api";
 
 const STAMP = "2026-12-15T08:00:00.000Z";
@@ -87,6 +90,54 @@ describe("parseSettlementAmount", () => {
     expect(parseSettlementAmount("")).toBeNull();
     expect(parseSettlementAmount("0")).toBeNull();
     expect(parseSettlementAmount("abc")).toBeNull();
+  });
+});
+
+describe("payable claims", () => {
+  it("loads payable claims for the Prepare settlement dropdown", async () => {
+    nest.nestFetch.mockResolvedValue({
+      items: [
+        {
+          id: "clm-1",
+          referenceNumber: "CLM-100",
+          customerName: "Abebe Kebede",
+          status: "APPROVED",
+          approvedAmount: "12500.50",
+          currency: "ETB",
+        },
+      ],
+    });
+    const rows = await listPayableClaims();
+    expect(nest.nestFetch).toHaveBeenCalledWith("/api/v1/finance/payable-claims");
+    expect(rows).toEqual([
+      {
+        id: "clm-1",
+        referenceNumber: "CLM-100",
+        customerName: "Abebe Kebede",
+        status: "APPROVED",
+        approvedAmount: "12500.50",
+        currency: "ETB",
+      },
+    ]);
+  });
+
+  it("builds select options and draft fields from a payable claim", () => {
+    const claim = {
+      id: "clm-1",
+      referenceNumber: "CLM-100",
+      customerName: "Abebe Kebede",
+      status: "APPROVED",
+      approvedAmount: "12500.50",
+      currency: "ETB",
+    };
+    expect(payableClaimSelectOptions([claim])).toEqual([
+      { value: "", label: "Select claim" },
+      { value: "clm-1", label: "CLM-100 · Abebe Kebede · Approved" },
+    ]);
+    expect(settlementDraftFromPayableClaim(claim)).toEqual({
+      payee: "Abebe Kebede",
+      amount: "12500.50",
+    });
   });
 });
 

@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Search, ShieldCheck } from "lucide-react";
 import { PublicLayout } from "@/app/components/layout/PublicLayout";
 import {
@@ -10,6 +9,7 @@ import {
   Button,
   DatePicker,
   FileUpload,
+  TextArea,
   TextInput,
   type UploadedFileItem,
   useToast,
@@ -22,6 +22,18 @@ import {
   readPendingCompanyRegistration,
   resolveTrackStatusLookup,
 } from "@/app/lib/tenants-api";
+import { nestListPublicPlans } from "@/app/lib/public-api";
+import { CompanyPlanChoice } from "@/app/components/auth/CompanyPlanChoice";
+import {
+  buildOnboardingRequirementNote,
+  DEFAULT_PLAN_OPTIONS,
+  findPlanOption,
+  mapModeQueryToChoice,
+  mapPlanQueryToCode,
+  toPlanOptionItems,
+  type CompanyOnboardingChoice,
+  type PlanOptionItem,
+} from "@/app/components/auth/company-plan-option";
 import {
   ApplicationProcessSidebar,
   ApplicationStatusPanel,
@@ -34,25 +46,11 @@ const MOTOR_CLASSES = [
 ];
 
 export function InsurerApplyClient() {
-  const searchParams = useSearchParams();
   const { state, submitApplication, uploadAdditionalDocuments, lookupPublicApplication } =
     usePlatformOnboarding();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<"apply" | "status">("apply");
-
-  useEffect(() => {
-    if (searchParams.get("tab") === "status") {
-      setTab("status");
-    }
-    const lookup = resolveTrackStatusLookup({
-      queryReference: searchParams.get("reference"),
-      queryEmail: searchParams.get("email"),
-      pending: readPendingCompanyRegistration(),
-    });
-    if (lookup.reference) setLookupId(lookup.reference);
-    if (lookup.email) setLookupEmail(lookup.email);
-  }, [searchParams]);
 
   // New application form state
   const [companyName, setCompanyName] = useState("");
@@ -69,6 +67,16 @@ export function InsurerApplyClient() {
   const [authorizedClasses, setAuthorizedClasses] = useState<string[]>(["Third-Party Motor"]);
   const [licenceIssueDate, setLicenceIssueDate] = useState("");
   const [licenceExpiryDate, setLicenceExpiryDate] = useState("");
+  const [preferredPlanCode, setPreferredPlanCode] = useState("starter");
+  const [onboardingChoice, setOnboardingChoice] =
+    useState<CompanyOnboardingChoice>("trial");
+  const [planOptions, setPlanOptions] =
+    useState<PlanOptionItem[]>(DEFAULT_PLAN_OPTIONS);
+  const [expectedEmployees, setExpectedEmployees] = useState("");
+  const [expectedBranches, setExpectedBranches] = useState("");
+  const [requiredModules, setRequiredModules] = useState<string[]>(["crm", "claims"]);
+  const [additionalRequirements, setAdditionalRequirements] = useState("");
+  const selectedPlanOption = findPlanOption(planOptions, preferredPlanCode);
 
   const [regFiles, setRegFiles] = useState<UploadedFileItem[]>([]);
   const [authFiles, setAuthFiles] = useState<UploadedFileItem[]>([]);
@@ -87,6 +95,55 @@ export function InsurerApplyClient() {
   const [remoteMatchedApp, setRemoteMatchedApp] = useState<
     (typeof state.applications)[number] | null
   >(null);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const plan = searchParams.get("plan");
+    const mode = searchParams.get("mode");
+    if (plan) {
+      const mapped = mapPlanQueryToCode(plan);
+      setPreferredPlanCode(mapped);
+      setOnboardingChoice(mapModeQueryToChoice(mode, mapped));
+      if (mapped === "business") {
+        setRequiredModules(["crm", "claims", "investigations", "finance", "garage"]);
+      } else if (mapped === "enterprise") {
+        setRequiredModules([
+          "crm",
+          "claims",
+          "investigations",
+          "finance",
+          "garage",
+          "compliance",
+        ]);
+      }
+    } else if (mode) {
+      setOnboardingChoice(mapModeQueryToChoice(mode));
+    }
+    if (searchParams.get("tab") === "status") {
+      setTab("status");
+    }
+    const lookup = resolveTrackStatusLookup({
+      queryReference: searchParams.get("reference"),
+      queryEmail: searchParams.get("email"),
+      pending: readPendingCompanyRegistration(),
+    });
+    if (lookup.reference) setLookupId(lookup.reference);
+    if (lookup.email) setLookupEmail(lookup.email);
+
+    let cancelled = false;
+    void nestListPublicPlans()
+      .then((rows) => {
+        if (!cancelled && rows.length > 0) {
+          setPlanOptions(toPlanOptionItems(rows));
+        }
+      })
+      .catch(() => {
+        // Keep default plan options when the catalog endpoint is unavailable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const localMatchedApp =
     state.applications.find(
@@ -177,6 +234,16 @@ export function InsurerApplyClient() {
       authorizedClasses,
       licenceIssueDate,
       licenceExpiryDate,
+      preferredPlanCode,
+      expectedEmployees: expectedEmployees.trim() ? Number(expectedEmployees) : undefined,
+      expectedBranches: expectedBranches.trim() ? Number(expectedBranches) : undefined,
+      requiredModules,
+      additionalRequirements: buildOnboardingRequirementNote({
+        choice: onboardingChoice,
+        planCode: preferredPlanCode,
+        plans: planOptions,
+        extraNote: additionalRequirements,
+      }),
       documents: docs,
     });
 
@@ -429,6 +496,90 @@ export function InsurerApplyClient() {
                       })}
                     </div>
                   </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h2 className="border-b border-navy/10 pb-2 text-base font-bold text-navy">
+                    Subscription request
+                  </h2>
+                  <CompanyPlanChoice
+                    choice={onboardingChoice}
+                    onChoiceChange={setOnboardingChoice}
+                    selectedPlanCode={preferredPlanCode}
+                    onPlanCodeChange={setPreferredPlanCode}
+                    plans={planOptions}
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextInput
+                      label="Expected employees"
+                      type="number"
+                      min={1}
+                      value={expectedEmployees}
+                      onChange={(e) => setExpectedEmployees(e.target.value)}
+                    />
+                    <TextInput
+                      label="Expected branches"
+                      type="number"
+                      min={1}
+                      value={expectedBranches}
+                      onChange={(e) => setExpectedBranches(e.target.value)}
+                    />
+                  </div>
+                  {selectedPlanOption?.code === "custom" ? (
+                    <p className="text-sm text-navy/70">
+                      Custom proposals are quoted after review.
+                    </p>
+                  ) : selectedPlanOption && selectedPlanOption.monthlyPriceEtb > 0 ? (
+                    <p className="text-sm text-navy/70">
+                      {selectedPlanOption.monthlyPriceEtb.toLocaleString("en-US")} ETB / month ·{" "}
+                      {selectedPlanOption.yearlyPriceEtb.toLocaleString("en-US")} ETB / year
+                      {selectedPlanOption.trialEligible && selectedPlanOption.trialDays > 0
+                        ? ` · ${selectedPlanOption.trialDays}-day free trial`
+                        : ""}
+                    </p>
+                  ) : selectedPlanOption?.trialEligible &&
+                    selectedPlanOption.trialDays > 0 ? (
+                    <p className="text-sm text-navy/70">
+                      {selectedPlanOption.trialDays}-day free trial
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    {["crm", "claims", "investigations", "finance", "garage", "compliance"].map(
+                      (moduleName) => {
+                        const active = requiredModules.includes(moduleName);
+                        return (
+                          <label
+                            key={moduleName}
+                            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                              active
+                                ? "border-primary bg-primary/8 text-primary"
+                                : "border-navy/15 bg-page text-navy/75"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              onChange={() =>
+                                setRequiredModules((prev) =>
+                                  prev.includes(moduleName)
+                                    ? prev.filter((item) => item !== moduleName)
+                                    : [...prev, moduleName]
+                                )
+                              }
+                              className="h-4 w-4 accent-primary"
+                            />
+                            <span>{moduleName}</span>
+                          </label>
+                        );
+                      }
+                    )}
+                  </div>
+                  <TextArea
+                    label="Additional requirements"
+                    rows={3}
+                    value={additionalRequirements}
+                    onChange={(e) => setAdditionalRequirements(e.target.value)}
+                  />
                 </div>
 
                 <div className="space-y-4">

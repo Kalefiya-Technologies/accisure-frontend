@@ -1,20 +1,21 @@
 import { isValidEmail, normalizeEthiopianPhone, normalizePermission } from "./auth-core";
 import type { Permission, UserRole } from "./auth-types";
-import type {
-  ApplicationDocument,
-  ApplicationDocumentType,
-  ApplicationReviewEntry,
-  DocumentVerificationStatus,
-  InsurerApplication,
-  Invitation,
-  InvitationEvent,
-  InvitationStatus,
-  LicenceVerificationMethod,
-  LicenceVerificationRecord,
-  LicenceVerificationResult,
-  PlatformActionResult,
-  PlatformActor,
-  PlatformOnboardingState,
+import {
+  REQUIRED_APPLICATION_DOCUMENTS,
+  type ApplicationDocument,
+  type ApplicationDocumentType,
+  type ApplicationReviewEntry,
+  type DocumentVerificationStatus,
+  type InsurerApplication,
+  type Invitation,
+  type InvitationEvent,
+  type InvitationStatus,
+  type LicenceVerificationMethod,
+  type LicenceVerificationRecord,
+  type LicenceVerificationResult,
+  type PlatformActionResult,
+  type PlatformActor,
+  type PlatformOnboardingState,
 } from "./platform-onboarding-types";
 
 export const DEFAULT_INVITATION_TTL_HOURS = 72;
@@ -176,6 +177,11 @@ export interface SubmitApplicationInput {
   authorizedClasses: string[];
   licenceIssueDate: string;
   licenceExpiryDate: string;
+  preferredPlanCode?: string;
+  expectedEmployees?: number;
+  expectedBranches?: number;
+  requiredModules?: string[];
+  additionalRequirements?: string;
   documents: Array<{
     docType: ApplicationDocumentType;
     fileName: string;
@@ -204,14 +210,9 @@ export function submitInsurerApplication(
   if (!input.authorizedClasses.length) {
     return { ok: false, error: "Select at least one authorized motor insurance class." };
   }
-  const requiredDocTypes: ApplicationDocumentType[] = [
-    "Company Registration",
-    "Insurance Authorization",
-    "Insurance Licence",
-  ];
-  for (const requiredType of requiredDocTypes) {
-    if (!input.documents.some((d) => d.docType === requiredType)) {
-      return { ok: false, error: `Please attach a ${requiredType} document.` };
+  for (const required of REQUIRED_APPLICATION_DOCUMENTS) {
+    if (!input.documents.some((d) => d.docType === required.docType)) {
+      return { ok: false, error: `Please attach the ${required.label}.` };
     }
   }
 
@@ -237,6 +238,11 @@ export function submitInsurerApplication(
     licenceIssueDate: input.licenceIssueDate,
     licenceExpiryDate: input.licenceExpiryDate,
     status: "Submitted",
+    preferredPlanCode: input.preferredPlanCode?.trim() || undefined,
+    expectedEmployees: input.expectedEmployees,
+    expectedBranches: input.expectedBranches,
+    requiredModules: input.requiredModules,
+    additionalRequirements: input.additionalRequirements,
     submittedAt: nowIso,
     updatedAt: nowIso,
   };

@@ -35,8 +35,10 @@ import {
   canActivatePolicyStatus,
   canCancelPolicyStatus,
   canEditPolicyStatus,
+  canRenewPolicyStatus,
   coverageBadgeLabel,
   formatMoney,
+  policyDetailHref,
   policyEditHref,
 } from "@/app/policies/policy-list-core";
 import {
@@ -81,6 +83,7 @@ export function PolicyDetailContent() {
     state: rawState,
     isHydrated,
     activatePolicy,
+    renewPolicy,
     cancelPolicy,
   } = useInsuranceOps();
   const state = useScopedOpsState(rawState);
@@ -109,6 +112,7 @@ export function PolicyDetailContent() {
   const canEdit = hasPermission("policy:edit");
   const canActivate = hasPermission("policy:activate");
   const canCancel = hasPermission("policy:cancel");
+  const canRenew = hasPermission("policy:create");
 
   const [schedule, setSchedule] = useState({
     totalPremium: "",
@@ -120,8 +124,10 @@ export function PolicyDetailContent() {
   const firstDueDate = schedule.firstDueDate || today;
   const [activateError, setActivateError] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [renewError, setRenewError] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [activating, setActivating] = useState(false);
+  const [renewing, setRenewing] = useState(false);
 
   function actor() {
     if (!currentUser) return null;
@@ -213,6 +219,29 @@ export function PolicyDetailContent() {
     });
   }
 
+  async function handleRenew() {
+    setRenewError(null);
+    if (!policy) return;
+    const currentActor = actor();
+    if (!currentActor) {
+      setRenewError("No authenticated user.");
+      return;
+    }
+    setRenewing(true);
+    const result = await renewPolicy(currentActor, policy.id);
+    setRenewing(false);
+    if (!result.ok) {
+      setRenewError(result.error);
+      return;
+    }
+    showToast({
+      type: "success",
+      title: "Renewal draft created",
+      message: "Review the new term, then submit and activate it.",
+    });
+    if (result.id) router.push(policyDetailHref(result.id));
+  }
+
   return (
     <RoleGuard requiredPermission="policy:view">
       <AppShell
@@ -264,6 +293,17 @@ export function PolicyDetailContent() {
                       }
                     />
                   )}
+                  {canRenew &&
+                    displayStatus &&
+                    canRenewPolicyStatus(displayStatus) && (
+                    <Button
+                      variant="secondary"
+                      loading={renewing}
+                      onClick={() => void handleRenew()}
+                    >
+                      Renew
+                    </Button>
+                  )}
                   {canCancel && canCancelPolicyStatus(policy.status) && (
                     <Button
                       variant="danger"
@@ -292,6 +332,14 @@ export function PolicyDetailContent() {
                 type="error"
                 title="Unable to cancel policy"
                 message={cancelError}
+              />
+            )}
+
+            {renewError && (
+              <AlertBanner
+                type="error"
+                title="Unable to renew policy"
+                message={renewError}
               />
             )}
 
@@ -326,6 +374,23 @@ export function PolicyDetailContent() {
                   value={formatDisplayDate(policy.endDate)}
                 />
                 <DetailField label="Stored status" value={policy.status} />
+                {policy.renewedFromPolicyId ? (
+                  <div>
+                    <dt className="text-xs font-semibold tracking-wide text-navy/60 uppercase">
+                      Renewed from
+                    </dt>
+                    <dd className="mt-1 text-sm">
+                      <Link
+                        href={policyDetailHref(policy.renewedFromPolicyId)}
+                        className={linkClass}
+                      >
+                        {state.policies.find(
+                          (entry) => entry.id === policy.renewedFromPolicyId
+                        )?.policyNumber ?? policy.renewedFromPolicyId}
+                      </Link>
+                    </dd>
+                  </div>
+                ) : null}
                 <DetailField label="Derived status" value={displayStatus} />
                 <DetailField
                   label="Coverage (effective)"

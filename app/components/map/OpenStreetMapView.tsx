@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
+import type {
+  Map as LeafletMap,
+  Marker as LeafletMarker,
+  Polyline as LeafletPolyline,
+} from "leaflet";
 import { Button } from "@/app/components/ui";
 import {
   ADDIS_CENTER,
@@ -16,6 +20,14 @@ import "leaflet/dist/leaflet.css";
 
 type Props = {
   point: MapPoint | null;
+  destinationPoint?: MapPoint | null;
+  route?: Array<[number, number]> | null;
+  alternativeRoutes?: Array<Array<[number, number]>>;
+  onSelectAlternativeRoute?: (index: number) => void;
+  focusPoint?: MapPoint | null;
+  livePosition?: MapPoint | null;
+  tall?: boolean;
+  showSearchBar?: boolean;
   interactive?: boolean;
   onPick?: (point: MapPoint) => void;
   searchSeed?: string;
@@ -24,6 +36,14 @@ type Props = {
 
 export function OpenStreetMapView({
   point,
+  destinationPoint = null,
+  route = null,
+  alternativeRoutes = [],
+  onSelectAlternativeRoute,
+  focusPoint = null,
+  livePosition = null,
+  tall = false,
+  showSearchBar = true,
   interactive = false,
   onPick,
   searchSeed = "",
@@ -32,6 +52,15 @@ export function OpenStreetMapView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRef = useRef<LeafletMarker | null>(null);
+  const destMarkerRef = useRef<LeafletMarker | null>(null);
+  const focusMarkerRef = useRef<LeafletMarker | null>(null);
+  const liveMarkerRef = useRef<LeafletMarker | null>(null);
+  const routeCasingRef = useRef<LeafletPolyline | null>(null);
+  const routeLayerRef = useRef<LeafletPolyline | null>(null);
+  const altLayersRef = useRef<LeafletPolyline[]>([]);
+  const leafletRef = useRef<typeof import("leaflet") | null>(null);
+  const onSelectAltRef = useRef(onSelectAlternativeRoute);
+  onSelectAltRef.current = onSelectAlternativeRoute;
   const onPickRef = useRef(onPick);
   const pointRef = useRef(point);
   const [query, setQuery] = useState(searchSeed);
@@ -79,8 +108,9 @@ export function OpenStreetMapView({
 
       const pinIcon = L.divIcon({
         className: "accisure-map-pin",
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
+        html: '<svg width="26" height="36" viewBox="0 0 26 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,0.35));"><path d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 23 13 23s13-13.25 13-23C26 5.82 20.18 0 13 0z" fill="#22C55E"/><circle cx="13" cy="13" r="5" fill="#fff"/></svg>',
+        iconSize: [26, 36],
+        iconAnchor: [13, 36],
       });
 
       function placeMarker(next: MapPoint, fly: boolean) {
@@ -123,6 +153,7 @@ export function OpenStreetMapView({
       }
 
       mapRef.current = map;
+      leafletRef.current = L;
       (
         map as LeafletMap & {
           accisurePlaceMarker?: (next: MapPoint, fly: boolean) => void;
@@ -136,6 +167,13 @@ export function OpenStreetMapView({
     return () => {
       disposed = true;
       markerRef.current = null;
+      destMarkerRef.current = null;
+      focusMarkerRef.current = null;
+      liveMarkerRef.current = null;
+      routeCasingRef.current = null;
+      routeLayerRef.current = null;
+      altLayersRef.current = [];
+      leafletRef.current = null;
       const map = mapRef.current;
       mapRef.current = null;
       if (!map) return;
@@ -157,8 +195,123 @@ export function OpenStreetMapView({
         })
       | null;
     if (!mapReady || !map || !point) return;
-    map.accisurePlaceMarker?.(point, true);
+    map.accisurePlaceMarker?.(point, !route || route.length < 2);
   }, [mapReady, point?.latitude, point?.longitude]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    if (!mapReady || !map || !L) return;
+
+    if (destMarkerRef.current) {
+      destMarkerRef.current.remove();
+      destMarkerRef.current = null;
+    }
+    if (destinationPoint) {
+      const destIcon = L.divIcon({
+        className: "accisure-map-pin",
+        html: '<svg width="26" height="36" viewBox="0 0 26 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,0.35));"><path d="M13 0C5.82 0 0 5.82 0 13c0 9.75 13 23 13 23s13-13.25 13-23C26 5.82 20.18 0 13 0z" fill="#EF4444"/><circle cx="13" cy="13" r="5" fill="#fff"/></svg>',
+        iconSize: [26, 36],
+        iconAnchor: [13, 36],
+      });
+      destMarkerRef.current = L.marker(
+        [destinationPoint.latitude, destinationPoint.longitude],
+        { icon: destIcon },
+      ).addTo(map);
+    }
+
+    for (const altLayer of altLayersRef.current) {
+      altLayer.remove();
+    }
+    altLayersRef.current = [];
+    for (let i = 0; i < alternativeRoutes.length; i += 1) {
+      const coords = alternativeRoutes[i];
+      if (!coords || coords.length < 2) continue;
+      const altPoly = L.polyline(coords, {
+        color: "#64748B",
+        weight: 4,
+        opacity: 0.55,
+        dashArray: "6 6",
+      }).addTo(map);
+      altPoly.on("click", () => {
+        onSelectAltRef.current?.(i);
+      });
+      altLayersRef.current.push(altPoly);
+    }
+
+    if (routeCasingRef.current) {
+      routeCasingRef.current.remove();
+      routeCasingRef.current = null;
+    }
+    if (routeLayerRef.current) {
+      routeLayerRef.current.remove();
+      routeLayerRef.current = null;
+    }
+    if (route && route.length >= 2) {
+      routeCasingRef.current = L.polyline(route, {
+        color: "#0F2C4C",
+        weight: 7,
+        opacity: 0.35,
+      }).addTo(map);
+      const polyline = L.polyline(route, {
+        color: "#0098B9",
+        weight: 4.5,
+        opacity: 0.95,
+      }).addTo(map);
+      routeLayerRef.current = polyline;
+      map.fitBounds(polyline.getBounds(), { padding: [40, 40] });
+    }
+  }, [mapReady, destinationPoint, route, alternativeRoutes]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    if (!mapReady || !map || !L) return;
+
+    if (focusMarkerRef.current) {
+      focusMarkerRef.current.remove();
+      focusMarkerRef.current = null;
+    }
+    if (focusPoint) {
+      const stepIcon = L.divIcon({
+        className: "accisure-map-pin",
+        html: '<div style="width:14px;height:14px;border-radius:9999px;background:#F59E0B;border:2.5px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.45);"></div>',
+        iconSize: [14, 14],
+        iconAnchor: [7, 7],
+      });
+      focusMarkerRef.current = L.marker(
+        [focusPoint.latitude, focusPoint.longitude],
+        { icon: stepIcon },
+      ).addTo(map);
+      map.flyTo([focusPoint.latitude, focusPoint.longitude], Math.max(map.getZoom(), 16), {
+        duration: 0.45,
+      });
+    }
+  }, [mapReady, focusPoint]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    if (!mapReady || !map || !L) return;
+
+    if (liveMarkerRef.current) {
+      liveMarkerRef.current.remove();
+      liveMarkerRef.current = null;
+    }
+    if (livePosition) {
+      const gpsIcon = L.divIcon({
+        className: "accisure-map-pin",
+        html: '<div style="width:18px;height:18px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 5px rgba(37,99,235,0.28);"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      liveMarkerRef.current = L.marker(
+        [livePosition.latitude, livePosition.longitude],
+        { icon: gpsIcon },
+      ).addTo(map);
+      map.panTo([livePosition.latitude, livePosition.longitude], { animate: true });
+    }
+  }, [mapReady, livePosition]);
 
   async function runSearch(text = query) {
     if (!interactive) return;
@@ -183,10 +336,20 @@ export function OpenStreetMapView({
   }
 
   function chooseMatch(match: PlaceMatch) {
-    onPlaceLabel?.(match.label);
-    onPick?.({ latitude: match.latitude, longitude: match.longitude });
+    const next = { latitude: match.latitude, longitude: match.longitude };
+    const map = mapRef.current as
+      | (LeafletMap & {
+          accisurePlaceMarker?: (pt: MapPoint, fly: boolean) => void;
+        })
+      | null;
     setMatches([]);
     setQuery(match.label);
+    setMapError(null);
+    if (map) {
+      map.accisurePlaceMarker?.(next, true);
+    }
+    onPlaceLabel?.(match.label);
+    onPick?.(next);
   }
 
   function useCurrentLocation() {
@@ -215,7 +378,7 @@ export function OpenStreetMapView({
 
   return (
     <div className="space-y-2">
-      {interactive ? (
+      {interactive && showSearchBar ? (
         <div className="space-y-2">
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -272,7 +435,7 @@ export function OpenStreetMapView({
       ) : null}
       <div
         ref={containerRef}
-        className="accisure-map"
+        className={tall ? "accisure-map h-[560px] w-full lg:h-[calc(100vh-180px)] lg:min-h-[560px]" : "accisure-map"}
         role="application"
         aria-label={
           interactive

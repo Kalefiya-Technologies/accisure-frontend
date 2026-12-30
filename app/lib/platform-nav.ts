@@ -28,6 +28,27 @@ export const PLATFORM_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         requiredPermission: "platform:view",
       },
       {
+        id: "nav-platform-rsifs",
+        label: "RSIFS Organizations",
+        href: "/platform/rsifs",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-police",
+        label: "Traffic Police Stations",
+        href: "/platform/police",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-assessors",
+        label: "Independent Assessors",
+        href: "/platform/assessors",
+        iconKey: "insurers",
+        requiredPermission: "platform:view",
+      },
+      {
         id: "nav-platform-onboarding",
         label: "Onboarding",
         href: "/platform/onboarding",
@@ -46,6 +67,13 @@ export const PLATFORM_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         label: "Subscription Plans",
         href: "/platform/plans",
         iconKey: "packages",
+        requiredPermission: "platform:view",
+      },
+      {
+        id: "nav-platform-saas",
+        label: "SaaS Administration",
+        href: "/platform/saas",
+        iconKey: "finance",
         requiredPermission: "platform:view",
       },
       {

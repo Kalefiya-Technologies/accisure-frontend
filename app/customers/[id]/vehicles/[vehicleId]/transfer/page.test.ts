@@ -3,7 +3,7 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, test, vi } from "vitest";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "@/app/lib/insurance-ops-test-seed";
 import type { InsuranceOpsState } from "@/app/lib/insurance-ops-types";
 import { ACTIVE_POLICY_TRANSFER_ERROR } from "@/app/vehicles/vehicle-list-core";
 

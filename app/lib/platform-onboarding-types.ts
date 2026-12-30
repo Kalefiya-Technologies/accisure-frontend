@@ -9,9 +9,33 @@ export type InsurerApplicationStatus =
 
 export type ApplicationDocumentType =
   | "Company Registration"
+  | "Tax Registration Certificate"
   | "Insurance Authorization"
   | "Insurance Licence"
+  | "Authorized Representative ID"
   | "Additional Document";
+
+export const REQUIRED_APPLICATION_DOCUMENTS: ReadonlyArray<{
+  docType: Exclude<ApplicationDocumentType, "Additional Document" | "Authorized Representative ID">;
+  label: string;
+}> = [
+  { docType: "Company Registration", label: "Commercial registration certificate" },
+  { docType: "Tax Registration Certificate", label: "TIN certificate" },
+  { docType: "Insurance Licence", label: "NBE insurance business licence" },
+  {
+    docType: "Insurance Authorization",
+    label: "Authorization evidence for the representative",
+  },
+];
+
+export function applicationDocumentLabel(docType: string): string {
+  const required = REQUIRED_APPLICATION_DOCUMENTS.find((item) => item.docType === docType);
+  if (required) return required.label;
+  if (docType === "Authorized Representative ID") {
+    return "Authorized representative ID";
+  }
+  return docType;
+}
 
 export type DocumentVerificationStatus =
   | "Pending Review"
@@ -95,6 +119,7 @@ export interface InsurerApplication {
   region: string;
   city: string;
   contactPersonName: string;
+  contactPosition?: string;
   contactEmail: string;
   contactPhone: string;
   licenceNumber: string;
@@ -112,6 +137,11 @@ export interface InsurerApplication {
   approvedInsurerId?: string;
   submittedAt: string;
   updatedAt: string;
+  preferredPlanCode?: string;
+  expectedEmployees?: number;
+  expectedBranches?: number;
+  requiredModules?: string[];
+  additionalRequirements?: string;
 }
 
 export type InvitationStatus =

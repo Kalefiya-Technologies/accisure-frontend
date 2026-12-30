@@ -63,6 +63,13 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         requiredPermission: "platform:view",
       },
       {
+        id: "nav-platform-saas",
+        label: "SaaS Administration",
+        href: "/platform/saas",
+        iconKey: "finance",
+        requiredPermission: "platform:view",
+      },
+      {
         id: "nav-platform-users",
         label: "Platform Users & Roles",
         href: "/platform/users",
@@ -318,7 +325,12 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/repairs",
         iconKey: "repairs",
         requiredPermission: "repair:manage",
-        hideForRoles: ["Garage Manager"],
+        hideForRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
       },
     ],
   },
@@ -331,8 +343,13 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         label: "Dashboard",
         href: "/garage",
         iconKey: "dashboard",
-        requiredPermission: "repair:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredPermission: "garage:view",
+        requiredRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
       },
       {
         id: "nav-garage-profile",
@@ -340,31 +357,57 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/garage/profile",
         iconKey: "garages",
         requiredPermission: "garage:view",
+        requiredRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
+      },
+      {
+        id: "nav-garage-partnerships",
+        label: "Insurance Partnerships",
+        href: "/garage/partnerships",
+        iconKey: "garages",
+        requiredPermission: "garage:view",
         requiredRoles: ["Garage Manager"],
+      },
+      {
+        id: "nav-garage-locations",
+        label: "Locations Map",
+        href: "/garage/locations",
+        iconKey: "locations",
+        requiredPermission: "garage:view",
+        requiredRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
       },
       {
         id: "nav-garage-opportunities",
         label: "Repair Opportunities",
         href: "/garage/opportunities",
         iconKey: "repairs",
-        requiredPermission: "repair:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredPermission: "quotation:manage",
+        requiredRoles: ["Garage Manager", "Garage Tender Officer"],
       },
       {
         id: "nav-garage-quotations",
-        label: "Submitted Quotations",
+        label: "My Quotations",
         href: "/garage/quotations",
         iconKey: "finance",
         requiredPermission: "quotation:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredRoles: ["Garage Manager", "Garage Tender Officer"],
       },
       {
         id: "nav-garage-awarded",
-        label: "Awarded Repairs",
+        label: "Awarded Work Orders",
         href: "/garage/awarded",
         iconKey: "settlements",
         requiredPermission: "repair:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredRoles: ["Garage Manager", "Garage Operations Officer"],
       },
       {
         id: "nav-garage-active",
@@ -372,7 +415,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/garage/active",
         iconKey: "repairs",
         requiredPermission: "repair:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredRoles: ["Garage Manager", "Garage Operations Officer"],
       },
       {
         id: "nav-garage-completed",
@@ -380,7 +423,15 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/garage/completed",
         iconKey: "audit",
         requiredPermission: "repair:manage",
-        requiredRoles: ["Garage Manager"],
+        requiredRoles: ["Garage Manager", "Garage Operations Officer"],
+      },
+      {
+        id: "nav-garage-invoices",
+        label: "Invoices & Payments",
+        href: "/garage/invoices",
+        iconKey: "finance",
+        requiredPermission: "garage:invoice:manage",
+        requiredRoles: ["Garage Manager", "Garage Finance Officer"],
       },
       {
         id: "nav-garage-notifications",
@@ -388,7 +439,25 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         href: "/garage/notifications",
         iconKey: "notifications",
         requiredPermission: "notification:view",
-        requiredRoles: ["Garage Manager"],
+        requiredRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
+      },
+      {
+        id: "nav-garage-settings",
+        label: "Account Settings",
+        href: "/garage/settings",
+        iconKey: "audit",
+        requiredPermission: "garage:view",
+        requiredRoles: [
+          "Garage Manager",
+          "Garage Tender Officer",
+          "Garage Operations Officer",
+          "Garage Finance Officer",
+        ],
       },
     ],
   },
@@ -513,7 +582,7 @@ const ALL_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
         label: "Subscription & Usage",
         href: "/admin/billing",
         iconKey: "finance",
-        requiredPermission: "user:manage",
+        requiredPermission: "subscription:company:view",
         hideOnPlatform: true,
       },
       {
@@ -1357,30 +1426,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const externalBackend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
-  if (externalBackend) {
-    try {
-      const upstream = await fetch(`${externalBackend}/api/dashboard`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-User-Id": body.userId,
-        },
-        body: JSON.stringify(body),
-        cache: "no-store",
-      });
-      const contentType = upstream.headers.get("Content-Type") ?? "";
-      if (upstream.ok && contentType.includes("application/json")) {
-        const text = await upstream.text();
-        return new Response(text, {
-          status: upstream.status,
-          headers: { "Content-Type": contentType },
-        });
-      }
-    } catch {
-      // Nest serves GET /api/v1/dashboard, not this legacy BFF path.
-    }
-  }
-
+  // Company sessions load GET /api/v1/dashboard from Nest. This BFF only
+  // builds the local permission shell used by demo / no-session callers.
   return Response.json(buildAuthorizedDashboardShell(body));
 }

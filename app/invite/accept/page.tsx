@@ -8,6 +8,7 @@ import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
+  PageLoader,
   PasswordInput,
   StatusBadge,
   TextInput,
@@ -17,7 +18,12 @@ import { useAuth } from "@/app/context/AuthContext";
 import { usePlatformOnboarding } from "@/app/context/PlatformOnboardingContext";
 import { normalizeEthiopianPhone } from "@/app/lib/auth-core";
 import { isBackendAuthConfigured } from "@/app/lib/backend-auth";
-import { nestActivateAccount, tenantErrorMessage } from "@/app/lib/tenants-api";
+import { normalizeInviteToken, normalizeOtpCode } from "@/app/lib/invite-token";
+import {
+  nestActivateAccount,
+  nestRequestInviteOtp,
+  tenantErrorMessage,
+} from "@/app/lib/tenants-api";
 
 function AcceptInvitationContent() {
   const router = useRouter();
@@ -26,7 +32,7 @@ function AcceptInvitationContent() {
   const { lookupInvitationByToken, acceptInvite } = usePlatformOnboarding();
   const { showToast } = useToast();
 
-  const initialToken = searchParams.get("token") ?? "";
+  const initialToken = normalizeInviteToken(searchParams.get("token") ?? "");
   const [tokenInput, setTokenInput] = useState(initialToken);
 
   const invitation = useMemo(
@@ -48,6 +54,8 @@ function AcceptInvitationContent() {
   const backendConfigured = isBackendAuthConfigured();
   const [acceptedDone, setAcceptedDone] = useState(false);
   const [nowMs, setNowMs] = useState(0);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => setNowMs(Date.now()), 0);
@@ -63,12 +71,14 @@ function AcceptInvitationContent() {
     setError(null);
 
     if (backendConfigured) {
-      if (tokenInput.trim().length < 20) {
+      const inviteToken = normalizeInviteToken(tokenInput);
+      const code = normalizeOtpCode(otpCode);
+      if (inviteToken.length < 20) {
         setError("Paste the invitation token from your email.");
         return;
       }
-      if (otpCode.trim().length < 6) {
-        setError("Enter the 6-digit email OTP sent with your invitation.");
+      if (code.length < 6) {
+        setError("Enter the 6-digit email OTP from your invitation.");
         return;
       }
       if (password.length < 8) {
@@ -81,8 +91,8 @@ function AcceptInvitationContent() {
       }
       try {
         await nestActivateAccount({
-          inviteToken: tokenInput.trim(),
-          otpCode: otpCode.trim(),
+          inviteToken,
+          otpCode: code,
           password,
         });
         setAcceptedDone(true);
@@ -92,7 +102,12 @@ function AcceptInvitationContent() {
           message: "Your company administrator account is active. Sign in on the company login page.",
         });
       } catch (activateError) {
-        setError(tenantErrorMessage(activateError, "Unable to activate invitation."));
+        const message = tenantErrorMessage(activateError, "Unable to activate invitation.");
+        setError(
+          /expired/i.test(message)
+            ? `${message} Request a new one-time code below.`
+            : message
+        );
       }
       return;
     }
@@ -180,7 +195,7 @@ function AcceptInvitationContent() {
         </h1>
         <p className="text-sm text-navy/65">
           {backendConfigured
-            ? "Use the invitation token and email OTP sent after your company was approved."
+            ? "Use the one-time code from the invitation email, then set a password. Company sign-in stays blocked until this page succeeds."
             : "Simulated invitation activation for AcciSure demos. No real email was sent — use the demo invitation link or paste the token below."}
         </p>
       </div>
@@ -188,7 +203,7 @@ function AcceptInvitationContent() {
         <AlertBanner
           type="info"
           title="Email invitation"
-          message="The approval email includes an invite token and a one-time code. Both are required to set your password."
+          message="The invitation email includes the activation link and a 6-digit code. Enter that code and a new password here. If the code is missing, request a new one on this page."
         />
       ) : (
       <AlertBanner
@@ -206,7 +221,7 @@ function AcceptInvitationContent() {
             setTokenInput(e.target.value);
             setError(null);
           }}
-          placeholder="Paste inv_... token"
+          placeholder="Paste the token from the invitation email"
           leftIcon={<KeyRound className="h-4 w-4" />}
         />
 
@@ -272,13 +287,53 @@ function AcceptInvitationContent() {
             {error && <AlertBanner type="error" message={error} />}
 
             {backendConfigured ? (
+              <>
               <TextInput
                 label="Email OTP"
                 required
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
                 placeholder="6-digit code"
+                helperText="Use the 6-digit code from the invitation email. Request a new one if you no longer have it."
               />
+              {otpNotice ? (
+                <AlertBanner type="info" message={otpNotice} />
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                loading={sendingOtp}
+                onClick={() => {
+                  void (async () => {
+                    setError(null);
+                    setOtpNotice(null);
+                    if (normalizeInviteToken(tokenInput).length < 20) {
+                      setError("Paste the invitation token from your email.");
+                      return;
+                    }
+                    setSendingOtp(true);
+                    try {
+                      await nestRequestInviteOtp(tokenInput);
+                      setOtpNotice(
+                        "A new one-time code was sent to the invited email address."
+                      );
+                    } catch (otpError) {
+                      setError(
+                        tenantErrorMessage(
+                          otpError,
+                          "Unable to send a new one-time code."
+                        )
+                      );
+                    } finally {
+                      setSendingOtp(false);
+                    }
+                  })();
+                }}
+              >
+                Send a new one-time code
+              </Button>
+              </>
             ) : (
               <>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -356,13 +411,7 @@ function AcceptInvitationContent() {
 
 export default function AcceptInvitationPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-page text-sm text-navy/60">
-          Loading invitation...
-        </div>
-      }
-    >
+    <Suspense fallback={<PageLoader />}>
       <AcceptInvitationContent />
     </Suspense>
   );

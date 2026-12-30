@@ -54,21 +54,53 @@ export function garageQuoteLabel(
   return quoteDecision(repair, quote);
 }
 
+export function garageSubmittedQuotesForIds(
+  state: StaffWorkflowState,
+  garageIds: readonly string[]
+): GarageQuote[] {
+  const allowed = new Set(garageIds);
+  return submittedGarageQuotes(state).filter((quote) => allowed.has(quote.garageId));
+}
+
+export function garageRepairsByStatusForIds(
+  state: StaffWorkflowState,
+  garageIds: readonly string[],
+  status: "Awarded" | "In Progress" | "Completed"
+): RepairJob[] {
+  const allowed = new Set(garageIds);
+  const section =
+    status === "Awarded"
+      ? "awarded"
+      : status === "In Progress"
+        ? "active"
+        : "completed";
+  return repairsInSection(state, section).filter((repair) =>
+    allowed.has(repair.garageId)
+  );
+}
+
+export function garageDashboardCountsForIds(
+  state: StaffWorkflowState,
+  garageIds: readonly string[]
+) {
+  return {
+    opportunities: openRepairOpportunities(state).length,
+    quotations: garageIds.length ? garageSubmittedQuotesForIds(state, garageIds).length : 0,
+    awarded: garageIds.length
+      ? garageRepairsByStatusForIds(state, garageIds, "Awarded").length
+      : 0,
+    active: garageIds.length
+      ? garageRepairsByStatusForIds(state, garageIds, "In Progress").length
+      : 0,
+    completed: garageIds.length
+      ? garageRepairsByStatusForIds(state, garageIds, "Completed").length
+      : 0,
+  };
+}
+
 export function garageDashboardCounts(
   state: StaffWorkflowState,
   garageId: string | undefined
 ) {
-  return {
-    opportunities: openRepairOpportunities(state).length,
-    quotations: garageId ? garageSubmittedQuotes(state, garageId).length : 0,
-    awarded: garageId
-      ? garageRepairsByStatus(state, garageId, "Awarded").length
-      : 0,
-    active: garageId
-      ? garageRepairsByStatus(state, garageId, "In Progress").length
-      : 0,
-    completed: garageId
-      ? garageRepairsByStatus(state, garageId, "Completed").length
-      : 0,
-  };
+  return garageDashboardCountsForIds(state, garageId ? [garageId] : []);
 }

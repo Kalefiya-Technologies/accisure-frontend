@@ -24,6 +24,17 @@ import { focusRing } from "@/app/components/ui/styles";
 import { useAuth } from "@/app/context/AuthContext";
 import { useInsuranceOps } from "@/app/context/InsuranceOpsContext";
 import {
+  answerCompanyTenderQuestion,
+  cancelCompanyRepair,
+  createCompanyRepair,
+  decideCompanyAdditionalRepair,
+  downloadCompanyAdditionalRepairEvidence,
+  formatEnumLabel,
+  triggerBlobDownload,
+  type RepairWithBackendMeta,
+} from "@/app/lib/garages-api";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import {
   REPAIR_QUEUE_SECTIONS,
   canManageRepairTenders,
   compareGarageQuotes,
@@ -160,6 +171,12 @@ export function RepairQueueClient() {
   const [vehicle, setVehicle] = useState("");
   const [owner, setOwner] = useState("");
   const [damageSummary, setDamageSummary] = useState("");
+  const [repairLocation, setRepairLocation] = useState("");
+  const [tenderTerms, setTenderTerms] = useState("");
+  const [submissionDeadline, setSubmissionDeadline] = useState("");
+  const [questionDrafts, setQuestionDrafts] = useState<Record<string, string>>({});
+  const [extraDecisionNotes, setExtraDecisionNotes] = useState<Record<string, string>>({});
+  const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
   const [quoteRepairId, setQuoteRepairId] = useState<string | null>(null);
   const [garageId, setGarageId] = useState("");
   const [repairCost, setRepairCost] = useState("");
@@ -236,28 +253,54 @@ export function RepairQueueClient() {
   async function createRequest(event: React.FormEvent) {
     event.preventDefault();
     if (!currentUser) return;
-    const result = await saveRepairRequest(currentUser.id, {
-      claimId,
-      assessmentId,
-      vehicle,
-      owner,
-      damageSummary,
-      insurerId: isRealInsurerScope(insurerScope) ? insurerScope : undefined,
-    });
-    if (
-      !notify(
-        result,
-        "Repair request created",
-        "Publish it when certified garages should be invited to quote."
-      )
-    ) {
-      return;
+    if (apiMode) {
+      try {
+        await createCompanyRepair(claimId, damageSummary, {
+          ...(repairLocation.trim() ? { repairLocation: repairLocation.trim() } : {}),
+          ...(tenderTerms.trim() ? { tenderTerms: tenderTerms.trim() } : {}),
+          ...(submissionDeadline ? { submissionDeadline: new Date(submissionDeadline).toISOString() } : {}),
+        });
+        await syncRepairsFromServer();
+        showToast({
+          type: "success",
+          title: "Repair tender created",
+          message: "Accredited garages with valid licences have been invited.",
+        });
+      } catch (caught) {
+        showToast({
+          type: "error",
+          title: "Unable to create tender",
+          message: nestErrorMessage(caught),
+        });
+        return;
+      }
+    } else {
+      const result = await saveRepairRequest(currentUser.id, {
+        claimId,
+        assessmentId,
+        vehicle,
+        owner,
+        damageSummary,
+        insurerId: isRealInsurerScope(insurerScope) ? insurerScope : undefined,
+      });
+      if (
+        !notify(
+          result,
+          "Repair request created",
+          "Publish it when certified garages should be invited to quote."
+        )
+      ) {
+        return;
+      }
     }
     setClaimId("");
     setAssessmentId("");
     setVehicle("");
     setOwner("");
     setDamageSummary("");
+    setRepairLocation("");
+    setTenderTerms("");
+    setSubmissionDeadline("");
   }
 
   function openQuoteForm(repairId: string) {
@@ -749,6 +792,28 @@ export function RepairQueueClient() {
                   onChange={(event) => setDamageSummary(event.target.value)}
                 />
               </div>
+              {apiMode ? (
+                <>
+                  <TextInput
+                    label="Repair location (optional)"
+                    value={repairLocation}
+                    onChange={(event) => setRepairLocation(event.target.value)}
+                  />
+                  <TextInput
+                    label="Submission deadline (optional)"
+                    type="datetime-local"
+                    value={submissionDeadline}
+                    onChange={(event) => setSubmissionDeadline(event.target.value)}
+                  />
+                  <div className="md:col-span-2">
+                    <TextInput
+                      label="Tender terms & inspection arrangements (optional)"
+                      value={tenderTerms}
+                      onChange={(event) => setTenderTerms(event.target.value)}
+                    />
+                  </div>
+                </>
+              ) : null}
               <div className="md:col-span-2">
                 <Button type="submit" variant="primary">
                   Create repair request
@@ -894,6 +959,81 @@ export function RepairQueueClient() {
                     <p className="text-xs text-navy/65">
                       Compare price, labor, parts, repair time, approach, and the garage&apos;s certification, city, and services.
                     </p>
+                    {apiMode && ((repair as RepairWithBackendMeta).questions ?? []).length > 0 ? (
+                      <div className="space-y-2 rounded-lg border border-navy/10 bg-page/60 p-3 text-xs">
+                        <p className="font-semibold text-navy">Tender Q&amp;A</p>
+                        {((repair as RepairWithBackendMeta).questions ?? []).map((q) => (
+                          <div key={q.id} className="space-y-1 border-t border-navy/10 pt-2 first:border-t-0 first:pt-0">
+                            <p className="font-medium text-navy">Q: {q.question}</p>
+                            {q.answer ? (
+                              <p className="text-navy/75">A: {q.answer}</p>
+                            ) : canTender ? (
+                              <div className="flex flex-wrap items-end gap-2">
+                                <TextInput
+                                  label="Answer"
+                                  value={questionDrafts[q.id] ?? ""}
+                                  onChange={(event) =>
+                                    setQuestionDrafts((prev) => ({ ...prev, [q.id]: event.target.value }))
+                                  }
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={async () => {
+                                    const ans = (questionDrafts[q.id] ?? "").trim();
+                                    if (!ans) return;
+                                    try {
+                                      await answerCompanyTenderQuestion(repair.id, q.id, ans);
+                                      setQuestionDrafts((prev) => ({ ...prev, [q.id]: "" }));
+                                      await syncRepairsFromServer();
+                                      showToast({ type: "success", title: "Answer sent", message: "Visible only to the asking garage." });
+                                    } catch (caught) {
+                                      showToast({ type: "error", title: "Answer failed", message: nestErrorMessage(caught) });
+                                    }
+                                  }}
+                                >
+                                  Send answer
+                                </Button>
+                              </div>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {apiMode && canTender && !(repair as RepairWithBackendMeta).cancelledAt ? (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <TextInput
+                          label="Cancellation reason (optional cancel)"
+                          value={cancelReasons[repair.id] ?? ""}
+                          onChange={(event) =>
+                            setCancelReasons((prev) => ({ ...prev, [repair.id]: event.target.value }))
+                          }
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            const reason = (cancelReasons[repair.id] ?? "").trim();
+                            if (!reason) {
+                              showToast({ type: "error", title: "Reason required", message: "Enter a cancellation reason." });
+                              return;
+                            }
+                            try {
+                              await cancelCompanyRepair(repair.id, reason);
+                              setCancelReasons((prev) => ({ ...prev, [repair.id]: "" }));
+                              await syncRepairsFromServer();
+                              showToast({ type: "success", title: "Tender cancelled", message: repair.id });
+                            } catch (caught) {
+                              showToast({ type: "error", title: "Cancel failed", message: nestErrorMessage(caught) });
+                            }
+                          }}
+                        >
+                          Cancel tender
+                        </Button>
+                      </div>
+                    ) : null}
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[720px] text-left text-sm">
                         <thead className="text-xs text-navy/60">
@@ -1003,6 +1143,103 @@ export function RepairQueueClient() {
                         <p className="whitespace-pre-wrap rounded-lg bg-page px-3 py-2 text-sm text-navy">
                           {repair.progressNotes}
                         </p>
+                      ) : null}
+                      {apiMode && ((repair as RepairWithBackendMeta).additionalRepairRequests ?? []).length > 0 ? (
+                        <div className="space-y-2 rounded-lg border border-navy/10 bg-page/60 p-3 text-xs">
+                          <p className="font-semibold text-navy">
+                            Additional Repair Authorization Requests (Authorized total: ETB{" "}
+                            {(repair as RepairWithBackendMeta).authorizedAmount || repair.estimateAmount || "—"})
+                          </p>
+                          {((repair as RepairWithBackendMeta).additionalRepairRequests ?? []).map((req) => (
+                            <div
+                              key={req.id}
+                              className="space-y-2 border-t border-navy/10 pt-2 first:border-t-0 first:pt-0"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-medium text-navy">
+                                  {req.description} — ETB {req.additionalCost}
+                                </span>
+                                <StatusBadge status={formatEnumLabel(req.status)} showDot />
+                              </div>
+                              {req.evidenceFileName ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={async () => {
+                                    try {
+                                      triggerBlobDownload(
+                                        await downloadCompanyAdditionalRepairEvidence(req.id),
+                                        req.evidenceFileName!
+                                      );
+                                    } catch (caught) {
+                                      showToast({ type: "error", title: "Download failed", message: nestErrorMessage(caught) });
+                                    }
+                                  }}
+                                >
+                                  Download {req.evidenceFileName}
+                                </Button>
+                              ) : null}
+                              {req.status === "PENDING" && canTender ? (
+                                <div className="flex flex-wrap items-end gap-2">
+                                  <TextInput
+                                    label="Decision note"
+                                    value={extraDecisionNotes[req.id] ?? ""}
+                                    onChange={(event) =>
+                                      setExtraDecisionNotes((prev) => ({
+                                        ...prev,
+                                        [req.id]: event.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={async () => {
+                                      const note = (extraDecisionNotes[req.id] ?? "").trim();
+                                      if (!note) {
+                                        showToast({ type: "error", title: "Note required", message: "Enter an authorization decision note." });
+                                        return;
+                                      }
+                                      try {
+                                        await decideCompanyAdditionalRepair(repair.id, req.id, "APPROVE", note);
+                                        await syncRepairsFromServer();
+                                        showToast({ type: "success", title: "Approved", message: `ETB ${req.additionalCost} added to authorized amount.` });
+                                      } catch (caught) {
+                                        showToast({ type: "error", title: "Approval failed", message: nestErrorMessage(caught) });
+                                      }
+                                    }}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={async () => {
+                                      const note = (extraDecisionNotes[req.id] ?? "").trim();
+                                      if (!note) {
+                                        showToast({ type: "error", title: "Note required", message: "Enter a rejection reason." });
+                                        return;
+                                      }
+                                      try {
+                                        await decideCompanyAdditionalRepair(repair.id, req.id, "REJECT", note);
+                                        await syncRepairsFromServer();
+                                        showToast({ type: "success", title: "Rejected", message: req.description });
+                                      } catch (caught) {
+                                        showToast({ type: "error", title: "Rejection failed", message: nestErrorMessage(caught) });
+                                      }
+                                    }}
+                                  >
+                                    Reject
+                                  </Button>
+                                </div>
+                              ) : req.decisionNote ? (
+                                <p className="text-navy/70">Note: {req.decisionNote}</p>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
                       ) : null}
                       {canQuote ? (
                         <div className="grid gap-3">

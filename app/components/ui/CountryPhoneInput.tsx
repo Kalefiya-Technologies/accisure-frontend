@@ -35,16 +35,14 @@ export interface CountryPhoneInputProps {
 const INPUT_BASE =
   `min-h-10 w-full min-w-0 rounded-md border bg-card px-3 py-2 text-sm text-midnight placeholder:text-navy/45 disabled:cursor-not-allowed disabled:bg-mist disabled:text-navy/50 ${focusRing}`;
 
-function nationalDigits(value: string): string {
-  const compact = value.trim().replace(/[\s\-().]/g, "");
-  if (!compact) return "";
-  if (/^0[79]\d{0,8}$/.test(compact)) return compact.slice(1);
-  if (/^[79]\d{0,8}$/.test(compact)) return compact;
-  let digits = compact.startsWith("+") ? compact.slice(1) : compact;
-  if (digits.startsWith("00251")) digits = digits.slice(2);
-  if (digits.startsWith("251")) digits = digits.slice(3);
+/** Local 9-digit subscriber only. +251 stays in the left prefix, never in this field. */
+export function ethiopianNationalDigits(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (!digits) return "";
+  while (digits.startsWith("00")) digits = digits.slice(2);
+  while (digits.startsWith("251")) digits = digits.slice(3);
   if (digits.startsWith("0")) digits = digits.slice(1);
-  return digits.replace(/\D/g, "").slice(0, 9);
+  return digits.slice(0, 9);
 }
 
 /** Ethiopian telephone input. Country code is shown once; the user types 9 digits. */
@@ -63,12 +61,12 @@ export function CountryPhoneInput({
 }: CountryPhoneInputProps) {
   const autoId = useId();
   const fieldId = id ?? autoId;
-  const national = nationalDigits(value);
+  const national = ethiopianNationalDigits(value);
   const feedbackId = `${fieldId}-feedback`;
   const border = error ? "border-error" : "border-navy/55";
 
   function handleNationalChange(raw: string) {
-    const digits = raw.replace(/\D/g, "").slice(0, 9);
+    const digits = ethiopianNationalDigits(raw);
     onChange(digits ? `+251${digits}` : "");
   }
 
@@ -131,7 +129,7 @@ export function CountryPhoneInput({
         </p>
       ) : (
         <p id={feedbackId} className="text-xs leading-relaxed text-navy/60">
-          {helperText ?? "Enter the 9-digit Ethiopian mobile number. Do not type +251 again."}
+          {helperText ?? "Type the 9-digit mobile number on the right (for example 911555010). +251 stays on the left."}
         </p>
       )}
     </div>

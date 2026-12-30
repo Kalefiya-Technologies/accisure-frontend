@@ -45,7 +45,7 @@ const ALERT_STYLES: Record<
 export interface AlertBannerProps {
   type: AlertType;
   title?: string;
-  message: string;
+  message: React.ReactNode;
   onDismiss?: () => void;
   className?: string;
 }

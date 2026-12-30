@@ -4,9 +4,11 @@ import {
   nestApiUrl,
   portalPath,
   type NestAuthError,
+  type TokenPair,
 } from "@/app/lib/backend-auth";
 import {
   backendTokensRemembered,
+  decodeAccessToken,
   loadBackendTokens,
   saveBackendTokens,
 } from "@/app/lib/backend-session";
@@ -30,10 +32,10 @@ export function isNestApiError(error: unknown): error is NestApiError {
 }
 
 export function nestErrorMessage(error: unknown): string {
-  if (error instanceof NestApiError) return error.message;
   if (error instanceof TypeError) {
     return "Cannot reach the AcciSure server. Check the connection and try again.";
   }
+  if (error instanceof Error && error.message.trim()) return error.message;
   return "Something went wrong. Try again.";
 }
 
@@ -47,6 +49,14 @@ export function isGarageApiSession(): boolean {
   return isBackendAuthConfigured() && loadBackendTokens()?.portal === "GARAGE";
 }
 
+/** A centrally registered garage supplier signed in on the Nest garage portal. */
+export function isGarageSupplierSession(): boolean {
+  if (!isGarageApiSession()) return false;
+  const session = loadBackendTokens();
+  if (!session) return false;
+  return Boolean(decodeAccessToken(session.accessToken)?.garageSupplierId);
+}
+
 /** A salvage buyer signed in through Nest: salvage lots and bids live on the server. */
 export function isBuyerApiSession(): boolean {
   return isBackendAuthConfigured() && loadBackendTokens()?.portal === "BUYER";
@@ -55,6 +65,18 @@ export function isBuyerApiSession(): boolean {
 /** A vehicle owner signed in through Nest: portal data lives on the server. */
 export function isCustomerApiSession(): boolean {
   return isBackendAuthConfigured() && loadBackendTokens()?.portal === "CUSTOMER";
+}
+
+export function isRsifsApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "RSIFS";
+}
+
+export function isPoliceApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "POLICE";
+}
+
+export function isAssessorApiSession(): boolean {
+  return isBackendAuthConfigured() && loadBackendTokens()?.portal === "ASSESSOR";
 }
 
 async function readBody(response: Response): Promise<unknown> {
@@ -116,6 +138,11 @@ function refreshOnce(): Promise<string | null> {
   return refreshing;
 }
 
+/** Rotate the stored Nest session. Used to pick up new JWT claims without signing in again. */
+export function refreshBackendSession(): Promise<string | null> {
+  return refreshOnce();
+}
+
 function send(path: string, init: RequestInit, accessToken: string) {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${accessToken}`);
@@ -173,4 +200,14 @@ export async function nestFetchBlob(path: string): Promise<Blob> {
   const response = await authorizedFetch(path, {});
   if (!response.ok) throw toApiError(response.status, await readBody(response));
   return response.blob();
+}
+
+export function nestChangePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<TokenPair> {
+  return nestFetch<TokenPair>("/api/v1/auth/password/change", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
 }

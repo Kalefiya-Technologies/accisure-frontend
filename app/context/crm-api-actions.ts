@@ -24,6 +24,7 @@ export const CRM_ACTION_NAMES = [
   "updatePolicy",
   "submitPolicyForReview",
   "activatePolicy",
+  "renewPolicy",
   "cancelPolicy",
   "createPremium",
   "recordPremiumPayment",
@@ -156,6 +157,8 @@ export const crmApiActions: CrmApiActions = {
       const activated = await crm.activatePolicy(policyId, schedule);
       return { id: activated.policy.id, ids: activated.premiumIds };
     }),
+  renewPolicy: (policyId) =>
+    run(async () => ({ id: (await crm.renewPolicy(policyId)).id })),
   cancelPolicy: (policyId) => done(policyId, () => crm.cancelPolicy(policyId)),
   createPremium: (input) =>
     run(async () => ({ id: (await crm.createPremium(input)).id })),

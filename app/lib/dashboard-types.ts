@@ -27,15 +27,23 @@ export interface ChartSeriesPoint {
   formattedValue?: string;
 }
 
+export interface ChartSeries {
+  id: string;
+  label: string;
+  tone: StatusTone;
+  points: ChartSeriesPoint[];
+}
+
 export interface DashboardChartConfig {
   id: string;
   title: string;
   subtitle: string;
-  type: "bar" | "line" | "donut" | "area";
+  type: "bar" | "bar-horizontal" | "line" | "donut" | "area";
   requiredPermission: string;
   xAxisLabel?: string;
   yAxisLabel?: string;
   points: ChartSeriesPoint[];
+  series?: ChartSeries[];
 }
 
 export interface DashboardPendingTask {

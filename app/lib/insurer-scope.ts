@@ -20,7 +20,11 @@ const EXTERNAL_ROLES = new Set([
   "Insurer Applicant",
   "Garage Manager",
   "Salvage Buyer",
+  "Traffic Police Admin",
   "Traffic Police",
+  "Accident Investigator",
+  "Assessor Firm Admin",
+  "Independent Assessor",
   "Authority",
 ]);
 const MASKED_PARTICIPANT = "Insured elsewhere";

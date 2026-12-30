@@ -13,7 +13,11 @@ import {
   nestDeletePlan,
   nestListPlans,
   nestReplyPlatformTicket,
+  nestRequestCancel,
+  nestRequestCapacityChange,
+  nestRequestPlanChange,
   nestSetPlanActive,
+  nestSuspendSubscription,
   nestUpdateSubscription,
   nestUpsertPlan,
 } from "./billing-api";
@@ -80,6 +84,29 @@ describe("billing-api", () => {
     await nestReplyPlatformTicket("t1", "Looking into it.", "IN_PROGRESS");
     expect(nest.nestFetch.mock.calls[2]?.[0]).toBe(
       "/api/v1/platform/support-tickets/t1/replies"
+    );
+
+    nest.nestFetch.mockResolvedValueOnce({});
+    await nestRequestPlanChange("business", "MONTHLY", "NEXT_CYCLE");
+    expect(nest.nestFetch.mock.calls[3]?.[0]).toBe("/api/v1/company/billing/plan-change");
+    expect(JSON.parse(String(nest.nestFetch.mock.calls[3]?.[1]?.body))).toMatchObject({
+      planCode: "business",
+      billingPeriod: "MONTHLY",
+      effective: "NEXT_CYCLE",
+    });
+
+    nest.nestFetch.mockResolvedValueOnce({});
+    await nestRequestCapacityChange({ extraUsers: 3, modules: ["finance"] });
+    expect(nest.nestFetch.mock.calls[4]?.[0]).toBe("/api/v1/company/billing/capacity");
+
+    nest.nestFetch.mockResolvedValueOnce({});
+    await nestRequestCancel();
+    expect(nest.nestFetch.mock.calls[5]?.[1]).toMatchObject({ method: "POST" });
+
+    nest.nestFetch.mockResolvedValueOnce({});
+    await nestSuspendSubscription("co-1", "Non-payment");
+    expect(nest.nestFetch.mock.calls[6]?.[0]).toBe(
+      "/api/v1/platform/subscriptions/co-1/suspend"
     );
   });
 });

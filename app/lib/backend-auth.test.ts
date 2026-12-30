@@ -40,6 +40,12 @@ describe("backend session role mapping", () => {
     expect(redirectForBackendPortal("PLATFORM", roles)).toBe("/platform");
   });
 
+  it("maps RSIFS roles to the RSIFS workspace", () => {
+    const roles = mapNestRolesToFrontend(["RSIFS_ADMIN"]);
+    expect(roles).toEqual(["RSIFS Administrator"]);
+    expect(redirectForBackendPortal("RSIFS", roles)).toBe("/rsifs");
+  });
+
   it("maps company roles to workspace roles and /dashboard", () => {
     expect(mapNestRolesToFrontend(["COMPANY_ADMIN"])).toEqual(["Management"]);
     expect(mapNestRolesToFrontend(["COMPANY_STAFF"])).toEqual([

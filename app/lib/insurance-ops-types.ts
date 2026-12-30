@@ -296,6 +296,7 @@ export interface Policy {
   startDate: string;
   endDate: string;
   status: PolicyStatus;
+  renewedFromPolicyId?: string;
   createdAt: string;
   updatedAt: string;
 }

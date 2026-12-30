@@ -451,9 +451,41 @@ export default function InsurerApplicationDetailPage() {
                       value={`${application.headOfficeAddress}, ${application.city}, ${application.region}`}
                     />
                     <DetailRow label="Representative Name" value={application.contactPersonName} />
+                    <DetailRow
+                      label="Position at company"
+                      value={application.contactPosition}
+                    />
                     <DetailRow label="Contact Email" value={application.contactEmail} />
                     <DetailRow label="Contact Phone" value={application.contactPhone} />
                     <DetailRow label="Approved Insurer ID" value={application.approvedInsurerId ?? "Pending approval"} />
+                    <DetailRow
+                      label="Preferred plan"
+                      value={application.preferredPlanCode ?? "Starter"}
+                    />
+                    <DetailRow
+                      label="Expected employees"
+                      value={
+                        application.expectedEmployees != null
+                          ? String(application.expectedEmployees)
+                          : undefined
+                      }
+                    />
+                    <DetailRow
+                      label="Expected branches"
+                      value={
+                        application.expectedBranches != null
+                          ? String(application.expectedBranches)
+                          : undefined
+                      }
+                    />
+                    <DetailRow
+                      label="Required modules"
+                      value={(application.requiredModules ?? []).join(", ") || undefined}
+                    />
+                    <DetailRow
+                      label="Additional requirements"
+                      value={application.additionalRequirements}
+                    />
                   </dl>
                 </section>
 

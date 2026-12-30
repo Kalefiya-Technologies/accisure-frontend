@@ -8,7 +8,7 @@ import {
   recordPremiumPayment,
   waivePremium,
 } from "@/app/lib/insurance-ops-core";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "@/app/lib/insurance-ops-test-seed";
 import type {
   InsuranceOpsState,
   OpsActor,

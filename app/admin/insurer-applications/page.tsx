@@ -127,6 +127,9 @@ function AdminInsurerApplicationsContent() {
       render: (a) => (
         <div>
           <p className="text-xs font-medium text-navy">{a.contactPersonName}</p>
+          {a.contactPosition ? (
+            <p className="text-xs text-navy/65">{a.contactPosition}</p>
+          ) : null}
           <p className="text-xs text-navy/65">{a.contactEmail}</p>
         </div>
       ),

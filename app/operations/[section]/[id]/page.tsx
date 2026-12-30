@@ -51,13 +51,16 @@ import {
   scopeWorkflowForInsurer,
 } from "@/app/lib/staff-workflow-core";
 import { listEligibleInvestigators, type FraudCaseView } from "@/app/lib/investigations-api";
-import { isCompanyApiSession } from "@/app/lib/nest-fetch";
+import { downloadRecoveryDemandPdf } from "@/app/lib/recovery-api";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 import { useStaffInsurerScope } from "@/app/lib/use-staff-insurer";
 
 function WorkflowDetailPageContent() {
   const { section, id } = useParams<{ section: string; id: string }>();
   const router = useRouter();
   const { accounts, currentUser, hasPermission } = useAuth();
+  const nestOn = useCompanyApiSession();
   const insurerScope = useStaffInsurerScope();
   const { state: opsState, apiMode } = useInsuranceOps();
   const { showToast } = useToast();
@@ -104,7 +107,7 @@ function WorkflowDetailPageContent() {
   const investigatorOptions = useMemo(
     () => [
       { value: "", label: "Select investigator" },
-      ...(isCompanyApiSession()
+      ...(nestOn
         ? remoteInvestigators.map((row) => ({ value: row.id, label: row.name }))
         : accounts
             .filter((account) =>
@@ -118,7 +121,7 @@ function WorkflowDetailPageContent() {
               label: `${account.firstName} ${account.lastName}`,
             }))),
     ],
-    [accounts, currentUser?.id, remoteInvestigators]
+    [accounts, currentUser?.id, nestOn, remoteInvestigators]
   );
   const assignedInvestigator = accounts.find(
     (account) => account.id === fraud?.assignedInvestigatorId
@@ -482,6 +485,35 @@ function WorkflowDetailPageContent() {
                 Outstanding {outstandingRecovery(recovery)} of{" "}
                 {recovery.amountToRecover}
               </p>
+              {recovery.status === "Open" ? (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    done(
+                      changeRecoveryStatus(id, "Notice sent", note),
+                      "Recovery notice issued."
+                    )
+                  }
+                >
+                  Issue notice
+                </Button>
+              ) : null}
+              {apiMode && recovery.status !== "Open" ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void downloadRecoveryDemandPdf(id)
+                      .then((blob) => {
+                        const url = URL.createObjectURL(blob);
+                        window.open(url, "_blank", "noopener,noreferrer");
+                      })
+                      .catch((caught) => setError(nestErrorMessage(caught)));
+                  }}
+                >
+                  Download demand PDF
+                </Button>
+              ) : null}
               <TextInput
                 label="Received payment"
                 value={amount}

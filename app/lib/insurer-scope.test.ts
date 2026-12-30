@@ -14,7 +14,7 @@ import {
   createVehicle,
   syncInsuranceCompanies,
 } from "./insurance-ops-core";
-import { createInsuranceOpsSeed } from "./insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "./insurance-ops-test-seed";
 import {
   EMPTY_WORKFLOW,
   createPremiumRule,

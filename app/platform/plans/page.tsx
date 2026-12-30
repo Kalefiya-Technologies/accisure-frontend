@@ -40,6 +40,15 @@ const EMPTY_FORM = {
   monthlyPriceEtb: "0",
   yearlyPriceEtb: "0",
   companyLimit: "",
+  maxUsers: "",
+  maxCustomers: "",
+  maxClaimsPerMonth: "",
+  maxBranches: "",
+  maxStorageMb: "",
+  modulesText: "",
+  supportLevel: "",
+  trialEligible: true,
+  publicCatalog: true,
   featuresText: "",
   active: true,
 };
@@ -53,6 +62,15 @@ function fromNest(row: NestBillingPlan): PlatformSubscriptionPlan {
     monthlyPriceEtb: row.monthlyPriceEtb,
     yearlyPriceEtb: row.yearlyPriceEtb,
     companyLimit: row.companyLimit,
+    maxUsers: row.maxUsers,
+    maxCustomers: row.maxCustomers,
+    maxClaimsPerMonth: row.maxClaimsPerMonth,
+    maxBranches: row.maxBranches,
+    maxStorageMb: row.maxStorageMb,
+    modules: row.modules,
+    supportLevel: row.supportLevel,
+    trialEligible: row.trialEligible,
+    publicCatalog: row.publicCatalog,
     features: row.features,
     active: row.active,
     updatedAt: row.updatedAt,
@@ -89,6 +107,15 @@ export default function PlatformPlansPage() {
       monthlyPriceEtb: String(plan.monthlyPriceEtb),
       yearlyPriceEtb: String(plan.yearlyPriceEtb),
       companyLimit: plan.companyLimit == null ? "" : String(plan.companyLimit),
+      maxUsers: plan.maxUsers == null ? "" : String(plan.maxUsers),
+      maxCustomers: plan.maxCustomers == null ? "" : String(plan.maxCustomers),
+      maxClaimsPerMonth: plan.maxClaimsPerMonth == null ? "" : String(plan.maxClaimsPerMonth),
+      maxBranches: plan.maxBranches == null ? "" : String(plan.maxBranches),
+      maxStorageMb: plan.maxStorageMb == null ? "" : String(plan.maxStorageMb),
+      modulesText: (plan.modules ?? []).join("\n"),
+      supportLevel: plan.supportLevel ?? "",
+      trialEligible: plan.trialEligible ?? true,
+      publicCatalog: plan.publicCatalog ?? true,
       featuresText: plan.features.join("\n"),
       active: plan.active,
     });
@@ -104,6 +131,15 @@ export default function PlatformPlansPage() {
       monthlyPriceEtb: Number(form.monthlyPriceEtb),
       yearlyPriceEtb: Number(form.yearlyPriceEtb),
       companyLimit: form.companyLimit.trim() ? Number(form.companyLimit) : null,
+      maxUsers: form.maxUsers.trim() ? Number(form.maxUsers) : null,
+      maxCustomers: form.maxCustomers.trim() ? Number(form.maxCustomers) : null,
+      maxClaimsPerMonth: form.maxClaimsPerMonth.trim() ? Number(form.maxClaimsPerMonth) : null,
+      maxBranches: form.maxBranches.trim() ? Number(form.maxBranches) : null,
+      maxStorageMb: form.maxStorageMb.trim() ? Number(form.maxStorageMb) : null,
+      modules: form.modulesText.split(/[\n,]/).map((item) => item.trim()).filter(Boolean),
+      supportLevel: form.supportLevel,
+      trialEligible: form.trialEligible,
+      publicCatalog: form.publicCatalog,
       features: form.featuresText.split("\n"),
       active: form.active,
     };
@@ -255,7 +291,7 @@ export default function PlatformPlansPage() {
                 label="Code"
                 value={form.code}
                 onChange={(event) => setForm((prev) => ({ ...prev, code: event.target.value }))}
-                placeholder="Professional"
+                placeholder="Business"
                 required
               />
               <TextInput
@@ -293,11 +329,71 @@ export default function PlatformPlansPage() {
                   setForm((prev) => ({ ...prev, companyLimit: event.target.value }))
                 }
               />
-              <div className="flex items-end pb-1">
+              <TextInput
+                label="Employee accounts"
+                type="number"
+                min={0}
+                value={form.maxUsers}
+                onChange={(event) => setForm((prev) => ({ ...prev, maxUsers: event.target.value }))}
+              />
+              <TextInput
+                label="Customer limit"
+                type="number"
+                min={0}
+                value={form.maxCustomers}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, maxCustomers: event.target.value }))
+                }
+              />
+              <TextInput
+                label="Claims per month"
+                type="number"
+                min={0}
+                value={form.maxClaimsPerMonth}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, maxClaimsPerMonth: event.target.value }))
+                }
+              />
+              <TextInput
+                label="Branch limit"
+                type="number"
+                min={0}
+                value={form.maxBranches}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, maxBranches: event.target.value }))
+                }
+              />
+              <TextInput
+                label="Storage (MB)"
+                type="number"
+                min={0}
+                value={form.maxStorageMb}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, maxStorageMb: event.target.value }))
+                }
+              />
+              <TextInput
+                label="Support level"
+                value={form.supportLevel}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, supportLevel: event.target.value }))
+                }
+              />
+              <div className="flex flex-col justify-end gap-2 pb-1">
                 <CheckboxField
                   label="Package is active / offerable"
                   checked={form.active}
                   onChange={(checked) => setForm((prev) => ({ ...prev, active: checked }))}
+                />
+                <CheckboxField
+                  label="Trial eligible"
+                  checked={form.trialEligible}
+                  onChange={(checked) => setForm((prev) => ({ ...prev, trialEligible: checked }))}
+                />
+                <CheckboxField
+                  label="Show on public pricing"
+                  checked={form.publicCatalog}
+                  onChange={(checked) => setForm((prev) => ({ ...prev, publicCatalog: checked }))}
                 />
               </div>
             </div>
@@ -306,6 +402,14 @@ export default function PlatformPlansPage() {
               value={form.description}
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, description: event.target.value }))
+              }
+              rows={2}
+            />
+            <TextArea
+              label="Modules (one per line or comma-separated)"
+              value={form.modulesText}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, modulesText: event.target.value }))
               }
               rows={2}
             />

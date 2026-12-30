@@ -28,7 +28,14 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     const backend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
-    if (!backend) return [];
+    if (!backend) {
+      if (process.env.VERCEL) {
+        console.warn(
+          "BACKEND_API_URL is empty. Set it to the Render HTTPS URL so /api/v1 reaches Nest.",
+        );
+      }
+      return [];
+    }
     // beforeFiles: proxy Nest before Next trailing-slash redirects or app routes.
     return {
       beforeFiles: [
@@ -41,7 +48,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     agentFeedback: true,
+    proxyTimeout: 120_000,
   },
+  devIndicators: false,
   // Client-heavy localStorage demo routes use useParams/useSearchParams extensively.
   // Keep Cache Components / partial prefetch off until those pages are Suspense-wrapped.
   cacheComponents: false,

@@ -1,15 +1,14 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
   ClipboardList,
   Fingerprint,
   KeyRound,
-  ShieldAlert,
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
@@ -18,6 +17,7 @@ import {
   normalizeEthiopianPhone,
 } from "@/app/lib/auth-core";
 import {
+  AUTH_SERVICE_UNAVAILABLE_MESSAGE,
   isBackendAuthConfigured,
   isNestAuthError,
   nestLogin,
@@ -43,7 +43,6 @@ import {
   AlertBanner,
   Button,
   CheckboxField,
-  LoadingSpinner,
   PasswordInput,
   StatusBadge,
   TextInput,
@@ -74,7 +73,6 @@ function formatCountdown(seconds: number): string {
 
 export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const {
     logout,
     getLockoutStatus,
@@ -83,8 +81,6 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     beginBackendTotpChallenge,
   } = useAuth();
   const { showToast } = useToast();
-
-  const initialStateParam = searchParams.get("state");
 
   const [identifier, setIdentifier] = useState(rememberedEmail ?? "");
   const [password, setPassword] = useState("");
@@ -98,17 +94,20 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
   );
 
   const [accountState, setAccountState] = useState<
-    "Locked" | "Suspended" | "Pending" | null
-  >(
-    initialStateParam === "suspended" ? "Suspended" : null
-  );
+    "Locked" | "Suspended" | "Pending" | "Unavailable" | null
+  >(null);
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(0);
-  const [formError, setFormError] = useState<string | null>(
-    initialStateParam === "suspended"
-      ? "This account has been suspended. Contact platform support for help."
-      : null
-  );
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const state = new URLSearchParams(window.location.search).get("state");
+    if (state !== "suspended") return;
+    setAccountState("Suspended");
+    setFormError(
+      "This account has been suspended. Contact platform support for help."
+    );
+  }, []);
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
     password?: string;
@@ -158,9 +157,9 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
     const parsed = normalizeAuthIdentifier(identifier);
 
     if (!identifier.trim()) {
-      nextFieldErrors.identifier = "Email is required.";
+      nextFieldErrors.identifier = "Email or phone is required.";
     } else if (!parsed) {
-      nextFieldErrors.identifier = "Enter a valid email address.";
+      nextFieldErrors.identifier = "Enter a valid email address or Ethiopian phone number.";
     }
 
     if (!password) {
@@ -229,6 +228,15 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
             ? "This portal is for platform administrators only."
             : "This portal is for company accounts only."
         );
+        return;
+      }
+      if (
+        error.code === "AUTH_SERVICE_UNAVAILABLE" ||
+        error.code === "NETWORK" ||
+        error.message === AUTH_SERVICE_UNAVAILABLE_MESSAGE
+      ) {
+        setAccountState("Unavailable");
+        setFormError(error.message);
         return;
       }
       setFormError(error.message);
@@ -341,7 +349,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
       )}
 
       {!isLocked && formError && (
-        <div className="mt-5">
+        <div className="mt-5 space-y-3">
           <AlertBanner
             type="error"
             title={
@@ -351,18 +359,32 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
                   ? "Account locked"
                   : accountState === "Pending"
                     ? "Sign in is not open yet"
-                    : "Unable to sign in"
+                    : accountState === "Unavailable"
+                      ? "Sign in temporarily unavailable"
+                      : "Unable to sign in"
             }
-            message={formError}
+            message={
+              accountState === "Pending"
+                ? "This email is invited but not activated. Open the activation page from the invitation email, enter the 6-digit code from that email, and set a password. Sign in only after that."
+                : formError
+            }
             onDismiss={() => setFormError(null)}
           />
+          {accountState === "Pending" ? (
+            <Link
+              href="/invite/accept"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:bg-navy"
+            >
+              Open activation page
+            </Link>
+          ) : null}
         </div>
       )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
         <TextInput
-          label="Email"
-          type="email"
+          label="Email or phone"
+          type="text"
           required
           autoComplete={entry === "platform" ? "off" : "username"}
           value={identifier}
@@ -442,6 +464,13 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
 
           <section className="mt-4 space-y-2 border-t border-navy/10 pt-4">
             <Link
+              href="/invite/accept"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
+            >
+              <KeyRound className="h-4 w-4 text-primary" />
+              I have an invitation email
+            </Link>
+            <Link
               href="/register/insurer"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-page px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
             >
@@ -454,13 +483,6 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
             >
               <ClipboardList className="h-4 w-4 text-primary" />
               Check application status
-            </Link>
-            <Link
-              href="/guest-report"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-navy/15 bg-white px-4 py-3 text-sm font-semibold text-navy transition hover:border-primary/40 hover:text-primary"
-            >
-              <ShieldAlert className="h-4 w-4 text-primary" />
-              Report an accident without an account
             </Link>
           </section>
         </>
@@ -478,9 +500,7 @@ export default function LoginPage() {
       backHref="/"
       backLabel="Back to Home"
     >
-      <Suspense fallback={<LoadingSpinner label="Loading..." />}>
-        <LoginForm entry="public" />
-      </Suspense>
+      <LoginForm entry="public" />
     </AuthPageShell>
   );
 }

@@ -29,7 +29,8 @@ import type {
   AccidentAttachment,
   InsuranceOpsState,
 } from "@/app/lib/insurance-ops-types";
-import { isCompanyApiSession, nestErrorMessage } from "@/app/lib/nest-fetch";
+import { nestErrorMessage } from "@/app/lib/nest-fetch";
+import { useCompanyApiSession } from "@/app/lib/use-company-api-session";
 import { listEvidenceReviews } from "@/app/lib/assessments-api";
 import type { EvidenceReview } from "@/app/lib/staff-workflow-core";
 import {
@@ -121,7 +122,7 @@ export default function AccidentDocumentsPage() {
   const [uploading, setUploading] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const [remoteReviews, setRemoteReviews] = useState<EvidenceReview[]>([]);
-  const nestEvidence = isCompanyApiSession();
+  const nestEvidence = useCompanyApiSession();
 
   useEffect(() => {
     if (!nestEvidence || !id) return;

@@ -4,7 +4,7 @@ import {
   createClaim,
   recordClaimDecision,
 } from "./insurance-ops-core";
-import { createInsuranceOpsSeed } from "./insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "./insurance-ops-test-seed";
 import type { OpsActor } from "./insurance-ops-types";
 
 describe("rejected claim appeal", () => {

@@ -236,11 +236,11 @@ export function DamageAssessmentDemo() {
                                     aria-hidden="true"
                                   />
                                 ) : null}
-                                <span className="relative flex items-center justify-between gap-3">
+                                <span className="relative flex items-start justify-between gap-3">
                                   <span className="font-semibold">
                                     {field.label}
                                   </span>
-                                    <span>{visible ? "In view" : "Later"}</span>
+                                  <span className="text-right">{field.value}</span>
                                 </span>
                               </li>
                             );

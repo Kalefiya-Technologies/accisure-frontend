@@ -1,12 +1,16 @@
 import { customerVerificationHref } from "@/app/customers/customer-list-core";
 import {
   derivePremiumStatus,
+  getPremiumBalanceRemaining,
   isActiveOwnership,
   isPolicyEffective,
 } from "@/app/lib/insurance-ops-core";
 import type {
+  ChartSeriesPoint,
   DashboardActivityItem,
+  DashboardChartConfig,
   DashboardSummaryCard,
+  StatusTone,
 } from "@/app/lib/dashboard-types";
 import type {
   ActivityEvent,
@@ -105,6 +109,7 @@ export interface DeriveStaffDashboardOptions {
 export interface StaffDashboardModel {
   kpis: StaffDashboardKpis;
   kpiCards: StaffDashboardKpiCard[];
+  charts: DashboardChartConfig[];
   workQueues: StaffDashboardWorkQueueItem[];
   claimReferenceItems: StaffDashboardClaimReferenceItem[];
   recentAccidents: StaffDashboardAccidentItem[];
@@ -264,9 +269,10 @@ function buildKpiCards(
     });
   }
 
-  return cards.filter((card) =>
-    hasPermission(permissions, KPI_PERMISSION[card.id])
-  );
+  return cards.filter((card) => {
+    const permission = KPI_PERMISSION[card.id as StaffDashboardKpiId];
+    return Boolean(permission) && hasPermission(permissions, permission);
+  });
 }
 
 /** Pure InsuranceOps-derived staff dashboard model. Snapshot KPIs ignore activity range. */
@@ -282,6 +288,352 @@ const PENDING_CLAIM_STATUSES = new Set([
 ]);
 
 const APPROVED_CLAIM_STATUSES = new Set(["Approved", "Partially Approved"]);
+const TERMINAL_CLAIM_STATUSES = new Set(["Rejected", "Settled", "Closed"]);
+const OPEN_RECOVERY_STATUSES = new Set(["Open", "Notice sent", "Partial"]);
+
+function canView(permissions: readonly string[] | undefined, permission: string) {
+  return hasPermission(permissions, permission);
+}
+
+function monthKey(dateOnly: string): string {
+  return dateOnly.slice(0, 7);
+}
+
+function dateOnly(value: string): string {
+  return value.slice(0, 10);
+}
+
+function inDateRange(day: string, from?: string, to?: string): boolean {
+  if (from && day < from) return false;
+  if (to && day > to) return false;
+  return true;
+}
+
+function monthKeysBetween(fromMonth: string, toMonth: string): string[] {
+  const keys: string[] = [];
+  let year = Number(fromMonth.slice(0, 4));
+  let month = Number(fromMonth.slice(5, 7));
+  const endYear = Number(toMonth.slice(0, 4));
+  const endMonth = Number(toMonth.slice(5, 7));
+  while (year < endYear || (year === endYear && month <= endMonth)) {
+    keys.push(`${year}-${String(month).padStart(2, "0")}`);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return keys;
+}
+
+function intakeMonths(today: string, from?: string, to?: string): string[] {
+  if (from || to) {
+    return monthKeysBetween(monthKey(from || to || today), monthKey(to || from || today));
+  }
+  const end = monthKey(today);
+  let year = Number(end.slice(0, 4));
+  let month = Number(end.slice(5, 7)) - 5;
+  while (month <= 0) {
+    month += 12;
+    year -= 1;
+  }
+  return monthKeysBetween(`${year}-${String(month).padStart(2, "0")}`, end);
+}
+
+function parseAmount(value: string): number {
+  const amount = Number(
+    String(value).replace(/,/g, "").match(/-?\d+(\.\d+)?/)?.[0]
+  );
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function point(
+  label: string,
+  value: number,
+  tone: StatusTone
+): ChartSeriesPoint {
+  return { label, value, tone };
+}
+
+function chart(
+  config: DashboardChartConfig
+): DashboardChartConfig {
+  return config;
+}
+
+function buildOperationalCharts(
+  state: InsuranceOpsState,
+  options: {
+    today: string;
+    activityFrom?: string;
+    activityTo?: string;
+    workflow: StaffWorkflowState;
+    permissions?: readonly string[];
+  }
+): DashboardChartConfig[] {
+  const { today, activityFrom, activityTo, workflow, permissions } = options;
+  const charts: DashboardChartConfig[] = [];
+
+  if (canView(permissions, "claim:view")) {
+    const pending = state.claims.filter(
+      (entry) =>
+        PENDING_CLAIM_STATUSES.has(entry.status) &&
+        entry.status !== "Investigation Pending"
+    ).length;
+    const flagged = state.claims.filter(
+      (entry) => entry.status === "Investigation Pending"
+    ).length;
+    const approved = state.claims.filter((entry) =>
+      APPROVED_CLAIM_STATUSES.has(entry.status)
+    ).length;
+    const rejected = state.claims.filter(
+      (entry) => entry.status === "Rejected"
+    ).length;
+    const points = [
+      point("Pending", pending, "warning"),
+      point("Flagged", flagged, "error"),
+      point("Approved", approved, "success"),
+      point("Rejected", rejected, "error"),
+    ].filter((entry) => entry.value > 0);
+    charts.push(
+      chart({
+        id: "claim-status",
+        title: "Claim status",
+        subtitle: "Open and decided claims as of today",
+        type: "donut",
+        requiredPermission: "claim:view",
+        points,
+      })
+    );
+  }
+
+  const queuePoints: ChartSeriesPoint[] = [];
+  if (canView(permissions, "customer:view")) {
+    queuePoints.push(
+      point(
+        "Verification",
+        state.customers.filter(
+          (customer) => customer.verificationStatus === "Pending review"
+        ).length,
+        "warning"
+      )
+    );
+  }
+  if (canView(permissions, "premium:view")) {
+    queuePoints.push(
+      point(
+        "Collections",
+        state.premiums.filter((premium) => {
+          const status = derivePremiumStatus(
+            premium,
+            state.paymentTransactions,
+            today
+          );
+          return status === "Due" || status === "Overdue";
+        }).length,
+        "warning"
+      )
+    );
+  }
+  if (canView(permissions, "claim:view")) {
+    queuePoints.push(
+      point(
+        "Open claims",
+        state.claims.filter(
+          (entry) => !TERMINAL_CLAIM_STATUSES.has(entry.status)
+        ).length,
+        "info"
+      )
+    );
+  }
+  if (canView(permissions, "investigation:view")) {
+    const flagged = new Set([
+      ...state.claims
+        .filter((entry) => entry.status === "Investigation Pending")
+        .map((entry) => entry.id),
+      ...workflow.fraudCases
+        .filter(
+          (entry) =>
+            !entry.investigationStatus ||
+            entry.investigationStatus === "Flagged" ||
+            entry.investigationStatus === "Assigned"
+        )
+        .map((entry) => entry.claimId),
+    ]);
+    queuePoints.push(point("Flagged", flagged.size, "error"));
+  }
+  if (canView(permissions, "assessment:view")) {
+    const pending = new Set([
+      ...state.claims
+        .filter((entry) => entry.status === "Assessment Pending")
+        .map((entry) => entry.id),
+      ...workflow.aiAssessments
+        .filter((entry) => entry.assessorDecision === "Pending")
+        .map((entry) => entry.claimId || entry.id),
+    ]);
+    queuePoints.push(point("Assessments", pending.size, "warning"));
+  }
+  if (canView(permissions, "repair:manage")) {
+    queuePoints.push(
+      point(
+        "Repairs",
+        workflow.repairs.filter((repair) => repair.status === "In Progress")
+          .length,
+        "info"
+      )
+    );
+  }
+  if (canView(permissions, "settlement:view") || canView(permissions, "settlement:approve")) {
+    queuePoints.push(
+      point(
+        "Settlements",
+        workflow.settlements.filter((entry) => entry.status === "Submitted")
+          .length,
+        "warning"
+      )
+    );
+  }
+  if (canView(permissions, "recovery:view")) {
+    queuePoints.push(
+      point(
+        "Recoveries",
+        workflow.recoveries.filter((entry) =>
+          OPEN_RECOVERY_STATUSES.has(entry.status)
+        ).length,
+        "info"
+      )
+    );
+  }
+  if (queuePoints.length > 0) {
+    charts.push(
+      chart({
+        id: "open-work",
+        title: "Open work",
+        subtitle: "Items waiting in operational queues",
+        type: "bar-horizontal",
+        requiredPermission: "dashboard:view",
+        points: queuePoints.filter((entry) => entry.value > 0),
+      })
+    );
+  }
+
+  const moneyPoints: ChartSeriesPoint[] = [];
+  if (canView(permissions, "premium:view")) {
+    const collected = state.paymentTransactions
+      .filter((payment) =>
+        inDateRange(dateOnly(payment.paidDate), activityFrom, activityTo)
+      )
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    const overdue = state.premiums
+      .filter(
+        (premium) =>
+          derivePremiumStatus(premium, state.paymentTransactions, today) ===
+          "Overdue"
+      )
+      .reduce(
+        (sum, premium) =>
+          sum + getPremiumBalanceRemaining(premium, state.paymentTransactions),
+        0
+      );
+    moneyPoints.push(
+      point("Collected", collected, "success"),
+      point("Overdue", overdue, "error")
+    );
+  }
+  if (canView(permissions, "settlement:view") || canView(permissions, "payment:view")) {
+    const payouts = workflow.settlements
+      .filter(
+        (entry) =>
+          entry.status === "Paid" &&
+          inDateRange(
+            dateOnly(entry.paymentProcessedAt || entry.updatedAt),
+            activityFrom,
+            activityTo
+          )
+      )
+      .reduce((sum, entry) => sum + parseAmount(entry.amount), 0);
+    moneyPoints.push(point("Payouts", payouts, "info"));
+  }
+  if (moneyPoints.length > 0) {
+    charts.push(
+      chart({
+        id: "money",
+        title: "Money",
+        subtitle: "Premiums collected, overdue balances, and claim payouts",
+        type: "bar",
+        requiredPermission: "premium:view",
+        points: moneyPoints.some((entry) => entry.value > 0) ? moneyPoints : [],
+      })
+    );
+  }
+
+  const showAccidents = canView(permissions, "accident:view");
+  const showClaims = canView(permissions, "claim:view");
+  if (showAccidents || showClaims) {
+    const months = intakeMonths(today, activityFrom, activityTo);
+    const accidentCounts = months.map(
+      (month) =>
+        state.accidents.filter(
+          (entry) =>
+            monthKey(entry.accidentDate) === month &&
+            inDateRange(entry.accidentDate, activityFrom, activityTo)
+        ).length
+    );
+    const claimCounts = months.map(
+      (month) =>
+        state.claims.filter((entry) => {
+          const day = dateOnly(entry.submittedAt);
+          return (
+            monthKey(day) === month &&
+            inDateRange(day, activityFrom, activityTo)
+          );
+        }).length
+    );
+    const hasIntake =
+      accidentCounts.some((value) => value > 0) ||
+      claimCounts.some((value) => value > 0);
+    charts.push(
+      chart({
+        id: "intake",
+        title: "Accident and claim trends",
+        subtitle: "Reports opened by month in the selected range",
+        type: "area",
+        requiredPermission: showAccidents ? "accident:view" : "claim:view",
+        points: [],
+        series: hasIntake
+          ? [
+              ...(showAccidents
+                ? [
+                    {
+                      id: "accidents",
+                      label: "Accidents",
+                      tone: "info" as const,
+                      points: months.map((month, index) =>
+                        point(month, accidentCounts[index], "info")
+                      ),
+                    },
+                  ]
+                : []),
+              ...(showClaims
+                ? [
+                    {
+                      id: "claims",
+                      label: "Claims",
+                      tone: "accent" as const,
+                      points: months.map((month, index) =>
+                        point(month, claimCounts[index], "accent")
+                      ),
+                    },
+                  ]
+                : []),
+            ]
+          : undefined,
+      })
+    );
+  }
+
+  return charts;
+}
 
 export function deriveStaffDashboard(
   state: InsuranceOpsState,
@@ -537,6 +889,13 @@ export function deriveStaffDashboard(
   return {
     kpis,
     kpiCards: buildKpiCards(kpis, permissions),
+    charts: buildOperationalCharts(state, {
+      today,
+      activityFrom,
+      activityTo,
+      workflow,
+      permissions,
+    }),
     workQueues,
     claimReferenceItems,
     recentAccidents,
@@ -653,6 +1012,7 @@ export function staffDashboardFromCompanyApi(
       ...payload.kpis,
     },
     kpiCards,
+    charts: [],
     workQueues,
     claimReferenceItems: [],
     recentAccidents,

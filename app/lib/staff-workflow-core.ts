@@ -648,12 +648,34 @@ export function createRecoveryCase(
     amountToRecover: number;
     correspondence?: string;
     insurerId?: string;
+    counterpartyKind?: "ACCISURE" | "EXTERNAL";
+    counterpartyCompanyId?: string;
+    officialEmail?: string;
   }
 ): WorkflowResult {
-  const missing =
-    requireText(input.claimId, "Claim") ||
-    requireText(input.thirdParty, "Responsible party");
-  if (missing) return { ok: false, error: missing, state };
+  const missingClaim = requireText(input.claimId, "Claim");
+  if (missingClaim) return { ok: false, error: missingClaim, state };
+  if (input.counterpartyKind === "ACCISURE") {
+    const missingCompany = requireText(
+      input.counterpartyCompanyId ?? "",
+      "AcciSure insurer"
+    );
+    if (missingCompany) return { ok: false, error: missingCompany, state };
+  } else if (input.counterpartyKind === "EXTERNAL") {
+    const missingName = requireText(input.thirdParty, "External insurer legal name");
+    if (missingName) return { ok: false, error: missingName, state };
+    const email = input.officialEmail?.trim() ?? "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return {
+        ok: false,
+        error: "Enter the external insurer official email.",
+        state,
+      };
+    }
+  } else {
+    const missingParty = requireText(input.thirdParty, "Responsible party");
+    if (missingParty) return { ok: false, error: missingParty, state };
+  }
   if (!Number.isFinite(input.amountToRecover) || input.amountToRecover <= 0) {
     return { ok: false, error: "Recovery amount must be greater than zero.", state };
   }
@@ -662,7 +684,7 @@ export function createRecoveryCase(
     id: createId("recovery"),
     ...(input.insurerId ? { insurerId: input.insurerId } : {}),
     claimId: input.claimId.trim(),
-    thirdParty: input.thirdParty.trim(),
+    thirdParty: (input.thirdParty.trim() || input.counterpartyCompanyId || "").trim(),
     amountToRecover: input.amountToRecover,
     amountReceived: 0,
     correspondence: input.correspondence?.trim() ?? "",

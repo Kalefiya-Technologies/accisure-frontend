@@ -14,6 +14,7 @@ import {
   downloadClaimAttachment,
   fetchClaimHistory,
   listClaimAssignees,
+  listClaims,
   mapClaim,
   recordClaimDecision,
   recordClaimEvaluation,
@@ -159,6 +160,14 @@ describe("claims API", () => {
         requestedCompensation: 12000,
       }),
     });
+  });
+
+  it("lists company claims for the Surveyor assessment form", async () => {
+    nest.nestFetch.mockResolvedValueOnce([nestClaim]);
+    const rows = await listClaims();
+    expect(nest.nestFetch).toHaveBeenCalledWith("/api/v1/company/claims?take=200");
+    expect(rows[0]?.id).toBe("clm-1");
+    expect(rows[0]?.description).toContain("Rear bumper");
   });
 
   it("sends workflow actions, assignees, history, upload and download", async () => {

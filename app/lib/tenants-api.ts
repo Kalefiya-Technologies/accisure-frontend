@@ -19,6 +19,7 @@ import {
   saveBackendTokens,
 } from "@/app/lib/backend-session";
 import { planDisplayName } from "@/app/lib/billing-api";
+import { normalizeInviteToken, normalizeOtpCode } from "@/app/lib/invite-token";
 import type { PlatformCompanyWorkspace } from "@/app/lib/platform-workspace";
 
 export type NestTenantError = {
@@ -102,6 +103,7 @@ export type NestApplication = {
   region?: string;
   city?: string;
   contactPersonName?: string;
+  contactPosition?: string;
   contactEmail?: string;
   contactPhone?: string;
   licenceNumber?: string;
@@ -115,6 +117,11 @@ export type NestApplication = {
   lastAdminRequestNote?: string | null;
   decisionReason?: string | null;
   approvedInsurerId?: string | null;
+  preferredPlanCode?: string | null;
+  expectedEmployees?: number | null;
+  expectedBranches?: number | null;
+  requiredModules?: string[];
+  additionalRequirements?: string | null;
   documents?: unknown;
   reviewHistory?: unknown;
   licenceChecks?: Array<{
@@ -153,6 +160,7 @@ export function mapNestApplication(raw: NestApplication): MappedApplicationBundl
     region: raw.region ?? "",
     city: raw.city ?? "",
     contactPersonName: raw.contactPersonName ?? "",
+    contactPosition: raw.contactPosition ?? undefined,
     contactEmail: raw.contactEmail ?? "",
     contactPhone: raw.contactPhone ?? "",
     licenceNumber: raw.licenceNumber ?? "",
@@ -165,6 +173,11 @@ export function mapNestApplication(raw: NestApplication): MappedApplicationBundl
     lastAdminRequestNote: raw.lastAdminRequestNote ?? undefined,
     decisionReason: raw.decisionReason ?? undefined,
     approvedInsurerId: raw.approvedInsurerId ?? undefined,
+    preferredPlanCode: raw.preferredPlanCode ?? undefined,
+    expectedEmployees: raw.expectedEmployees ?? undefined,
+    expectedBranches: raw.expectedBranches ?? undefined,
+    requiredModules: raw.requiredModules ?? undefined,
+    additionalRequirements: raw.additionalRequirements ?? undefined,
     submittedAt: raw.submittedAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? new Date().toISOString(),
   };
@@ -308,6 +321,8 @@ export type PendingCompanyRegistration = {
   representativeTitle?: string;
   representativeName?: string;
   reference?: string;
+  preferredPlanCode?: string;
+  onboardingChoice?: "trial" | "selected_plan";
 };
 
 export function parsePendingCompanyRegistration(
@@ -329,6 +344,15 @@ export function parsePendingCompanyRegistration(
       pending.representativeName = record.representativeName;
     }
     if (typeof record.reference === "string") pending.reference = record.reference;
+    if (typeof record.preferredPlanCode === "string") {
+      pending.preferredPlanCode = record.preferredPlanCode;
+    }
+    if (
+      record.onboardingChoice === "trial" ||
+      record.onboardingChoice === "selected_plan"
+    ) {
+      pending.onboardingChoice = record.onboardingChoice;
+    }
     return pending;
   } catch {
     return null;
@@ -397,6 +421,8 @@ export async function nestRegisterCompany(input: {
   contactPhone: string;
   contactPersonName: string;
   contactPosition?: string;
+  preferredPlanCode?: string;
+  additionalRequirements?: string;
 }): Promise<MappedApplicationBundle> {
   const raw = await request<NestApplication>(
     "/api/v1/applications/register",
@@ -462,6 +488,11 @@ export async function nestSubmitApplication(
         contactPersonName: input.contactPersonName,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
+        preferredPlanCode: input.preferredPlanCode,
+        expectedEmployees: input.expectedEmployees,
+        expectedBranches: input.expectedBranches,
+        requiredModules: input.requiredModules,
+        additionalRequirements: input.additionalRequirements,
         documents: input.documents.map((doc) => ({
           docType: doc.docType,
           fileName: doc.fileName,
@@ -701,7 +732,7 @@ export function mapNestCompany(row: NestCompany): PlatformCompanyWorkspace {
     branches: ["Head office"],
     branchCount: 1,
     employeeCount: 0,
-    plan: planDisplayName(row.planCode ?? "starter"),
+    plan: planDisplayName(row.planCode ?? "starter") as PlatformCompanyWorkspace["plan"],
     renewalDate: "",
     billingHistory: [],
     createdAt: row.createdAt,
@@ -759,8 +790,24 @@ export async function nestActivateAccount(input: {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        inviteToken: normalizeInviteToken(input.inviteToken),
+        otpCode: normalizeOtpCode(input.otpCode),
+        password: input.password,
+      }),
     },
     "Unable to activate invitation."
+  );
+}
+
+export async function nestRequestInviteOtp(inviteToken: string): Promise<{ ok: true }> {
+  return request(
+    "/api/v1/auth/invite/otp",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteToken: normalizeInviteToken(inviteToken) }),
+    },
+    "Unable to send a new one-time code."
   );
 }

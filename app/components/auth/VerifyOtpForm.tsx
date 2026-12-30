@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -55,7 +55,6 @@ function secondsUntil(iso?: string, nowMs = 0): number {
 
 export function VerifyOtpForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const {
     pendingEmail,
     pendingIdentifier,
@@ -70,29 +69,50 @@ export function VerifyOtpForm() {
   } = useAuth();
   const { showToast } = useToast();
 
-  const paramIdentifier =
-    searchParams.get("identifier") ??
-    searchParams.get("email") ??
-    pendingIdentifier ??
-    pendingEmail ??
-    "";
-  const rawPurpose = searchParams.get("purpose");
-  const initialPurpose: OtpPurpose =
-    rawPurpose === "login" || rawPurpose === "recovery" || rawPurpose === "verification"
-      ? rawPurpose
-      : pendingAuthPurpose ?? "verification";
-
-  const [identifier, setIdentifier] = useState(paramIdentifier);
-  const [purpose] = useState<OtpPurpose>(initialPurpose);
-  const backendVerification =
-    isBackendAuthConfigured() && initialPurpose === "verification";
-  const [code, setCode] = useState(
-    backendVerification ? "" : (searchParams.get("code") ?? "")
+  const [identifier, setIdentifier] = useState(
+    pendingIdentifier ?? pendingEmail ?? ""
   );
+  const [purpose, setPurpose] = useState<OtpPurpose>(
+    pendingAuthPurpose ?? "verification"
+  );
+  const backendVerification =
+    isBackendAuthConfigured() && purpose === "verification";
+  const [code, setCode] = useState("");
   const [applicationReference, setApplicationReference] = useState("");
 
   useEffect(() => {
-    const fromQuery = searchParams.get("reference")?.trim() ?? "";
+    const params = new URLSearchParams(window.location.search);
+    const fromQueryIdentifier =
+      params.get("identifier") ?? params.get("email") ?? "";
+    if (fromQueryIdentifier) {
+      setIdentifier(fromQueryIdentifier);
+      setLockedUntil(getLockoutStatus(fromQueryIdentifier).lockedUntil);
+    }
+
+    const rawPurpose = params.get("purpose");
+    if (
+      rawPurpose === "login" ||
+      rawPurpose === "recovery" ||
+      rawPurpose === "verification"
+    ) {
+      setPurpose(rawPurpose);
+    }
+
+    const fromQueryCode = params.get("code") ?? "";
+    const nextPurpose =
+      rawPurpose === "login" ||
+      rawPurpose === "recovery" ||
+      rawPurpose === "verification"
+        ? rawPurpose
+        : purpose;
+    if (
+      fromQueryCode &&
+      !(isBackendAuthConfigured() && nextPurpose === "verification")
+    ) {
+      setCode(fromQueryCode);
+    }
+
+    const fromQuery = params.get("reference")?.trim() ?? "";
     const stored =
       window.sessionStorage.getItem(PENDING_APPLICATION_REFERENCE_KEY)?.trim() ??
       "";
@@ -101,7 +121,9 @@ export function VerifyOtpForm() {
       setApplicationReference(next);
       window.sessionStorage.setItem(PENDING_APPLICATION_REFERENCE_KEY, next);
     }
-  }, [searchParams]);
+    // Read the landing URL once; later identifier edits stay local.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [rememberMe, setRememberMe] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [awaitingTotp, setAwaitingTotp] = useState(Boolean(pendingTotpIdentifier));
@@ -117,11 +139,13 @@ export function VerifyOtpForm() {
     setRememberMe(challenge.rememberMe);
   }, []);
 
+  const startIdentifier = pendingIdentifier ?? pendingEmail ?? "";
+  const startPurpose = pendingAuthPurpose ?? "verification";
   const [challenge, setChallenge] = useState<OtpChallengeSummary | null>(() =>
-    paramIdentifier ? getOtpChallenge(paramIdentifier, initialPurpose) : null
+    startIdentifier ? getOtpChallenge(startIdentifier, startPurpose) : null
   );
   const [lockedUntil, setLockedUntil] = useState<string | null>(() =>
-    paramIdentifier ? getLockoutStatus(paramIdentifier).lockedUntil : null
+    startIdentifier ? getLockoutStatus(startIdentifier).lockedUntil : null
   );
   const [accountState, setAccountState] = useState<
     "Pending" | "Verified" | "Expired" | "Rate Limited" | "Locked" | "Suspended"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { CompanyAssessorSection } from "@/app/components/assessors/CompanyAssessorSection";
 import { ClaimDetailShell } from "@/app/components/claims/ClaimDetailShell";
 import { EmptyState, StatusBadge } from "@/app/components/ui";
 import { panel } from "@/app/components/ui/styles";
@@ -234,6 +235,11 @@ export default function ClaimOverviewPage() {
               View history
             </Link>
           </section>
+
+          <CompanyAssessorSection
+            claimId={claim.id}
+            accidentId={claim.accidentId}
+          />
 
           <section className={`${panel} p-5`}>
             <h2 className="text-lg font-semibold text-midnight">Record</h2>

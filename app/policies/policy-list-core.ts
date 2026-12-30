@@ -182,6 +182,10 @@ export function canActivatePolicyStatus(status: PolicyStatus): boolean {
   return status === "Draft" || status === "Pending";
 }
 
+export function canRenewPolicyStatus(status: PolicyStatus): boolean {
+  return status === "Active" || status === "Expired";
+}
+
 export function coverageBadgeLabel(isEffective: boolean): string {
   return isEffective ? "Effective coverage" : "Not effective";
 }

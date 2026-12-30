@@ -10,6 +10,15 @@ export interface PlatformSubscriptionPlan {
   monthlyPriceEtb: number;
   yearlyPriceEtb: number;
   companyLimit: number | null;
+  maxUsers?: number | null;
+  maxCustomers?: number | null;
+  maxClaimsPerMonth?: number | null;
+  maxBranches?: number | null;
+  maxStorageMb?: number | null;
+  modules?: string[];
+  supportLevel?: string;
+  trialEligible?: boolean;
+  publicCatalog?: boolean;
   features: string[];
   active: boolean;
   updatedAt: string;

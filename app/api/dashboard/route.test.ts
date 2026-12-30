@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const BACKEND = "http://backend:3001";
-
 function dashboardRequest() {
   return new NextRequest("http://localhost:3000/api/dashboard", {
     method: "POST",
@@ -25,7 +23,6 @@ describe("POST /api/dashboard", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("BACKEND_API_URL", BACKEND);
   });
 
   afterEach(() => {
@@ -34,14 +31,7 @@ describe("POST /api/dashboard", () => {
     vi.resetModules();
   });
 
-  it("returns the local dashboard shell when Nest has no legacy /api/dashboard route", async () => {
-    fetchMock.mockResolvedValue(
-      new Response("<pre>Cannot POST /api/dashboard</pre>", {
-        status: 404,
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      })
-    );
-
+  it("returns the local dashboard shell without calling the missing Nest /api/dashboard route", async () => {
     const { POST } = await import("./route");
     const response = await POST(dashboardRequest());
     const body = (await response.json()) as {
@@ -49,8 +39,7 @@ describe("POST /api/dashboard", () => {
       error?: string;
     };
 
-    expect(fetchMock).toHaveBeenCalled();
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${BACKEND}/api/dashboard`);
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toMatch(/application\/json/);
     expect(Array.isArray(body.navigationGroups)).toBe(true);

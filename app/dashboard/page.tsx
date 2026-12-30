@@ -31,6 +31,10 @@ import {
   useScopedOpsState,
   useStaffInsurerScope,
 } from "@/app/lib/use-staff-insurer";
+import {
+  companyWelcomeTitle,
+  signedInDisplayName,
+} from "@/app/lib/company-workspace-display";
 import { useTodayDateOnly } from "@/app/lib/use-today-date-only";
 import { ActivityPanel } from "./_components/ActivityPanel";
 import { ClaimReferenceList } from "./_components/ClaimReferenceList";
@@ -40,6 +44,7 @@ import {
   STAFF_CRM_QUICK_ACTIONS,
 } from "./_components/QuickActions";
 import { RecentAccidentList } from "./_components/RecentAccidentList";
+import { OperationsCharts } from "./_components/OperationsCharts";
 import { WorkQueuePanel } from "./_components/WorkQueuePanel";
 
 function useWorkflow() {
@@ -107,7 +112,13 @@ export default function DashboardPage() {
     const ranged = Boolean(dateRange.from || dateRange.to);
     fetchAuthorizedDashboard({
       userId: currentUser.id,
-      fullName: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
+      fullName: signedInDisplayName({
+        firstName: currentUser.firstName,
+        middleName: currentUser.middleName,
+        lastName: currentUser.lastName,
+        email: currentUser.email,
+        companyLegalName: currentUser.companyLegalName,
+      }),
       roles: currentUser.roles ?? [],
       permissions: [...effectivePermissions],
       ...(ranged
@@ -139,7 +150,11 @@ export default function DashboardPage() {
   ]);
 
   const dashboard = remote
-    ? { ...remote, claimReferenceItems: derived.claimReferenceItems }
+    ? {
+        ...remote,
+        claimReferenceItems: derived.claimReferenceItems,
+        charts: derived.charts,
+      }
     : derived;
 
   const quickActions = useMemo(
@@ -150,9 +165,11 @@ export default function DashboardPage() {
     [hasPermission]
   );
 
-  const welcomeTitle = currentUser?.firstName
-    ? `Welcome back, ${currentUser.firstName}`
-    : "Dashboard";
+  const welcomeTitle = companyWelcomeTitle({
+    firstName: currentUser?.firstName,
+    lastName: currentUser?.lastName,
+    companyLegalName: currentUser?.companyLegalName,
+  });
 
   return (
     <RoleGuard requiredPermission="dashboard:view">
@@ -178,7 +195,8 @@ export default function DashboardPage() {
                   <span className="font-medium text-navy/75">
                     {businessTimezone}
                   </span>
-                  . Date range filters activity only. Snapshot KPIs use today (
+                  . Date range filters activity, money collected, and intake
+                  trends. Snapshot KPIs, claim status, and open work use today (
                   <span className="font-mono">{today}</span>).
                 </p>
               </div>
@@ -190,6 +208,8 @@ export default function DashboardPage() {
           ) : (
             <>
               <KpiStrip cards={dashboard.kpiCards} />
+
+              <OperationsCharts charts={dashboard.charts} />
 
               <div className="grid gap-6 lg:grid-cols-2">
                 <WorkQueuePanel items={dashboard.workQueues} />

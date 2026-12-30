@@ -515,6 +515,12 @@ export async function cancelPolicy(policyId: string) {
   await send("POST", `/policies/${policyId}/cancel`);
 }
 
+export async function renewPolicy(policyId: string) {
+  return mapPolicy(
+    await send<NestPolicy>("POST", `/policies/${policyId}/renew`)
+  );
+}
+
 export async function createPremium(input: PremiumInput) {
   return mapPremium(
     await send<NestPremium>("POST", "/premiums", {

@@ -14,6 +14,7 @@ import {
   createPremiumRule,
   downloadCustomerDocument,
   fetchCrmSnapshot,
+  renewPolicy,
   uploadCustomerDocument,
 } from "./crm-api";
 
@@ -269,6 +270,27 @@ describe("CRM mutations", () => {
     expect(nest.nestFetch.mock.calls[0][0]).toBe("/api/v1/company/policies/p-1/activate");
     expect(activated.policy.status).toBe("Active");
     expect(activated.premiumIds).toEqual(["pr-1", "pr-2"]);
+  });
+
+  it("posts a policy renewal and maps the new draft", async () => {
+    nest.nestFetch.mockResolvedValue({
+      ...nestPolicy,
+      id: "p-2",
+      policyNumber: "POL-2026-00002",
+      status: "DRAFT",
+      startDate: "2027-01-01",
+      endDate: "2027-12-31",
+      renewedFromPolicyId: "p-1",
+    });
+
+    const renewed = await renewPolicy("p-1");
+
+    expect(nest.nestFetch.mock.calls[0][0]).toBe("/api/v1/company/policies/p-1/renew");
+    expect(renewed).toMatchObject({
+      id: "p-2",
+      status: "Draft",
+      renewedFromPolicyId: "p-1",
+    });
   });
 
   it("converts premium rule text fields to numbers and codes", async () => {

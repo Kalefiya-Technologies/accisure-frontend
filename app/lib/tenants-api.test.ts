@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mapNestApplication,
   mapNestInvitation,
   pendingCompanyTrackHref,
   resolveTrackStatusLookup,
@@ -86,5 +87,33 @@ describe("mapNestInvitation", () => {
       expiresAt: "2026-12-19T10:00:00.000Z",
       consumedAt: null,
     });
+  });
+});
+
+describe("mapNestApplication", () => {
+  it("keeps the preferred subscription plan from the Nest application", () => {
+    const mapped = mapNestApplication({
+      reference: "APP-ETH-2026-001",
+      companyName: "Ethio Safe Insurance",
+      preferredPlanCode: "business",
+      expectedEmployees: 12,
+      expectedBranches: 2,
+      requiredModules: ["crm", "claims", "finance"],
+      additionalRequirements: "Need garage module later",
+    });
+    expect(mapped.application.preferredPlanCode).toBe("business");
+    expect(mapped.application.expectedEmployees).toBe(12);
+    expect(mapped.application.requiredModules).toEqual(["crm", "claims", "finance"]);
+  });
+
+  it("keeps the representative position from the Nest application", () => {
+    const mapped = mapNestApplication({
+      reference: "APP-ETH-2026-001",
+      companyName: "Ethio Safe Insurance",
+      contactPersonName: "Hanna Bekele",
+      contactPosition: "Compliance Manager",
+    });
+    expect(mapped.application.contactPersonName).toBe("Hanna Bekele");
+    expect(mapped.application.contactPosition).toBe("Compliance Manager");
   });
 });

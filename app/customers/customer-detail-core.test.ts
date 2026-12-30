@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInsuranceOpsSeed } from "@/app/lib/insurance-ops-seed";
+import { createInsuranceOpsTestSeed as createInsuranceOpsSeed } from "@/app/lib/insurance-ops-test-seed";
 import {
   buildCustomerDetail,
   buildCustomerTabItems,

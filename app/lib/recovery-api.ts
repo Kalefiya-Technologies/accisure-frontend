@@ -1,4 +1,4 @@
-import { nestFetch } from "@/app/lib/nest-fetch";
+import { nestFetch, nestFetchBlob } from "@/app/lib/nest-fetch";
 import type {
   RecoveryCase,
   RecoveryStatus,
@@ -43,6 +43,28 @@ export type RecoveryDraftInput = {
   thirdParty: string;
   amountToRecover: number;
   correspondence?: string;
+  counterpartyKind?: "ACCISURE" | "EXTERNAL";
+  counterpartyCompanyId?: string;
+  officialEmail?: string;
+};
+
+export type RecoveryCounterparty = {
+  id: string;
+  legalName: string;
+  tradeName: string | null;
+};
+
+export type IncomingRecoveryDemand = {
+  id: string;
+  senderCompanyId: string;
+  senderCompanyName: string;
+  claimReference: string;
+  amountToRecover: string;
+  currency: string;
+  status: string;
+  notes: string | null;
+  noticeReference: string | null;
+  demandDeliveredAt: string | null;
 };
 
 function idempotent(init: RequestInit = {}): RequestInit {
@@ -97,8 +119,14 @@ export async function createRecoveryCase(
       method: "POST",
       body: JSON.stringify({
         claimReference: input.claimId.trim(),
-        liablePartyName: input.thirdParty.trim(),
+        counterpartyKind: input.counterpartyKind ?? "EXTERNAL",
         amountToRecover: input.amountToRecover,
+        ...(input.counterpartyKind === "ACCISURE"
+          ? { counterpartyCompanyId: input.counterpartyCompanyId }
+          : {
+              liablePartyName: input.thirdParty.trim(),
+              liablePartyContact: (input.officialEmail ?? "").trim(),
+            }),
         ...(optional(input.correspondence)
           ? { notes: optional(input.correspondence) }
           : {}),
@@ -118,6 +146,31 @@ async function act(id: string, action: string, body: Record<string, unknown>) {
 export async function issueRecoveryNotice(id: string, note?: string) {
   const reason = optional(note);
   await act(id, "notice", reason ? { note: reason } : {});
+}
+
+export async function listRecoveryCounterparties(): Promise<RecoveryCounterparty[]> {
+  return nestFetch<RecoveryCounterparty[]>("/api/v1/recovery/counterparties");
+}
+
+export async function listIncomingRecoveryDemands(): Promise<IncomingRecoveryDemand[]> {
+  return nestFetch<IncomingRecoveryDemand[]>("/api/v1/recovery/incoming");
+}
+
+export async function getIncomingRecoveryDemand(
+  id: string
+): Promise<IncomingRecoveryDemand> {
+  return nestFetch<IncomingRecoveryDemand>(`/api/v1/recovery/incoming/${id}`);
+}
+
+export function downloadRecoveryDemandPdf(
+  id: string,
+  scope: "sender" | "incoming" = "sender"
+): Promise<Blob> {
+  const path =
+    scope === "incoming"
+      ? `/api/v1/recovery/incoming/${id}/pdf`
+      : `${CASES}/${id}/pdf`;
+  return nestFetchBlob(path);
 }
 
 export async function recordRecoveryCollection(

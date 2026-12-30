@@ -141,7 +141,7 @@ export default function AboutPage() {
               Our vision
             </p>
             <p className="mt-4 font-display text-3xl leading-snug tracking-tight sm:text-4xl">
-              Motor insurance that feels effortless.
+              Car insurance that feels effortless.
             </p>
             <p className="mt-5 text-sm leading-relaxed text-card/75">
               A mobility landscape where claims settle in hours instead of
