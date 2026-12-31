@@ -87,7 +87,7 @@ export default function GarageLoginPage() {
   }
 
   return (
-    <AuthPageShell maxWidth="sm" backHref="/login" backLabel="Back to Company Sign In">
+    <AuthPageShell maxWidth="sm" backHref="/" backLabel="Back to Home">
       <div className="space-y-4">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">

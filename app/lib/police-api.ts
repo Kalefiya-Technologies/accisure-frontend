@@ -94,9 +94,15 @@ export type PoliceOrganizationSummary = {
   stationCode: string;
   region?: string | null;
   city?: string | null;
+  subCityOrZone?: string | null;
+  woreda?: string | null;
+  address?: string | null;
   contactEmail?: string;
   contactPhone?: string | null;
-  status?: "ACTIVE" | "SUSPENDED" | "INACTIVE";
+  authorizationDocFileName?: string | null;
+  authorizationDocMimeType?: string | null;
+  rejectionReason?: string | null;
+  status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED" | "INACTIVE";
   createdAt?: string;
   updatedAt?: string;
 };
@@ -258,9 +264,15 @@ type RawPoliceOrg = {
   stationCode: string;
   region?: string | null;
   city?: string | null;
+  subCityOrZone?: string | null;
+  woreda?: string | null;
+  address?: string | null;
   contactEmail?: string;
   contactPhone?: string | null;
-  status?: "ACTIVE" | "SUSPENDED" | "INACTIVE";
+  authorizationDocFileName?: string | null;
+  authorizationDocMimeType?: string | null;
+  rejectionReason?: string | null;
+  status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED" | "INACTIVE";
   createdAt?: string;
   updatedAt?: string;
 };
@@ -272,8 +284,14 @@ function mapPoliceOrg(raw: RawPoliceOrg): PoliceOrganizationSummary {
     stationCode: raw.stationCode,
     region: raw.region ?? null,
     city: raw.city ?? null,
+    subCityOrZone: raw.subCityOrZone ?? null,
+    woreda: raw.woreda ?? null,
+    address: raw.address ?? null,
     contactEmail: raw.contactEmail,
     contactPhone: raw.contactPhone ?? null,
+    authorizationDocFileName: raw.authorizationDocFileName ?? null,
+    authorizationDocMimeType: raw.authorizationDocMimeType ?? null,
+    rejectionReason: raw.rejectionReason ?? null,
     status: raw.status,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
@@ -594,15 +612,28 @@ export async function registerPlatformPoliceOrganization(input: {
 
 export async function setPlatformPoliceStatus(
   id: string,
-  status: "ACTIVE" | "SUSPENDED" | "INACTIVE"
+  status: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED" | "INACTIVE",
+  rejectionReason?: string
 ): Promise<PoliceOrganizationSummary> {
   return nestFetch<PoliceOrganizationSummary>(
     `${PLATFORM_POLICE_ORGS}/${id}/status`,
     {
       method: "PATCH",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({
+        status,
+        ...(rejectionReason?.trim() ? { rejectionReason: rejectionReason.trim() } : {}),
+      }),
     }
   );
+}
+
+export async function fetchPlatformPoliceAuthorizationDocUrl(
+  id: string
+): Promise<string> {
+  const blob = await nestFetchBlob(
+    `${PLATFORM_POLICE_ORGS}/${id}/authorization-document`
+  );
+  return URL.createObjectURL(blob);
 }
 
 export async function setPoliceOfficerPermissions(

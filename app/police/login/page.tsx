@@ -77,15 +77,15 @@ export default function PoliceLoginPage() {
   }
 
   return (
-    <AuthPageShell maxWidth="sm" backHref="/login" backLabel="Back to Company Sign In">
+    <AuthPageShell maxWidth="sm" backHref="/" backLabel="Back to Home">
       <div className="space-y-4">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            External Traffic Police Portal
+            Police Organization Portal
           </p>
-          <h1 className="font-display text-2xl text-navy">Traffic Police Sign In</h1>
+          <h1 className="font-display text-2xl text-navy">Police Organization Sign In</h1>
           <p className="text-sm text-navy/65">
-            Sign in with your station officer email or Ethiopian phone number.
+            Sign in with your officer email or Ethiopian phone number.
           </p>
         </div>
         {registeredNotice ? (
@@ -114,7 +114,7 @@ export default function PoliceLoginPage() {
             className="w-full"
             loading={submitting}
           >
-            Sign in to Traffic Police Portal
+            Sign in to Police Organization
           </Button>
         </form>
         <p className="text-center text-xs text-navy/60">
@@ -126,7 +126,7 @@ export default function PoliceLoginPage() {
           </Link>
         </p>
         <p className="text-center text-xs text-navy/60">
-          New Traffic Police station?{" "}
+          New police organization?{" "}
           <Link href="/register/police" className="font-semibold text-primary hover:underline">
             Register police organization
           </Link>

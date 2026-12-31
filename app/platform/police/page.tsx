@@ -13,6 +13,7 @@ import {
 import { panel } from "@/app/components/ui/styles";
 import { nestErrorMessage } from "@/app/lib/nest-fetch";
 import {
+  fetchPlatformPoliceAuthorizationDocUrl,
   platformPoliceOrganizations,
   registerPlatformPoliceOrganization,
   setPlatformPoliceStatus,
@@ -39,7 +40,17 @@ export default function PlatformPolicePage() {
   }
 
   useEffect(() => {
-    reload().catch((caught) => setError(nestErrorMessage(caught)));
+    let cancelled = false;
+    platformPoliceOrganizations()
+      .then((items) => {
+        if (!cancelled) setRows(items);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(nestErrorMessage(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleRegister(event: React.FormEvent) {
@@ -175,46 +186,83 @@ export default function PlatformPolicePage() {
                       <span className="font-mono text-xs">{row.stationCode}</span>
                     </p>
                     <p className="text-xs text-navy/65">
-                      {[row.city, row.region, row.contactEmail]
+                      {[row.subCityOrZone, row.woreda, row.city, row.region, row.contactEmail]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {row.rejectionReason ? (
+                      <p className="mt-1 text-xs text-danger">
+                        Reason: {row.rejectionReason}
+                      </p>
+                    ) : null}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={row.status ?? "ACTIVE"} showDot />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setPlatformPoliceStatus(row.id, "SUSPENDED")
-                          .then(reload)
-                          .catch((caught) => setError(nestErrorMessage(caught)))
-                      }
-                    >
-                      Suspend
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setPlatformPoliceStatus(row.id, "ACTIVE")
-                          .then(reload)
-                          .catch((caught) => setError(nestErrorMessage(caught)))
-                      }
-                    >
-                      Activate
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setPlatformPoliceStatus(row.id, "INACTIVE")
-                          .then(reload)
-                          .catch((caught) => setError(nestErrorMessage(caught)))
-                      }
-                    >
-                      Deactivate
-                    </Button>
+                    {row.authorizationDocFileName ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          fetchPlatformPoliceAuthorizationDocUrl(row.id)
+                            .then((url) => window.open(url, "_blank", "noopener,noreferrer"))
+                            .catch((caught) => setError(nestErrorMessage(caught)))
+                        }
+                      >
+                        Authorization letter
+                      </Button>
+                    ) : null}
+                    {row.status === "PENDING" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() =>
+                            setPlatformPoliceStatus(row.id, "ACTIVE")
+                              .then(reload)
+                              .catch((caught) => setError(nestErrorMessage(caught)))
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const reason = window.prompt("Rejection reason (optional):") ?? "";
+                            setPlatformPoliceStatus(row.id, "REJECTED", reason)
+                              .then(reload)
+                              .catch((caught) => setError(nestErrorMessage(caught)));
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setPlatformPoliceStatus(row.id, "SUSPENDED")
+                              .then(reload)
+                              .catch((caught) => setError(nestErrorMessage(caught)))
+                          }
+                        >
+                          Suspend
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setPlatformPoliceStatus(row.id, "ACTIVE")
+                              .then(reload)
+                              .catch((caught) => setError(nestErrorMessage(caught)))
+                          }
+                        >
+                          Activate
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))

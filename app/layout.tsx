@@ -41,6 +41,9 @@ export const metadata: Metadata = {
   title: "AcciSure | Car Accident Management Platform",
   description:
     "One platform for car accident reporting, police investigations, insurance claims, vehicle repairs and settlements.",
+  verification: {
+    google: "VuleZ4fHxxsCPtQSiLz8lgVtgmMRvAqNfmXi-ADeS7k",
+  },
 };
 
 export default function RootLayout({
