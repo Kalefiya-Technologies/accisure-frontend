@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { FileText, UploadCloud, X } from "lucide-react";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
@@ -330,24 +331,57 @@ export default function PoliceOrganizationRegisterPage() {
           </div>
 
           <div className="space-y-3 rounded-xl border border-border bg-page/60 p-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/70">
-              3. Authorization Document
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-primary" />
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/80">
+                  3. Authorization Letter / Appointment Document
+                </h2>
+              </div>
+              <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-[11px] font-semibold text-danger">
+                Required
+              </span>
+            </div>
             <p className="text-xs text-navy/65">
-              Upload your official authorization letter or appointment document
-              (PDF, JPG, or PNG, max 8 MB).
+              Upload your official authorization letter or appointment document for Platform Administrator verification.
             </p>
-            <input
-              type="file"
-              required
-              accept="application/pdf,image/jpeg,image/png"
-              onChange={(e) => setAuthDocFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-xs text-navy"
-            />
+            <label
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) setAuthDocFile(dropped);
+              }}
+              className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-navy/25 bg-white px-4 py-6 text-center transition hover:border-primary/60 hover:bg-primary/5"
+            >
+              <UploadCloud className="h-7 w-7 text-primary" />
+              <span className="mt-2 text-sm font-semibold text-midnight">
+                Choose file or drag it here
+              </span>
+              <span className="mt-1 text-xs text-navy/60">
+                PDF, JPG, PNG · Maximum 8 MB
+              </span>
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                onChange={(e) => setAuthDocFile(e.target.files?.[0] ?? null)}
+                className="sr-only"
+              />
+            </label>
             {authDocFile ? (
-              <p className="text-xs text-success">
-                Selected: {authDocFile.name}
-              </p>
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-xs">
+                <span className="truncate font-medium text-midnight">
+                  {authDocFile.name} ({Math.max(1, Math.round(authDocFile.size / 1024))} KB)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAuthDocFile(null)}
+                  className="inline-flex items-center gap-1 font-semibold text-danger hover:underline"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              </div>
             ) : null}
           </div>
 
