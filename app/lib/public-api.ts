@@ -62,6 +62,12 @@ async function postPublic<T>(path: string, body: unknown, fallback: string): Pro
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const record = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const statusHint =
+      response.status === 413
+        ? "Uploaded file is too large (keep it under 3 MB)."
+        : response.status === 502 || response.status === 503 || response.status === 504
+          ? "Backend service is starting or unavailable. Wait a minute and retry."
+          : `${fallback} (HTTP ${response.status})`;
     throw {
       code: typeof record.code === "string" ? record.code : "HTTP_ERROR",
       message:
@@ -69,7 +75,7 @@ async function postPublic<T>(path: string, body: unknown, fallback: string): Pro
           ? record.message
           : Array.isArray(record.message)
             ? record.message.join(", ")
-            : fallback,
+            : statusHint,
       status: response.status,
     } satisfies NestPublicError;
   }

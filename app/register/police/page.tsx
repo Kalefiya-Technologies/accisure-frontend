@@ -76,8 +76,8 @@ export default function PoliceOrganizationRegisterPage() {
       );
       return;
     }
-    if (authDocFile.size > 8 * 1024 * 1024) {
-      setError("Authorization document must be 8 MB or smaller.");
+    if (authDocFile.size > 3 * 1024 * 1024) {
+      setError("Authorization document must be 3 MB or smaller.");
       return;
     }
 
@@ -359,7 +359,7 @@ export default function PoliceOrganizationRegisterPage() {
                 Choose file or drag it here
               </span>
               <span className="mt-1 text-xs text-navy/60">
-                PDF, JPG, PNG · Maximum 8 MB
+                PDF, JPG, PNG · Maximum 3 MB
               </span>
               <input
                 type="file"
