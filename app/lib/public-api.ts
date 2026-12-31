@@ -197,18 +197,23 @@ export async function nestListPublicPlans(): Promise<PublicBillingPlan[]> {
 
 export type RegisterPoliceOrganizationInput = {
   name: string;
-  stationCode: string;
+  stationCode?: string;
   jurisdiction?: string;
-  region?: string;
-  city?: string;
-  address?: string;
+  region: string;
+  city: string;
+  subCityOrZone?: string;
+  woreda?: string;
+  address: string;
   contactEmail: string;
-  contactPhone?: string;
+  contactPhone: string;
   adminFirstName: string;
   adminLastName: string;
   adminEmail: string;
   adminPhone: string;
   password: string;
+  authorizationDocFileName: string;
+  authorizationDocMimeType: "image/jpeg" | "image/png" | "application/pdf";
+  authorizationDocBase64: string;
 };
 
 export type RegisterPoliceOrganizationResponse = {

@@ -2,12 +2,12 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
 import {
   AlertBanner,
   Button,
   PasswordInput,
+  StatusBadge,
   TextInput,
   useToast,
 } from "@/app/components/ui";
@@ -16,15 +16,19 @@ import {
   publicErrorMessage,
 } from "@/app/lib/public-api";
 
+function isValidEthiopianPhone(value: string): boolean {
+  return /^\+251\d{9}$/.test(value.replace(/\s+/g, ""));
+}
+
 export default function PoliceOrganizationRegisterPage() {
-  const router = useRouter();
   const { showToast } = useToast();
 
   const [name, setName] = useState("");
   const [stationCode, setStationCode] = useState("");
-  const [jurisdiction, setJurisdiction] = useState("");
   const [region, setRegion] = useState("Addis Ababa");
   const [city, setCity] = useState("Addis Ababa");
+  const [subCityOrZone, setSubCityOrZone] = useState("");
+  const [woreda, setWoreda] = useState("");
   const [address, setAddress] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -36,13 +40,27 @@ export default function PoliceOrganizationRegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
+  const [authDocFile, setAuthDocFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submittedOrg, setSubmittedOrg] = useState<{
+    name: string;
+    stationCode: string;
+    adminEmail: string;
+  } | null>(null);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
 
+    if (!isValidEthiopianPhone(contactPhone)) {
+      setError("Official phone must be in +251 format (e.g. +251116000000).");
+      return;
+    }
+    if (!isValidEthiopianPhone(adminPhone)) {
+      setError("Administrator phone must be in +251 format (e.g. +251911223344).");
+      return;
+    }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
@@ -51,35 +69,66 @@ export default function PoliceOrganizationRegisterPage() {
       setError("Passwords do not match.");
       return;
     }
+    if (!authDocFile) {
+      setError(
+        "Upload the official authorization letter or appointment document (PDF, JPG, or PNG)."
+      );
+      return;
+    }
+    if (authDocFile.size > 8 * 1024 * 1024) {
+      setError("Authorization document must be 8 MB or smaller.");
+      return;
+    }
+
+    const mime: "image/jpeg" | "image/png" | "application/pdf" =
+      authDocFile.type === "image/png"
+        ? "image/png"
+        : authDocFile.type === "application/pdf"
+          ? "application/pdf"
+          : "image/jpeg";
 
     setSubmitting(true);
     try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(typeof reader.result === "string" ? reader.result : "");
+        reader.onerror = () => reject(new Error("Unable to read selected file."));
+        reader.readAsDataURL(authDocFile);
+      });
+
       const result = await nestRegisterPoliceOrganization({
         name: name.trim(),
-        stationCode: stationCode.trim().toUpperCase(),
-        jurisdiction: jurisdiction.trim() || undefined,
-        region: region.trim() || undefined,
-        city: city.trim() || undefined,
-        address: address.trim() || undefined,
+        ...(stationCode.trim()
+          ? { stationCode: stationCode.trim().toUpperCase() }
+          : {}),
+        region: region.trim(),
+        city: city.trim(),
+        subCityOrZone: subCityOrZone.trim() || undefined,
+        woreda: woreda.trim() || undefined,
+        address: address.trim(),
         contactEmail: contactEmail.trim(),
-        contactPhone: contactPhone.trim() || undefined,
+        contactPhone: contactPhone.replace(/\s+/g, ""),
         adminFirstName: adminFirstName.trim(),
         adminLastName: adminLastName.trim(),
         adminEmail: adminEmail.trim(),
-        adminPhone: adminPhone.trim(),
+        adminPhone: adminPhone.replace(/\s+/g, ""),
         password,
+        authorizationDocFileName: authDocFile.name,
+        authorizationDocMimeType: mime,
+        authorizationDocBase64: base64,
       });
 
       showToast({
         type: "success",
-        title: "Police station registered",
-        message: `${result.organization.name} is ready. Sign in to open your Traffic Police dashboard.`,
+        title: "Registration submitted (Pending)",
+        message: "Platform Administrator will review your authorization letter.",
       });
-
-      const targetEmail = result.initialAdmin.email ?? adminEmail.trim();
-      router.push(
-        `/police/login?registered=1&email=${encodeURIComponent(targetEmail)}`
-      );
+      setSubmittedOrg({
+        name: result.organization.name,
+        stationCode: result.organization.stationCode,
+        adminEmail: result.initialAdmin.email ?? adminEmail.trim(),
+      });
     } catch (caught) {
       setError(
         publicErrorMessage(
@@ -90,6 +139,50 @@ export default function PoliceOrganizationRegisterPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (submittedOrg) {
+    return (
+      <AuthPageShell
+        maxWidth="md"
+        backHref="/police/login"
+        backLabel="Go to Police Sign In"
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="font-display text-2xl text-navy">
+              Registration Submitted
+            </h1>
+            <StatusBadge status="PENDING" showDot />
+          </div>
+          <p className="text-sm text-navy/75">
+            <strong>{submittedOrg.name}</strong> (Code:{" "}
+            <span className="font-mono">{submittedOrg.stationCode}</span>) has been
+            registered and is now <strong>Pending</strong> Platform Administrator
+            approval.
+          </p>
+          <div className="rounded-xl border border-border bg-page p-4 text-sm text-navy/80 space-y-2">
+            <p className="font-semibold text-midnight">What happens next:</p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>
+                Verify the administrator&apos;s email ({submittedOrg.adminEmail}).
+              </li>
+              <li>
+                The Platform Administrator reviews your uploaded authorization letter
+                and approves or rejects the organization.
+              </li>
+              <li>
+                Once approved, sign in at{" "}
+                <Link href="/police/login" className="font-semibold text-primary underline">
+                  Police Sign In
+                </Link>{" "}
+                to add police stations, invite officers, and manage permissions.
+              </li>
+            </ol>
+          </div>
+        </div>
+      </AuthPageShell>
+    );
   }
 
   return (
@@ -107,7 +200,9 @@ export default function PoliceOrganizationRegisterPage() {
             Register Police Organization
           </h1>
           <p className="text-sm text-navy/65">
-            Create your Traffic Police station and station administrator account, then sign in to access your dashboard.
+            Submit your organization details, administrator account, and official
+            authorization letter. Platform Administrator approval is required before
+            accessing accident or personal data.
           </p>
         </div>
 
@@ -116,57 +211,68 @@ export default function PoliceOrganizationRegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-3 rounded-xl border border-border bg-page/60 p-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/70">
-              Station Details
+              1. Organization Details
             </h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput
-                label="Station / Organization Name"
+                label="Official Organization Name"
                 required
                 placeholder="Bole Traffic Police Division"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
               <TextInput
-                label="Station Code"
-                required
+                label="Organization Code (optional)"
                 placeholder="AA-BOLE-01"
                 value={stationCode}
                 onChange={(e) => setStationCode(e.target.value.toUpperCase())}
               />
               <TextInput
-                label="Jurisdiction"
-                placeholder="Bole Sub-City"
-                value={jurisdiction}
-                onChange={(e) => setJurisdiction(e.target.value)}
-              />
-              <TextInput
                 label="Region"
+                required
                 placeholder="Addis Ababa"
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
               />
               <TextInput
                 label="City"
+                required
                 placeholder="Addis Ababa"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
               />
               <TextInput
-                label="Station Address"
-                placeholder="Bole Road, Woreda 03"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                label="Sub-city or Zone (optional)"
+                placeholder="Bole Sub-City"
+                value={subCityOrZone}
+                onChange={(e) => setSubCityOrZone(e.target.value)}
               />
               <TextInput
-                label="Station Contact Email"
+                label="Woreda (optional)"
+                placeholder="Woreda 03"
+                value={woreda}
+                onChange={(e) => setWoreda(e.target.value)}
+              />
+              <div className="sm:col-span-2">
+                <TextInput
+                  label="Office Address"
+                  required
+                  placeholder="Bole Road, near Atlas Junction"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                />
+              </div>
+              <TextInput
+                label="Official Email"
                 type="email"
                 required
-                placeholder="station@police.gov.et"
+                placeholder="office@police.gov.et"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
               />
               <TextInput
-                label="Station Contact Phone"
+                label="Official Phone (+251)"
+                required
                 placeholder="+251116000000"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
@@ -176,7 +282,7 @@ export default function PoliceOrganizationRegisterPage() {
 
           <div className="space-y-3 rounded-xl border border-border bg-page/60 p-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/70">
-              Station Administrator Account
+              2. Administrator Account
             </h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput
@@ -192,15 +298,15 @@ export default function PoliceOrganizationRegisterPage() {
                 onChange={(e) => setAdminLastName(e.target.value)}
               />
               <TextInput
-                label="Administrator Email"
+                label="Work Email"
                 type="email"
                 required
-                placeholder="officer@police.gov.et"
+                placeholder="admin@police.gov.et"
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
               />
               <TextInput
-                label="Administrator Phone (+251)"
+                label="Phone Number (+251)"
                 required
                 placeholder="+251911223344"
                 value={adminPhone}
@@ -223,6 +329,28 @@ export default function PoliceOrganizationRegisterPage() {
             </div>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-border bg-page/60 p-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-navy/70">
+              3. Authorization Document
+            </h2>
+            <p className="text-xs text-navy/65">
+              Upload your official authorization letter or appointment document
+              (PDF, JPG, or PNG, max 8 MB).
+            </p>
+            <input
+              type="file"
+              required
+              accept="application/pdf,image/jpeg,image/png"
+              onChange={(e) => setAuthDocFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-navy"
+            />
+            {authDocFile ? (
+              <p className="text-xs text-success">
+                Selected: {authDocFile.name}
+              </p>
+            ) : null}
+          </div>
+
           <Button
             type="submit"
             variant="primary"
@@ -234,7 +362,7 @@ export default function PoliceOrganizationRegisterPage() {
         </form>
 
         <p className="text-center text-xs text-navy/60">
-          Already registered?{" "}
+          Already approved?{" "}
           <Link
             href="/police/login"
             className="font-semibold text-primary hover:underline"
