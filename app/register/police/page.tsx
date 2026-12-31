@@ -401,7 +401,7 @@ export default function PoliceOrganizationRegisterPage() {
             href="/police/login"
             className="font-semibold text-primary hover:underline"
           >
-            Sign in to Traffic Police Portal
+            Sign in to Police Organization
           </Link>
         </p>
       </div>
