@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { FileText, UploadCloud, X } from "lucide-react";
 import { AuthPageShell } from "@/app/components/auth/AuthPageShell";
@@ -16,12 +16,15 @@ import {
   nestRegisterPoliceOrganization,
   publicErrorMessage,
 } from "@/app/lib/public-api";
+import { redirect } from "next/navigation";
 
 function isValidEthiopianPhone(value: string): boolean {
   return /^\+251\d{9}$/.test(value.replace(/\s+/g, ""));
 }
 
 export default function PoliceOrganizationRegisterPage() {
+  redirect("/police/login");
+
   const { showToast } = useToast();
 
   const [name, setName] = useState("");
@@ -44,6 +47,7 @@ export default function PoliceOrganizationRegisterPage() {
   const [authDocFile, setAuthDocFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [submittedOrg, setSubmittedOrg] = useState<{
     name: string;
     stationCode: string;
@@ -52,6 +56,7 @@ export default function PoliceOrganizationRegisterPage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     if (!isValidEthiopianPhone(contactPhone)) {
@@ -88,6 +93,7 @@ export default function PoliceOrganizationRegisterPage() {
           ? "application/pdf"
           : "image/jpeg";
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const base64 = await new Promise<string>((resolve, reject) => {
@@ -139,6 +145,7 @@ export default function PoliceOrganizationRegisterPage() {
       );
     } finally {
       setSubmitting(false);
+      submittingRef.current = false;
     }
   }
 
@@ -157,8 +164,8 @@ export default function PoliceOrganizationRegisterPage() {
             <StatusBadge status="PENDING" showDot />
           </div>
           <p className="text-sm text-navy/75">
-            <strong>{submittedOrg.name}</strong> (Code:{" "}
-            <span className="font-mono">{submittedOrg.stationCode}</span>) has been
+            <strong>{submittedOrg!.name}</strong> (Code:{" "}
+            <span className="font-mono">{submittedOrg!.stationCode}</span>) has been
             registered and is now <strong>Pending</strong> Platform Administrator
             approval.
           </p>
@@ -166,7 +173,7 @@ export default function PoliceOrganizationRegisterPage() {
             <p className="font-semibold text-midnight">What happens next:</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>
-                Verify the administrator&apos;s email ({submittedOrg.adminEmail}).
+                Verify the administrator&apos;s email ({submittedOrg!.adminEmail}).
               </li>
               <li>
                 The Platform Administrator reviews your uploaded authorization letter
@@ -371,7 +378,7 @@ export default function PoliceOrganizationRegisterPage() {
             {authDocFile ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-xs">
                 <span className="truncate font-medium text-midnight">
-                  {authDocFile.name} ({Math.max(1, Math.round(authDocFile.size / 1024))} KB)
+                  {authDocFile!.name} ({Math.max(1, Math.round(authDocFile!.size / 1024))} KB)
                 </span>
                 <button
                   type="button"
