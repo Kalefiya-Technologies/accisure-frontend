@@ -14,9 +14,9 @@ function text(status: number, body: string) {
   });
 }
 
-async function loadAuth() {
+async function loadAuth(useNestApi = "true") {
   vi.resetModules();
-  vi.stubEnv("NEXT_PUBLIC_USE_NEST_API", "true");
+  vi.stubEnv("NEXT_PUBLIC_USE_NEST_API", useNestApi);
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
   return import("./backend-auth");
 }
@@ -34,6 +34,28 @@ describe("nestLogin availability", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("uses the same-origin Nest proxy when the feature flag is unset", async () => {
+    const auth = await loadAuth("");
+
+    expect(auth.isBackendAuthConfigured()).toBe(true);
+    expect(auth.nestApiUrl("/api/v1/auth/platform/login")).toBe(
+      "/api/v1/auth/platform/login"
+    );
+  });
+
+  it("stays on the demo sign-in only when Nest is explicitly disabled", async () => {
+    const auth = await loadAuth("false");
+
+    expect(auth.isBackendAuthConfigured()).toBe(false);
+    await expect(
+      auth.nestLogin("PLATFORM", "admin@example.com", "secret")
+    ).rejects.toMatchObject({
+      code: "CONFIG",
+      status: 0,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns tokens when Nest accepts the credentials", async () => {

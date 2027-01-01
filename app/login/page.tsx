@@ -248,7 +248,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
   async function completeSignIn(nextIdentifier: string, nextPassword: string) {
     if (!isBackendAuthConfigured()) {
       setFormError(
-        "Authentication API is not configured. Set NEXT_PUBLIC_API_BASE_URL."
+        "Authentication API is disabled. Set NEXT_PUBLIC_USE_NEST_API=true to enable sign-in."
       );
       return;
     }
@@ -283,7 +283,7 @@ export function LoginForm({ entry = "public" }: { entry?: "public" | "platform" 
 
     if (!isBackendAuthConfigured()) {
       setFormError(
-        "Authentication API is not configured. Set NEXT_PUBLIC_API_BASE_URL."
+        "Authentication API is disabled. Set NEXT_PUBLIC_USE_NEST_API=true to enable sign-in."
       );
       return;
     }

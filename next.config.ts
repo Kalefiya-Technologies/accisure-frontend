@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
       }
       return [];
     }
-    // beforeFiles: proxy Nest before Next trailing-slash redirects or app routes.
+
     return {
       beforeFiles: [
         {

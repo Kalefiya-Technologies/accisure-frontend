@@ -42,9 +42,9 @@ export const AUTH_SERVICE_UNAVAILABLE_MESSAGE =
 const LOGIN_TRANSIENT_ATTEMPTS = 6;
 
 export function isBackendAuthConfigured(): boolean {
-  return (
-    Boolean(API_BASE) || process.env.NEXT_PUBLIC_USE_NEST_API === "true"
-  );
+  // Nest is the default auth provider and can be reached through the same-origin
+  // /api/v1 proxy. Only an explicit false disables backend auth (demo mode).
+  return Boolean(API_BASE) || process.env.NEXT_PUBLIC_USE_NEST_API !== "false";
 }
 
 export function backendAuthBaseUrl(): string {
