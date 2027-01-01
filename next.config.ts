@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
+    const backend =
+      (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "") ||
+      (process.env.VERCEL ? "https://accisure-api.onrender.com" : "");
     if (!backend) {
       if (process.env.VERCEL) {
         console.warn(
