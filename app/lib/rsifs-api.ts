@@ -290,9 +290,23 @@ export function registerPlatformRsifsOrganization(body: Record<string, unknown>)
   });
 }
 
-export function setPlatformRsifsStatus(id: string, status: string) {
+export function setPlatformRsifsStatus(id: string, status: string, reason?: string) {
   return nestFetch(`/api/v1/platform/rsifs/organizations/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
+  });
+}
+
+export function resendPlatformRsifsAdminInvitation(id: string) {
+  return nestFetch<{ delivery: "Sent" | "Failed" | "Pending" }>(
+    `/api/v1/platform/rsifs/organizations/${id}/admin-invitation/resend`,
+    { method: "POST" }
+  );
+}
+
+export function updatePlatformRsifsOrganization(id: string, body: Record<string, unknown>) {
+  return nestFetch<Record<string, unknown>>(`/api/v1/platform/rsifs/organizations/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
   });
 }

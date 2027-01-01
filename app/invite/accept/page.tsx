@@ -99,7 +99,7 @@ function AcceptInvitationContent() {
         showToast({
           type: "success",
           title: "Invitation accepted",
-          message: "Your company administrator account is active. Sign in on the company login page.",
+          message: "Your account is active. Sign in using the portal linked in your invitation.",
         });
       } catch (activateError) {
         const message = tenantErrorMessage(activateError, "Unable to activate invitation.");
@@ -195,7 +195,7 @@ function AcceptInvitationContent() {
         </h1>
         <p className="text-sm text-navy/65">
           {backendConfigured
-            ? "Use the one-time code from the invitation email, then set a password. Company sign-in stays blocked until this page succeeds."
+            ? "Use the one-time code from the invitation email, then set your password. Sign-in stays blocked until this setup succeeds."
             : "Simulated invitation activation for AcciSure demos. No real email was sent — use the demo invitation link or paste the token below."}
         </p>
       </div>
@@ -203,7 +203,7 @@ function AcceptInvitationContent() {
         <AlertBanner
           type="info"
           title="Email invitation"
-          message="The invitation email includes the activation link and a 6-digit code. Enter that code and a new password here. If the code is missing, request a new one on this page."
+          message="The invitation email includes the setup link and a 6-digit code. Enter that code and choose a new password here. If the code is missing, request a new one on this page."
         />
       ) : (
       <AlertBanner
