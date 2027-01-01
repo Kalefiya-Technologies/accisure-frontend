@@ -19,7 +19,7 @@ type RouteContext = {
 async function proxyToBackend(request: Request, context: RouteContext) {
   const backend =
     (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "") ||
-    (process.env.VERCEL ? "https://accisure-api.onrender.com" : "");
+    (process.env.VERCEL ? "https://accisure-backend.onrender.com" : "");
   if (!backend) {
     return Response.json(
       { code: "BACKEND_UNAVAILABLE", message: "Backend service is not configured." },
