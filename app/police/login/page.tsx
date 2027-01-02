@@ -125,12 +125,6 @@ export default function PoliceLoginPage() {
             Forgot password?
           </Link>
         </p>
-        <p className="text-center text-xs text-navy/60">
-          New police organization?{" "}
-          <Link href="/register/police" className="font-semibold text-primary hover:underline">
-            Register police organization
-          </Link>
-        </p>
       </div>
     </AuthPageShell>
   );

@@ -36,7 +36,7 @@ export const PLATFORM_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       },
       {
         id: "nav-platform-police",
-        label: "Traffic Police Stations",
+        label: "Police Organizations",
         href: "/platform/police",
         iconKey: "insurers",
         requiredPermission: "platform:view",

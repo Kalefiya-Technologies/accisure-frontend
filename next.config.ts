@@ -27,7 +27,9 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backend = (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "");
+    const backend =
+      (process.env.BACKEND_API_URL ?? "").replace(/\/$/, "") ||
+      (process.env.VERCEL ? "https://accisure-backend.onrender.com" : "");
     if (!backend) {
       if (process.env.VERCEL) {
         console.warn(
@@ -36,7 +38,7 @@ const nextConfig: NextConfig = {
       }
       return [];
     }
-    // beforeFiles: proxy Nest before Next trailing-slash redirects or app routes.
+
     return {
       beforeFiles: [
         {

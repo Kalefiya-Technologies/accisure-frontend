@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   nestRequestGuestOtp,
+  nestRegisterPoliceOrganization,
   nestSubmitContact,
   nestSubmitGuestAccident,
   nestVerifyGuestOtp,
@@ -127,5 +128,79 @@ describe("public-api", () => {
     expect(
       publicErrorMessage({ code: "X", message: "Nope", status: 400 }, "fallback")
     ).toBe("Nope");
+  });
+
+  it("registers a police organization", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        organization: {
+          id: "p1",
+          name: "Traffic Police",
+          stationCode: "AA-TP-01",
+          status: "PENDING",
+        },
+        initialAdmin: { id: "u1", email: "admin@example.com", phone: "911000001" },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      nestRegisterPoliceOrganization({
+        name: "Traffic Police",
+        stationCode: "AA-TP-01",
+        region: "Addis Ababa",
+        city: "Addis Ababa",
+        address: "Test address",
+        contactEmail: "station@example.com",
+        contactPhone: "911000000",
+        adminFirstName: "Admin",
+        adminLastName: "User",
+        adminEmail: "admin@example.com",
+        adminPhone: "911000001",
+        password: "ValidPass1!",
+        authorizationDocFileName: "letter.pdf",
+        authorizationDocMimeType: "application/pdf",
+        authorizationDocBase64: "JVBERi0xLjQ=",
+      })
+    ).resolves.toMatchObject({
+      organization: { id: "p1", name: "Traffic Police", stationCode: "AA-TP-01" },
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/public/police/register");
+  });
+
+  it("handles duplicate police organization registrations", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({
+          code: "POL_VALIDATION",
+          message: "A Traffic Police station with this station code already exists",
+        }),
+      })
+    );
+    await expect(
+      nestRegisterPoliceOrganization({
+        name: "Traffic Police",
+        stationCode: "AA-TP-01",
+        region: "Addis Ababa",
+        city: "Addis Ababa",
+        address: "Test address",
+        contactEmail: "station@example.com",
+        contactPhone: "911000000",
+        adminFirstName: "Admin",
+        adminLastName: "User",
+        adminEmail: "admin@example.com",
+        adminPhone: "911000001",
+        password: "ValidPass1!",
+        authorizationDocFileName: "letter.pdf",
+        authorizationDocMimeType: "application/pdf",
+        authorizationDocBase64: "JVBERi0xLjQ=",
+      })
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "A Traffic Police station with this station code already exists",
+    });
   });
 });

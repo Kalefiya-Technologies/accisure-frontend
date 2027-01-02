@@ -272,7 +272,7 @@ export default function PlatformPage() {
                 ["Review applications", "/admin/insurer-applications"],
                 ["Insurance companies", "/platform/companies"],
                 ["RSIFS organizations", "/platform/rsifs"],
-                ["Traffic Police stations", "/platform/police"],
+                ["Police Organizations", "/platform/police"],
                 ["Independent assessors", "/platform/assessors"],
                 ["Onboarding", "/platform/onboarding"],
                 ["Subscriptions", "/platform/subscriptions"],
