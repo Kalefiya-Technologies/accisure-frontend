@@ -116,25 +116,23 @@ export default function AssessorLoginPage() {
             Forgot password?
           </Link>
         </p>
-        <div className="space-y-1.5 border-t border-border pt-3 text-center text-xs text-navy/65">
-          <p>
-            New independent assessor firm?{" "}
-            <Link
-              href="/register/assessor"
-              className="font-semibold text-primary hover:underline"
-            >
-              Register Your Assessor Firm &rarr;
+        <div className="space-y-2.5 border-t border-border pt-4 text-center text-xs text-navy/65">
+          <div className="space-y-1.5">
+            <p>New independent assessor firm?</p>
+            <Link href="/register/assessor" className="block">
+              <Button type="button" variant="outline" className="w-full">
+                Register Your Assessor Firm &rarr;
+              </Button>
             </Link>
-          </p>
-          <p>
-            Already submitted an application?{" "}
-            <Link
-              href="/register/assessor/status"
-              className="font-semibold text-primary hover:underline"
-            >
-              Check Application Status
+          </div>
+          <div className="space-y-1.5">
+            <p>Already submitted an application?</p>
+            <Link href="/register/assessor/status" className="block">
+              <Button type="button" variant="outline" className="w-full">
+                Check Application Status
+              </Button>
             </Link>
-          </p>
+          </div>
         </div>
       </div>
     </AuthPageShell>
