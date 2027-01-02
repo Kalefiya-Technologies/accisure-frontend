@@ -71,7 +71,7 @@ export const PLATFORM_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       },
       {
         id: "nav-platform-saas",
-        label: "SaaS Administration",
+        label: "SaaS Subscriptions & Invoices",
         href: "/platform/saas",
         iconKey: "finance",
         requiredPermission: "platform:view",
@@ -140,7 +140,7 @@ export const PLATFORM_NAVIGATION_GROUPS: NavigationGroupConfig[] = [
       },
       {
         id: "nav-compliance-notices",
-        label: "Compliance Notices & Directives",
+        label: "Regulatory Notices",
         href: "/platform/compliance/notices",
         iconKey: "notifications",
         requiredPermission: "platform:view",

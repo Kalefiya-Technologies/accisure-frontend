@@ -191,8 +191,8 @@ export default function ComplianceNoticesPage() {
       >
         <div className="space-y-5">
           <PageHeader
-            title="Compliance Notices & Directives"
-            description="Draft and publish platform directives to insurance companies. This does not open company claims or policy records."
+            title="Regulatory Notices"
+            description="Draft and publish platform regulatory notices and directives to insurance companies. This does not open company claims or policy records."
           />
 
           <form onSubmit={onCreate} className={`${panel} space-y-3 p-5`}>
