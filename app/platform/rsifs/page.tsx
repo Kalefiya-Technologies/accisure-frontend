@@ -165,8 +165,8 @@ export default function PlatformRsifsPage() {
       <AppShell breadcrumbs={[{ label: "RSIFS organizations" }]}>
         <div className="space-y-5">
           <PageHeader
-            title="RSIFS organizations"
-            description="Register and manage the RSIFS workspace. Administrators receive a secure, expiring setup invitation."
+            title="RSIFS Organizations"
+            description="Register and manage Road Safety & Insurance Fund Service (RSIFS) workspaces for uninsured and hit-and-run fund referrals. Administrators receive a secure, expiring setup invitation."
           />
           {error ? <AlertBanner type="error" message={error} /> : null}
           {created ? <AlertBanner type="success" message={created} /> : null}

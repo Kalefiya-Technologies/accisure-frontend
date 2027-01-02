@@ -111,8 +111,8 @@ function SaasAdmin() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="SaaS subscription administration"
-        description="Platform-wide plans, company subscriptions, invoices, and payment verification. Each company's records stay isolated by insurer."
+        title="SaaS Subscriptions & Invoices"
+        description="Manage platform-wide tenant subscription lifecycles, SaaS invoices, and payment verification across insurance companies. Each company's records stay isolated by insurer."
       />
       <nav className="flex flex-wrap gap-2">
         {SECTIONS.map((item) => (
