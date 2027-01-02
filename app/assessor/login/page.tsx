@@ -116,6 +116,26 @@ export default function AssessorLoginPage() {
             Forgot password?
           </Link>
         </p>
+        <div className="space-y-1.5 border-t border-border pt-3 text-center text-xs text-navy/65">
+          <p>
+            New independent assessor firm?{" "}
+            <Link
+              href="/register/assessor"
+              className="font-semibold text-primary hover:underline"
+            >
+              Register Your Assessor Firm &rarr;
+            </Link>
+          </p>
+          <p>
+            Already submitted an application?{" "}
+            <Link
+              href="/register/assessor/status"
+              className="font-semibold text-primary hover:underline"
+            >
+              Check Application Status
+            </Link>
+          </p>
+        </div>
         <p className="text-center text-xs text-navy/60">
           Insurance company staff?{" "}
           <Link href="/login" className="font-semibold text-primary hover:underline">

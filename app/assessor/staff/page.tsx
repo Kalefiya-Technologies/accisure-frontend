@@ -36,6 +36,8 @@ export default function AssessorStaffPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [jobTitle, setJobTitle] = useState("");
+  const [professionalQualification, setProfessionalQualification] = useState("");
+  const [professionalLicenseNumber, setProfessionalLicenseNumber] = useState("");
   const [role, setRole] = useState<"INDEPENDENT_ASSESSOR" | "ASSESSOR_ADMIN">(
     "INDEPENDENT_ASSESSOR"
   );
@@ -54,7 +56,20 @@ export default function AssessorStaffPage() {
   }
 
   useEffect(() => {
-    void reload();
+    let cancelled = false;
+    listFirmStaff()
+      .then((items) => {
+        if (!cancelled) setStaff(items);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(nestErrorMessage(caught));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleCreate(event: React.FormEvent) {
@@ -69,6 +84,8 @@ export default function AssessorStaffPage() {
         email,
         phone,
         jobTitle,
+        professionalQualification,
+        professionalLicenseNumber,
         role,
       });
       setCreatedBanner(
@@ -79,6 +96,8 @@ export default function AssessorStaffPage() {
       setEmail("");
       setPhone("");
       setJobTitle("");
+      setProfessionalQualification("");
+      setProfessionalLicenseNumber("");
       setRole("INDEPENDENT_ASSESSOR");
       await reload();
     } catch (caught) {
@@ -151,6 +170,19 @@ export default function AssessorStaffPage() {
               placeholder="e.g. Senior Motor Loss Assessor"
               value={jobTitle}
               onChange={(event) => setJobTitle(event.target.value)}
+            />
+            <TextInput
+              label="Professional qualification"
+              required={role === "INDEPENDENT_ASSESSOR"}
+              placeholder="e.g. B.Sc. Mechanical Engineering / Certified Loss Adjuster"
+              value={professionalQualification}
+              onChange={(event) => setProfessionalQualification(event.target.value)}
+            />
+            <TextInput
+              label="Professional license / certificate number (optional)"
+              placeholder="e.g. NBE-ASS-2026-041"
+              value={professionalLicenseNumber}
+              onChange={(event) => setProfessionalLicenseNumber(event.target.value)}
             />
             <SelectDropdown
               label="Role"
