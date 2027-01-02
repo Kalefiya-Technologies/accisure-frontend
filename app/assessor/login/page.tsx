@@ -136,12 +136,6 @@ export default function AssessorLoginPage() {
             </Link>
           </p>
         </div>
-        <p className="text-center text-xs text-navy/60">
-          Insurance company staff?{" "}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
-            Sign in on the Company Portal
-          </Link>
-        </p>
       </div>
     </AuthPageShell>
   );
