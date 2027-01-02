@@ -92,11 +92,11 @@ export default function PlatformPolicePage() {
 
   return (
     <RoleGuard requiredPermission="platform:view" signInPath="/platform/login">
-      <AppShell breadcrumbs={[{ label: "Traffic Police Stations" }]}>
+      <AppShell breadcrumbs={[{ label: "Police Organizations" }]}>
         <div className="space-y-5">
           <PageHeader
-            title="Traffic Police stations"
-            description="Register external Traffic Police stations independently of insurance companies and provision each station's initial Police Administrator."
+            title="Police Organizations"
+            description="Register external Police Organizations independently of insurance companies and provision each organization's initial Police Administrator."
           />
           {error ? <AlertBanner type="error" message={error} /> : null}
           {created ? <AlertBanner type="success" message={created} /> : null}
@@ -105,12 +105,12 @@ export default function PlatformPolicePage() {
             className={`${panel} grid gap-3 p-5 md:grid-cols-2`}
           >
             <h2 className="md:col-span-2 text-sm font-semibold text-midnight">
-              Register station &amp; initial Police Administrator
+              Register organization &amp; initial Police Administrator
             </h2>
             <TextInput
-              label="Station name"
+              label="Organization name"
               required
-              placeholder="e.g. Addis Ababa Bole Traffic Police Division"
+              placeholder="e.g. Addis Ababa Bole Police Division"
               value={stationName}
               onChange={(event) => setStationName(event.target.value)}
             />
@@ -164,7 +164,7 @@ export default function PlatformPolicePage() {
             />
             <div className="md:col-span-2">
               <Button type="submit" variant="primary" loading={submitting}>
-                Register Traffic Police station
+                Register Police Organization
               </Button>
             </div>
           </form>
@@ -172,7 +172,7 @@ export default function PlatformPolicePage() {
           <div className={`${panel} divide-y divide-navy/10`}>
             {rows.length === 0 ? (
               <p className="p-4 text-sm text-navy/65">
-                No Traffic Police stations registered yet.
+                No Police Organizations registered yet.
               </p>
             ) : (
               rows.map((row) => (

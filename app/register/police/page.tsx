@@ -201,12 +201,7 @@ export default function PoliceOrganizationRegisterPage() {
     >
       <div className="space-y-5">
         <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            Traffic Police Registration
-          </p>
-          <h1 className="font-display text-2xl text-navy">
-            Register Police Organization
-          </h1>
+          <h1 className="font-display text-2xl text-navy"></h1>
           <p className="text-sm text-navy/65">
             Submit your organization details, administrator account, and official
             authorization letter. Platform Administrator approval is required before
@@ -398,7 +393,6 @@ export default function PoliceOrganizationRegisterPage() {
             className="w-full"
             loading={submitting}
           >
-            Register Police Organization
           </Button>
         </form>
 
