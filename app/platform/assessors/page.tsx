@@ -15,16 +15,23 @@ import { panel } from "@/app/components/ui/styles";
 import { nestErrorMessage } from "@/app/lib/nest-fetch";
 import {
   EXTERNAL_ASSESSMENT_SCOPES,
+  fetchPlatformAssessorAppDocUrl,
+  listPlatformAssessorApplications,
   listPlatformAssessorFirms,
   registerPlatformAssessorFirm,
+  reviewPlatformAssessorApplication,
   scopeLabel,
   setPlatformAssessorFirmStatus,
+  type AssessorFirmApplication,
+  type AssessorFirmApplicationStatus,
   type AssessorOrganization,
   type ExternalAssessmentScope,
 } from "@/app/lib/assessor-api";
 
 export default function PlatformAssessorsPage() {
   const [rows, setRows] = useState<AssessorOrganization[]>([]);
+  const [applications, setApplications] = useState<AssessorFirmApplication[]>([]);
+  const [reviewNotesById, setReviewNotesById] = useState<Record<string, string>>({});
   const [firmName, setFirmName] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [specializations, setSpecializations] = useState<
@@ -43,11 +50,59 @@ export default function PlatformAssessorsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   async function reload() {
-    setRows(await listPlatformAssessorFirms());
+    const [orgs, apps] = await Promise.all([
+      listPlatformAssessorFirms(),
+      listPlatformAssessorApplications(),
+    ]);
+    setRows(orgs);
+    setApplications(apps);
+  }
+
+  async function handleReviewApplication(
+    appId: string,
+    status: AssessorFirmApplicationStatus
+  ) {
+    setError(null);
+    setCreated(null);
+    try {
+      const note = reviewNotesById[appId]?.trim() || undefined;
+      const res = await reviewPlatformAssessorApplication(appId, {
+        status,
+        reviewNotes: note,
+        ...(status === "REJECTED"
+          ? { rejectionReason: note || "Application requirements not met." }
+          : {}),
+      });
+      if (res.administrator) {
+        setCreated(
+          `Firm approved (${res.organization?.licenseNumber}). Admin login: ${res.administrator.loginId} · Temporary password: ${res.administrator.temporaryPassword}`
+        );
+      } else {
+        setCreated(`Application ${res.application.referenceNumber} updated to ${res.application.status}.`);
+      }
+      await reload();
+    } catch (caught) {
+      setError(nestErrorMessage(caught));
+    }
   }
 
   useEffect(() => {
-    reload().catch((caught) => setError(nestErrorMessage(caught)));
+    let cancelled = false;
+    Promise.all([
+      listPlatformAssessorFirms(),
+      listPlatformAssessorApplications(),
+    ])
+      .then(([orgs, apps]) => {
+        if (cancelled) return;
+        setRows(orgs);
+        setApplications(apps);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(nestErrorMessage(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function toggleSpec(scope: ExternalAssessmentScope, checked: boolean) {
@@ -195,6 +250,114 @@ export default function PlatformAssessorsPage() {
               </Button>
             </div>
           </form>
+
+          <div className={`${panel} divide-y divide-navy/10`}>
+            <div className="p-4">
+              <h2 className="text-sm font-semibold text-midnight">
+                Firm Registration Applications ({applications.length})
+              </h2>
+              <p className="text-xs text-navy/65">
+                Review business registration, TIN, and licensing documents before approving an external assessor firm.
+              </p>
+            </div>
+            {applications.length === 0 ? (
+              <p className="p-4 text-sm text-navy/65">
+                No assessor firm applications submitted yet.
+              </p>
+            ) : (
+              applications.map((app) => (
+                <div key={app.id} className="space-y-3 p-4 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-midnight">
+                        {app.legalCompanyName}{" "}
+                        <span className="font-mono text-xs text-primary">
+                          ({app.referenceNumber})
+                        </span>
+                      </p>
+                      <p className="text-xs text-navy/65">
+                        TIN {app.tinNumber} · Reg {app.businessRegNumber} · License{" "}
+                        {app.licenseNumber} ({app.issuingAuthority}) · Expires{" "}
+                        {app.licenseExpiryDate.slice(0, 10)}
+                        {app.isLicenseExpired ? " [EXPIRED]" : ""}
+                      </p>
+                      <p className="text-xs text-navy/65">
+                        Rep: {app.repFullName} ({app.repPosition}) · {app.repEmail} ·{" "}
+                        {app.repPhone}
+                      </p>
+                    </div>
+                    <StatusBadge status={app.status} showDot />
+                  </div>
+                  {app.documents.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {app.documents.map((doc) => (
+                        <Button
+                          key={doc.id}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            void fetchPlatformAssessorAppDocUrl(app.id, doc.id)
+                              .then((url) =>
+                                window.open(url, "_blank", "noopener,noreferrer")
+                              )
+                              .catch((caught) => setError(nestErrorMessage(caught)));
+                          }}
+                        >
+                          {doc.docType.replace(/_/g, " ")} ({doc.fileName})
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[220px] flex-1">
+                      <TextInput
+                        label="Review notes / reason"
+                        placeholder="Optional verification notes or reason for rejection / extra info"
+                        value={reviewNotesById[app.id] ?? ""}
+                        onChange={(e) =>
+                          setReviewNotesById((prev) => ({
+                            ...prev,
+                            [app.id]: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleReviewApplication(app.id, "UNDER_REVIEW")}
+                    >
+                      Start Review
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void handleReviewApplication(app.id, "ADDITIONAL_INFO_REQUIRED")
+                      }
+                    >
+                      Request Info
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={Boolean(app.isLicenseExpired) || app.status === "APPROVED"}
+                      onClick={() => void handleReviewApplication(app.id, "APPROVED")}
+                    >
+                      Approve Firm
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleReviewApplication(app.id, "REJECTED")}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
 
           <div className={`${panel} divide-y divide-navy/10`}>
             {rows.length === 0 ? (

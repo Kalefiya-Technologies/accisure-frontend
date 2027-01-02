@@ -247,3 +247,115 @@ export function nestRegisterPoliceOrganization(
     "Unable to register the Traffic Police organization."
   );
 }
+
+export type AssessorApplicationDocUpload = {
+  docType:
+    | "BUSINESS_REGISTRATION"
+    | "PROFESSIONAL_LICENSE"
+    | "TIN_CERTIFICATE"
+    | "REPRESENTATIVE_ID"
+    | "QUALIFICATION_CERTIFICATE";
+  fileName: string;
+  mimeType: "image/jpeg" | "image/png" | "application/pdf";
+  fileBase64: string;
+};
+
+export type SubmitAssessorApplicationInput = {
+  saveAsDraft?: boolean;
+  legalCompanyName: string;
+  tradeName?: string;
+  businessRegNumber: string;
+  tinNumber: string;
+  businessType: string;
+  yearEstablished: number;
+  businessAddress: string;
+  region: string;
+  city: string;
+  businessEmail: string;
+  businessPhone: string;
+  licenseNumber: string;
+  issuingAuthority: string;
+  licenseIssueDate: string;
+  licenseExpiryDate: string;
+  specializations: string[];
+  repFullName: string;
+  repPosition: string;
+  repEmail: string;
+  repPhone: string;
+  repAuthorized: boolean;
+  documents: AssessorApplicationDocUpload[];
+};
+
+export type AssessorApplicationStatusResponse = {
+  id: string;
+  referenceNumber: string;
+  status: string;
+  legalCompanyName: string;
+  licenseNumber: string;
+  licenseExpiryDate: string;
+  isLicenseExpired: boolean;
+  reviewNotes: string | null;
+  rejectionReason: string | null;
+  submittedAt: string | null;
+  documents: Array<{
+    id: string;
+    docType: string;
+    fileName: string;
+    mimeType: string;
+    uploadedAt: string;
+  }>;
+};
+
+export function nestSubmitAssessorFirmApplication(
+  input: SubmitAssessorApplicationInput
+): Promise<AssessorApplicationStatusResponse> {
+  return postPublic(
+    "/api/v1/public/assessors/applications",
+    input,
+    "Unable to submit the assessor firm application."
+  );
+}
+
+export async function nestCheckAssessorApplicationStatus(
+  ref: string,
+  email: string
+): Promise<AssessorApplicationStatusResponse> {
+  const qs = new URLSearchParams({
+    ref: ref.trim(),
+    email: email.trim(),
+  });
+  const response = await fetch(
+    nestApiUrl(`/api/v1/public/assessors/applications/status?${qs.toString()}`),
+    { cache: "no-store" }
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const record =
+      data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    throw {
+      code: typeof record.code === "string" ? record.code : "HTTP_ERROR",
+      message:
+        typeof record.message === "string"
+          ? record.message
+          : "Application not found for the provided reference and email.",
+      status: response.status,
+    } satisfies NestPublicError;
+  }
+  return data as AssessorApplicationStatusResponse;
+}
+
+export function nestResubmitAssessorApplication(
+  ref: string,
+  input: {
+    email: string;
+    licenseNumber?: string;
+    licenseExpiryDate?: string;
+    documents?: AssessorApplicationDocUpload[];
+  }
+): Promise<AssessorApplicationStatusResponse> {
+  return postPublic(
+    `/api/v1/public/assessors/applications/${encodeURIComponent(ref.trim())}/resubmit`,
+    input,
+    "Unable to resubmit the assessor firm application."
+  );
+}

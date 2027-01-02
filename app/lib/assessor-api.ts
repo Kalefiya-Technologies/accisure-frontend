@@ -94,9 +94,68 @@ export type AssessorStaffMember = {
   email: string | null;
   phone: string | null;
   jobTitle: string;
+  professionalQualification?: string | null;
+  professionalLicenseNumber?: string | null;
   roles: string[];
   status: string;
   createdAt: string;
+};
+
+export type AssessorFirmApplicationStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "UNDER_REVIEW"
+  | "ADDITIONAL_INFO_REQUIRED"
+  | "APPROVED"
+  | "REJECTED"
+  | "SUSPENDED"
+  | "EXPIRED";
+
+export type AssessorApplicationDocType =
+  | "BUSINESS_REGISTRATION"
+  | "PROFESSIONAL_LICENSE"
+  | "TIN_CERTIFICATE"
+  | "REPRESENTATIVE_ID"
+  | "QUALIFICATION_CERTIFICATE";
+
+export type AssessorFirmApplication = {
+  id: string;
+  referenceNumber: string;
+  status: AssessorFirmApplicationStatus;
+  legalCompanyName: string;
+  tradeName: string | null;
+  businessRegNumber: string;
+  tinNumber: string;
+  businessType: string;
+  yearEstablished: number;
+  businessAddress: string;
+  region: string;
+  city: string;
+  businessEmail: string;
+  businessPhone: string;
+  licenseNumber: string;
+  issuingAuthority: string;
+  licenseIssueDate: string;
+  licenseExpiryDate: string;
+  specializations: ExternalAssessmentScope[];
+  repFullName: string;
+  repPosition: string;
+  repEmail: string;
+  repPhone: string;
+  repAuthorized: boolean;
+  reviewNotes: string | null;
+  rejectionReason: string | null;
+  submittedAt: string | null;
+  approvedOrgId: string | null;
+  isLicenseExpired?: boolean;
+  createdAt: string;
+  documents: Array<{
+    id: string;
+    docType: AssessorApplicationDocType;
+    fileName: string;
+    mimeType: string;
+    uploadedAt: string;
+  }>;
 };
 
 export type ExternalAssessmentAttachment = {
@@ -234,6 +293,44 @@ export async function setPlatformAssessorFirmStatus(
   );
 }
 
+export async function listPlatformAssessorApplications(
+  status?: AssessorFirmApplicationStatus
+): Promise<AssessorFirmApplication[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await nestFetch<{ items: AssessorFirmApplication[] }>(
+    `${PLATFORM_BASE}/applications${qs}`
+  );
+  return res.items;
+}
+
+export async function fetchPlatformAssessorAppDocUrl(
+  applicationId: string,
+  docId: string
+): Promise<string> {
+  const blob = await nestFetchBlob(
+    `${PLATFORM_BASE}/applications/${applicationId}/documents/${docId}/file`
+  );
+  return URL.createObjectURL(blob);
+}
+
+export async function reviewPlatformAssessorApplication(
+  applicationId: string,
+  input: {
+    status: AssessorFirmApplicationStatus;
+    reviewNotes?: string;
+    rejectionReason?: string;
+  }
+): Promise<{
+  application: AssessorFirmApplication;
+  organization: AssessorOrganization | null;
+  administrator: { loginId: string; temporaryPassword: string } | null;
+}> {
+  return nestFetch(`${PLATFORM_BASE}/applications/${applicationId}/review`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // External Assessor Portal APIs (/api/v1/assessor/*)
 // ---------------------------------------------------------------------------
@@ -251,6 +348,8 @@ export async function createFirmStaff(input: {
   email?: string;
   phone: string;
   jobTitle?: string;
+  professionalQualification?: string;
+  professionalLicenseNumber?: string;
   role?: "INDEPENDENT_ASSESSOR" | "ASSESSOR_ADMIN";
 }): Promise<{ staff: AssessorStaffMember; temporaryPassword: string }> {
   return nestFetch(`${ASSESSOR_BASE}/staff`, {
@@ -261,6 +360,12 @@ export async function createFirmStaff(input: {
       ...(input.email?.trim() ? { email: input.email.trim() } : {}),
       phone: input.phone.trim(),
       ...(input.jobTitle?.trim() ? { jobTitle: input.jobTitle.trim() } : {}),
+      ...(input.professionalQualification?.trim()
+        ? { professionalQualification: input.professionalQualification.trim() }
+        : {}),
+      ...(input.professionalLicenseNumber?.trim()
+        ? { professionalLicenseNumber: input.professionalLicenseNumber.trim() }
+        : {}),
       ...(input.role ? { role: input.role } : {}),
     }),
   });
